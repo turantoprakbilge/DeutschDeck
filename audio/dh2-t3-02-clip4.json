@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-02-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.9,
+  "byteSize": 274752,
+  "cacheKey": "v2-96k-dh2-t3-02-clip4-b203156fbae975eb",
+  "url": "/api/audio/dh2-t3-02-clip4",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T11:39:09.637Z",
+  "segmentTimings": [
+    {
+      "speaker": "Empfang",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 22.9,
+      "text": "Guten Tag Frau Bauer, hier meldet sich die Praxis Physio Aktiv in Linz. Ihr Termin morgen um 15 Uhr muss leider kurzfristig ausfallen, weil Ihre Therapeutin erkrankt ist. Wir könnten Ihnen stattdessen diesen Freitag um 10 Uhr 15 oder nächsten Dienstag um 17 Uhr anbieten. Bitte rufen Sie uns bis morgen Mittag kurz zurück."
+    }
+  ]
+}

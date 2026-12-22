@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-03-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.38,
+  "byteSize": 280512,
+  "cacheKey": "v2-96k-dh2-t3-03-clip5-cae169172e85c308",
+  "url": "/api/audio/dh2-t3-03-clip5",
+  "voiceIds": [
+    "de-DE-KillianNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:39:54.918Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-DE-KillianNeural",
+      "startSec": 0,
+      "endSec": 23.38,
+      "text": "Hallo liebe Konzertgäste! Schön, dass ihr alle da seid. Die Vorband beginnt pünktlich um 19 Uhr, die Hauptgruppe kommt um 20 Uhr 30 auf die Bühne. Bitte haltet eure digitalen Tickets am Einlass bereit und stellt die Bildschirmhelligkeit hoch. Nach dem Konzert fahren zusätzliche Sonderzüge alle zehn Minuten zurück Richtung Hauptbahnhof."
+    }
+  ]
+}

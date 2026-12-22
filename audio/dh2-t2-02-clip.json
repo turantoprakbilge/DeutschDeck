@@ -1,0 +1,94 @@
+{
+  "clipId": "dh2-t2-02-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 175.73,
+  "byteSize": 2108736,
+  "cacheKey": "v2-96k-dh2-t2-02-clip-185e8246f6b1cfa0",
+  "url": "/api/audio/dh2-t2-02-clip",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural",
+    "de-CH-LeniNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:05:13.481Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 20.38,
+      "text": "Hallo und willkommen zu unserem Reisepodcast. Heute spreche ich mit Nora Keller aus Basel. Sie hat im vergangenen Sommer eine dreiwöchige Velotour quer durch die Schweiz gemacht, ganz ohne E-Bike. Nora, wie viele Kilometer bist du insgesamt gefahren und wie bist du überhaupt auf diese Idee gekommen?"
+    },
+    {
+      "speaker": "Nora Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 20.78,
+      "endSec": 45.89,
+      "text": "Hallo zusammen! Insgesamt waren es knapp sechshundert Kilometer, vom Bodensee bis an den Genfersee. Eigentlich wollte ich nach Spanien fliegen, aber als ich meine Urlaubsplanung gemacht habe, merkte ich, wie wenig ich mein eigenes Land wirklich kenne. Ein Freund hat mir dann seine alten Fahrradtaschen geliehen, und zwei Wochen später bin ich einfach in Konstanz gestartet."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 46.34,
+      "endSec": 55.06,
+      "text": "Sechshundert Kilometer durch die Berge ohne Motor klingen ziemlich anstrengend. Hast du dafür vorher monatelang trainiert?"
+    },
+    {
+      "speaker": "Nora Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 55.42,
+      "endSec": 80.93,
+      "text": "Nein, überhaupt nicht! Ich fahre zwar im Alltag jeden Tag ins Büro, aber mehr als zehn Kilometer war ich vorher selten am Stück unterwegs. Deshalb habe ich meine Etappen bewusst kurz geplant, meistens zwischen dreißig und fünfzig Kilometer am Tag. Und wenn ein Pass wirklich zu steil war, durfte das Velo auch mal im Zug oder im Postauto mitfahren."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 81.38,
+      "endSec": 87.19,
+      "text": "Wo hast du nachts übernachtet? In Hotels oder klassisch im Zelt?"
+    },
+    {
+      "speaker": "Nora Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 87.55,
+      "endSec": 107.21,
+      "text": "Ich hatte mein leichtes Zelt dabei und habe die meiste Zeit auf Campingplätzen an Seen übernachtet. Zweimal hat es aber so stark gewittert, dass ich froh war, spontan ein Bett in einer Jugendherberge zu buchen. Dort habe ich auch andere Reisende getroffen und gute Tipps für ruhige Nebenstraßen bekommen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 107.66,
+      "endSec": 113.66,
+      "text": "Gab es unterwegs auch schwierige Momente, in denen du am liebsten abgebrochen hättest?"
+    },
+    {
+      "speaker": "Nora Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 114.02,
+      "endSec": 137.35,
+      "text": "Ja, einmal kurz vor Fribourg! Ich hatte am gleichen Nachmittag eine Panne am Hinterreifen und dann auch noch meine Regenjacke im Gasthaus vergessen. Zum Glück hat mir ein Bauer aus dem Dorf sofort seinen Schuppen geöffnet, mir Werkzeug gegeben und mir sogar einen heißen Tee gebracht. Ohne diese Hilfe wäre ich völlig durchnässt erst nachts angekommen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 137.81,
+      "endSec": 144.29,
+      "text": "Was würdest du Hörerinnen und Hörern raten, die selbst so eine Radreise in der Schweiz planen?"
+    },
+    {
+      "speaker": "Nora Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 144.65,
+      "endSec": 167.74,
+      "text": "Nehmt auf keinen Fall zu viel Gepäck mit! Ich hatte am Anfang drei verschiedene Bücher und viel zu viele Pullover dabei, die ich nie angezogen habe. Und schaut euch vorher die offiziellen Fahrradwege an. Die sind in der Schweiz perfekt ausgeschildert, und an vielen Bahnhöfen kann man im Notfall Ersatzteile kaufen oder das Fahrrad zur Reparatur abgeben."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 168.14,
+      "endSec": 175.73,
+      "text": "Super Tipps! Vielen Dank, Nora, für das tolle Gespräch und gute Fahrt für die nächste Tour!"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-04-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.42,
+  "byteSize": 268992,
+  "cacheKey": "v2-96k-dh2-t3-04-clip1-79873a8847e1e968",
+  "url": "/api/audio/dh2-t3-04-clip1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:39:55.328Z",
+  "segmentTimings": [
+    {
+      "speaker": "Spedition",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 22.42,
+      "text": "Guten Tag, hier spricht die Spedition Brandt. Wir liefern Ihre neue Waschmaschine am Donnerstag zwischen 9 und 13 Uhr. Bitte stellen Sie sicher, dass die Zufahrt frei ist und jemand zu Hause ist, um die Lieferung entgegenzunehmen. Unser Team bringt das Gerät bis in die Wohnung und nimmt auf Wunsch auch Ihre alte Maschine kostenlos mit."
+    }
+  ]
+}

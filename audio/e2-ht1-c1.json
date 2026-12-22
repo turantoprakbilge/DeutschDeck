@@ -1,0 +1,23 @@
+{
+  "clipId": "e2-ht1-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24,
+  "byteSize": 288000,
+  "cacheKey": "v2-96k-e2-ht1-c1-ba026959c55e5f6a",
+  "url": "/api/audio/e2-ht1-c1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:22.553Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher 1",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 24,
+      "text": "Ich arbeite seit zwei Jahren an drei Tagen pro Woche von zu Hause aus und finde diese Mischung ideal. An den Tagen im Homeoffice spare ich mir über eine Stunde Fahrtzeit und kann in Ruhe schwierige Texte schreiben. Dienstags und donnerstags gehe ich aber bewusst ins Büro, weil ich die spontanen Gespräche an der Kaffeemaschine und den direkten Kontakt zu meinen Kollegen nicht missen möchte."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-02-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 29.86,
+  "byteSize": 358272,
+  "cacheKey": "v2-96k-dh2-t1-02-clip2-4272690aba43129c",
+  "url": "/api/audio/dh2-t1-02-clip2",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:28.754Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 29.86,
+      "text": "Früher habe ich mein Brot einfach neben dem Computer gegessen und dabei weiter E-Mails beantwortet. Meine Hausärztin hat mir aber klar gesagt, dass mein Kopf eine echte Pause braucht. Jetzt gehe ich jeden Mittag mindestens dreißig Minuten mit zwei Kolleginnen raus in den Park. Das Handy bleibt im Büro. Danach kann ich mich am Nachmittag deutlich besser konzentrieren und mache weniger Flüchtigkeitsfehler."
+    }
+  ]
+}

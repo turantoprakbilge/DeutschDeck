@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-04-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.29,
+  "byteSize": 291456,
+  "cacheKey": "v2-96k-dh2-t3-04-clip5-ed1820a65dbc56d4",
+  "url": "/api/audio/dh2-t3-04-clip5",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:40:16.560Z",
+  "segmentTimings": [
+    {
+      "speaker": "Buchhandlung",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 24.29,
+      "text": "Guten Tag, hier spricht die Buchhandlung Leselust. Leider ist der bestellte Reiseführer für Österreich derzeit beim Verlag vergriffen und erst wieder in zwei Wochen lieferbar. Das Kochbuch und die Kinderbücher aus Ihrer Bestellung liegen jedoch schon bei uns an der Kasse bereit. Rufen Sie uns gern kurz an, ob wir alles zusammen zurücklegen sollen."
+    }
+  ]
+}

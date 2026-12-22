@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht3-c3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 26.18,
+  "byteSize": 314208,
+  "cacheKey": "v2-96k-e1-ht3-c3-1b31dc5d8c0cde17",
+  "url": "/api/audio/e1-ht3-c3",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T11:38:03.873Z",
+  "segmentTimings": [
+    {
+      "speaker": "Stadtbibliothek",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 26.18,
+      "text": "Willkommen bei der Stadtbibliothek. Wegen Inventurarbeiten bleibt die Ausleihe von Montag, dem 12., bis einschließlich Mittwoch, dem 14. August, geschlossen. Bereits ausgeliehene Bücher und Filme können Sie in dieser Zeit rund um die Uhr über die Rückgabeklappe am Seiteneingang abgeben. Die Fristen werden automatisch um eine Woche verlängert. Ab Donnerstag gelten wieder die normalen Öffnungszeiten ab 10 Uhr."
+    }
+  ]
+}

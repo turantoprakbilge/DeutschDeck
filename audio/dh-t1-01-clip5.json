@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t1-01-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 15.43,
+  "byteSize": 185184,
+  "cacheKey": "v2-96k-dh-t1-01-clip5-ffafbb6416827781",
+  "url": "/api/audio/dh-t1-01-clip5",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:03:36.724Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 15.43,
+      "text": "Mit zwei kleinen Kindern wollten wir dieses Jahr keinen langen Flug buchen. Deshalb haben wir eine Woche auf einem Bauernhof in Tirol verbracht. Die Kinder durften morgens die Tiere füttern, und wir Eltern konnten endlich einmal wieder ausschlafen."
+    }
+  ]
+}

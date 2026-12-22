@@ -1,0 +1,23 @@
+{
+  "clipId": "e6-ht1-c5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.96,
+  "byteSize": 335520,
+  "cacheKey": "v2-96k-e6-ht1-c5-c7935762a4c4652d",
+  "url": "/api/audio/e6-ht1-c5",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:03:07.083Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher 5",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 27.96,
+      "text": "In unserer Firmenkantine wurde im Frühjahr ein vegetarischer Tag eingeführt, und ich muss zugeben, dass ich am Anfang ziemlich skeptisch war. Ich dachte, man wird ohne Fleisch nicht richtig satt. Aber die Köche machen wirklich tolle Currys und Gemüselasagne, sodass die vegetarischen Gerichte inzwischen oft schneller ausverkauft sind als das Schnitzel. Selbst mein älterer Kollege aus der Buchhaltung probiert jetzt jede Woche etwas Neues aus."
+    }
+  ]
+}

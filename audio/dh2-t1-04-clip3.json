@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-04-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.34,
+  "byteSize": 328032,
+  "cacheKey": "v2-96k-dh2-t1-04-clip3-0b4fc934e70d6c74",
+  "url": "/api/audio/dh2-t1-04-clip3",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:48.402Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 27.34,
+      "text": "Früher bin ich immer in große Strandhotels geflogen, aber seit wir Kinder haben, lieben wir einfache Campingplätze. Unsere beiden Jungs lernen dort sofort andere Kinder kennen und sind den ganzen Tag draußen in der Natur. Sie brauchen weder einen großen Pool noch teures Animationsprogramm. Für uns Eltern ist es dadurch viel entspannter als im Restaurant, wo die Kleinen nicht still sitzen wollen."
+    }
+  ]
+}

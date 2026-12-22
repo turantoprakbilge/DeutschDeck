@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-03-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.94,
+  "byteSize": 335232,
+  "cacheKey": "v2-96k-dh2-t1-03-clip1-d62b835599d82c6d",
+  "url": "/api/audio/dh2-t1-03-clip1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:37.419Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 27.94,
+      "text": "Unser Mietshaus hat seit einem Jahr eine gemeinsame Chatgruppe. Am Anfang dachte ich, da wird den ganzen Tag nur gemeckert, wenn jemand im Flur Schuhe stehen lässt. Zum Glück ist das gar nicht so. Meistens leiht sich jemand Werkzeug aus, fragt nach einem freien Parkplatz oder gibt übrig gebliebenes Brot weiter. Letzte Woche hat mir eine Nachbarin sogar spontan meine Pakete angenommen, als mein Zug Verspätung hatte."
+    }
+  ]
+}

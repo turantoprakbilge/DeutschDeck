@@ -1,0 +1,23 @@
+{
+  "clipId": "e4-ht3-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 21.65,
+  "byteSize": 259776,
+  "cacheKey": "v2-96k-e4-ht3-c1-ffff5ae21fc6d378",
+  "url": "/api/audio/e4-ht3-c1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:01:48.240Z",
+  "segmentTimings": [
+    {
+      "speaker": "Fährhafen Nord",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 21.65,
+      "text": "Achtung, eine wichtige Information für die Fahrgäste der Fähre nach Insel West. Wegen des starken Windes verschiebt sich die Abfahrt um elf Uhr auf zwölf Uhr dreißig. Bitte bleiben Sie mit Ihren Fahrrädern noch hinter der gelben Linie im Wartebereich. Sobald das Schiff anlegen kann, informieren wir Sie rechtzeitig über Lautsprecher."
+    }
+  ]
+}

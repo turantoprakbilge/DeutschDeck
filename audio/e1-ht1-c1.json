@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht1-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 28.22,
+  "byteSize": 338688,
+  "cacheKey": "v2-96k-e1-ht1-c1-32cc2616f05b8756",
+  "url": "/api/audio/e1-ht1-c1",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:37:49.506Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 1",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 28.22,
+      "text": "Ohne mein Smartphone wäre mein Alltag ehrlich gesagt viel komplizierter. Ich habe meine Fahrkarten, meinen Kalender und meine Einkaufslisten alle auf einem Gerät. Aber eines nervt mich inzwischen sehr: Wenn ich mit Freunden im Restaurant sitze, legen viele das Handy trotzdem neben den Teller. Deshalb haben wir in unserem Freundeskreis jetzt eine kleine Regel: Beim Essen bleiben alle Handys in der Tasche."
+    }
+  ]
+}

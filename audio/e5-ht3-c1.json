@@ -1,0 +1,23 @@
+{
+  "clipId": "e5-ht3-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.13,
+  "byteSize": 301536,
+  "cacheKey": "v2-96k-e5-ht3-c1-0c1feb87d6ae8949",
+  "url": "/api/audio/e5-ht3-c1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:02:32.750Z",
+  "segmentTimings": [
+    {
+      "speaker": "Zugbegleiter",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 25.13,
+      "text": "Sehr geehrte Fahrgäste, wir erreichen in Kürze Hannover Hauptbahnhof mit zehn Minuten Verspätung. Ihr Anschlusszug RE 60 Richtung Braunschweig fährt heute ausnahmsweise von Gleis 3 statt von Gleis 9 und wartet fünf Minuten auf Umsteigende. Für den ICE nach Bremen bitten wir Sie, den nächsten Zug um 16 Uhr 22 zu nehmen. Vielen Dank für Ihre Geduld."
+    }
+  ]
+}

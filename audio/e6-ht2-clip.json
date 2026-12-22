@@ -1,0 +1,115 @@
+{
+  "clipId": "e6-ht2-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 188.38,
+  "byteSize": 2260512,
+  "cacheKey": "v2-96k-e6-ht2-clip-27897c265af0c06d",
+  "url": "/api/audio/e6-ht2-clip",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural",
+    "de-CH-JanNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:03:56.369Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 24.14,
+      "text": "Guten Tag und willkommen zu „Reise und Umwelt“. Immer mehr Menschen verbringen ihren Urlaub in den Alpen. Unser Gast heute ist Kaspar Meier, der seit zwölf Jahren eine Berghütte auf 2.200 Metern Höhe im Berner Oberland führt. Herr Meier, was hat sich in den letzten Jahren auf Ihrer Hütte am stärksten verändert?"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 24.55,
+      "endSec": 42.94,
+      "text": "Grüezi miteinander! Vor allem die Zahl der Tagesgäste ist enorm gestiegen. Viele kommen im Sommer spontan mit der Bergbahn hoch, machen ein paar Fotos und laufen wieder runter. Früher hatten wir fast nur erfahrene Bergwanderer, die bei uns übernachtet haben und am nächsten Morgen früh weitergingen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 43.34,
+      "endSec": 48.6,
+      "text": "Und wie gehen Sie mit dem Müll und der Energieversorgung so weit oben um?"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 49.01,
+      "endSec": 70.46,
+      "text": "Das ist wirklich eine große Herausforderung. Unseren gesamten Strom erzeugen wir inzwischen mit Solarpanels auf dem Dach und einer kleinen Wasserturbine im Bergbach. Beim Abfall gilt eine klare Regel: Was Gäste selbst hinaufgetragen haben, nehmen sie im Rucksack auch wieder mit ins Tal. Dadurch mussten wir die teuren und lauten Hubschrauberflüge fast halbieren."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 70.87,
+      "endSec": 78.31,
+      "text": "Wie sieht es mit dem Wasser aus? Im Sommer hört man ja oft von trockenen Wochen in den Bergen."
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 78.72,
+      "endSec": 98.47,
+      "text": "Genau, Wasser ist oben ein kostbares Gut. Wir sammeln Regenwasser zum Putzen und für die Toiletten. Deshalb gibt es bei uns auch nur eine warme Dusche pro Gast und maximal für drei Minuten mit einer kleinen Münze. Die meisten Wanderer verstehen das sofort und freuen sich stattdessen über die kühle, frische Bergquelle vor der Tür."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 98.88,
+      "endSec": 102.84,
+      "text": "Kochen Sie für Ihre Gäste auch anders als früher?"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 103.25,
+      "endSec": 124.03,
+      "text": "Ja, absolut! Wir haben die Speisekarte bewusst verkleinert. Statt zwanzig verschiedenen Gerichten gibt es jeden Abend ein regionales Drei-Gänge-Menü mit Käse, Brot und Gemüse aus dem Tal – auf Wunsch immer auch vegetarisch. So werfen wir kaum Lebensmittel weg, und die Gäste sind sogar zufriedener, weil alles frisch gekocht ist."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 124.44,
+      "endSec": 130.73,
+      "text": "Haben Sie manchmal Probleme mit Gästen, die schlecht ausgerüstet in die Berge gehen?"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 131.14,
+      "endSec": 151.92,
+      "text": "Leider ja, das erleben wir fast jedes Wochenende. Manche starten in Turnschuhen und ohne Regenjacke, weil es im Tal morgens sonnig war. Hier oben kann das Wetter aber innerhalb von zwanzig Minuten umschlagen. Deshalb hängen wir jeden Morgen den aktuellen Wetterbericht gut sichtbar an die Tür und beraten alle Gäste persönlich vor dem Abstieg."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 152.33,
+      "endSec": 156.82,
+      "text": "Was wünschen Sie sich für die Zukunft des Alpentourismus?"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 157.22,
+      "endSec": 176.9,
+      "text": "Dass die Menschen wieder etwas langsamer reisen. Wer mit dem Zug anreist und drei Tage auf einem Wanderweg bleibt, erlebt die Natur viel intensiver als jemand, der in einem einzigen Tag drei Gipfel abhaken will. Außerdem sollten alle auf den markierten Wegen bleiben, damit empfindliche Alpenpflanzen und Wildtiere geschützt sind."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 177.31,
+      "endSec": 184.01,
+      "text": "Ein wunderbares Schlusswort. Herr Meier, herzlichen Dank für Ihre Zeit!"
+    },
+    {
+      "speaker": "Kaspar Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 184.42,
+      "endSec": 188.06,
+      "text": "Danke ebenfalls und vielleicht bis bald einmal auf der Hütte!"
+    }
+  ]
+}

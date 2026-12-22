@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-01-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.24,
+  "byteSize": 326880,
+  "cacheKey": "v2-96k-dh2-t1-01-clip3-d8e17c083ce6ba1a",
+  "url": "/api/audio/dh2-t1-01-clip3",
+  "voiceIds": [
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:04:21.539Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 0,
+      "endSec": 27.24,
+      "text": "Wenn ich abends nach Hause komme, bin ich meistens viel zu müde für einen langen Sprachkurs. Deshalb lerne ich lieber in ganz kleinen Portionen unterwegs. Jeden Morgen im Zug nach Bern gehe ich zwanzig Minuten lang meine digitalen Karteikarten durch und wiederhole schwierige Wörter lautlos. Die ganzen Sätze, die ich mir dabei speichere, helfen mir im Büro viel mehr als einzelne Vokabeln aus einer Liste."
+    }
+  ]
+}

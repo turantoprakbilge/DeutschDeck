@@ -1,0 +1,94 @@
+{
+  "clipId": "dh2-t2-03-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 177.62,
+  "byteSize": 2131488,
+  "cacheKey": "v2-96k-dh2-t2-03-clip-1770438291a7bca9",
+  "url": "/api/audio/dh2-t2-03-clip",
+  "voiceIds": [
+    "de-DE-AmalaNeural",
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:40:35.352Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 23.09,
+      "text": "Guten Abend zu unserer Reihe „Engagiert vor Ort“. Heute bei mir im Studio ist Stefan Hartmann. Er arbeitet hauptberuflich als Elektriker, aber in seiner Freizeit hilft er sowohl bei der Freiwilligen Feuerwehr als auch einmal pro Woche bei der örtlichen Tafel. Herr Hartmann, wie schaffen Sie das alles zeitlich?"
+    },
+    {
+      "speaker": "Stefan Hartmann",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 23.5,
+      "endSec": 46.25,
+      "text": "Guten Abend! Das fragen mich viele Freunde. Man braucht vor allem gute Absprachen zu Hause und einen verständnisvollen Arbeitgeber. Wenn der Piepser von der Feuerwehr während der Arbeitszeit losgeht, darf ich meinen Einsatzplatz verlassen, solange kein Kunde in Gefahr ist. Meine Firma wird dafür sogar von der Gemeinde unterstützt."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 46.7,
+      "endSec": 55.54,
+      "text": "Wie sind Sie denn zuerst zur Tafel gekommen? Die meisten verbinden ehrenamtliche Einsätze ja eher mit der Feuerwehr."
+    },
+    {
+      "speaker": "Stefan Hartmann",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 55.9,
+      "endSec": 76.39,
+      "text": "Vor vier Jahren hatte ich eine Verletzung am Knie und durfte ein paar Monate nicht bei schweren Feuerwehrübungen mitmachen. Damals suchte die Tafel in unserer Kleinstadt dringend Fahrer, die morgens Lebensmittel von den Supermärkten abholen. Ich habe es ausprobiert und bin einfach dabei geblieben, weil das Team so herzlich ist."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 76.85,
+      "endSec": 85.75,
+      "text": "Was für Aufgaben übernehmen Sie dort genau? Verteilen Sie die Lebensmittel auch selbst an die Besucherinnen und Besucher?"
+    },
+    {
+      "speaker": "Stefan Hartmann",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 86.11,
+      "endSec": 110.42,
+      "text": "Meistens bin ich am Donnerstagmorgen mit unserem kleinen Lieferwagen unterwegs und fahre fünf Bäckereien und drei Supermärkte an. Danach helfen alle beim Sortieren, denn verdorbene Sachen dürfen natürlich nicht ausgegeben werden. Am Nachmittag bleibe ich noch manchmal zum Austeilen, aber meistens machen das unsere älteren Helferinnen, die viele Familien schon beim Namen kennen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 110.88,
+      "endSec": 116.33,
+      "text": "Haben Sie bei der Feuerwehr im letzten Jahr besonders viele Einsätze gehabt?"
+    },
+    {
+      "speaker": "Stefan Hartmann",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 116.69,
+      "endSec": 138.41,
+      "text": "Ja, vor allem wegen der starken Stürme im Sommer. Wir mussten dutzende umgestürzte Bäume von den Straßen räumen und vollgelaufene Keller auspumpen. Echte Hausbrände waren zum Glück nur wenige dabei. Mindestens genauso viel Zeit nehmen aber unsere Übungsabende jeden zweiten Mittwoch ein, damit jeder Handgriff sitzt."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 138.86,
+      "endSec": 146.21,
+      "text": "Was sagen Sie Menschen, die gern ehrenamtlich helfen würden, aber denken, sie hätten zu wenig Zeit?"
+    },
+    {
+      "speaker": "Stefan Hartmann",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 146.57,
+      "endSec": 168.19,
+      "text": "Niemand muss gleich zwei Ämter übernehmen wie ich. Schon zwei Stunden im Monat helfen einem Verein enorm weiter. Außerdem bekommt man so viel zurück: echte Freundschaften, neue Fähigkeiten und das gute Gefühl, dass man in seiner eigenen Stadt wirklich etwas bewegt. Man sollte einfach mal zu einem Infoabend gehen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 168.6,
+      "endSec": 177.62,
+      "text": "Ein wunderbares Schlusswort. Vielen Dank für Ihren Einsatz und dafür, dass Sie heute bei uns waren, Herr Hartmann!"
+    }
+  ]
+}

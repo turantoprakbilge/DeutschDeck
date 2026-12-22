@@ -1,0 +1,115 @@
+{
+  "clipId": "e5-ht2-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 191.5,
+  "byteSize": 2297952,
+  "cacheKey": "v2-96k-e5-ht2-clip-45c0406ef0dcaec9",
+  "url": "/api/audio/e5-ht2-clip",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural",
+    "de-AT-IngridNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:03:16.553Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 18.84,
+      "text": "Herzlich willkommen zu unserer Sendung „Kultur im Alltag“. Heute sprechen wir mit Dr. Sabine Hofer, Kuratorin am Stadtmuseum Wien. Seit einem Jahr ist der Eintritt in die ständige Sammlung für alle Gäste kostenlos. Frau Hofer, wie fällt Ihre erste Bilanz aus?"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 19.25,
+      "endSec": 38.81,
+      "text": "Grüß Gott! Wir sind wirklich überwältigt. Die Besucherzahlen haben sich im Vergleich zum Vorjahr fast verdoppelt. Besonders freut uns, dass viele Wienerinnen und Wiener kommen, die früher jahrelang kein Museum betreten haben – darunter junge Familien, Studierende und Menschen mit kleinem Einkommen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 39.22,
+      "endSec": 47.26,
+      "text": "Gilt der freie Eintritt denn wirklich für alle Ausstellungen im Haus, oder müssen Besucher für bestimmte Bereiche trotzdem zahlen?"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 47.66,
+      "endSec": 69.36,
+      "text": "Die große Dauerausstellung zur Geschichte der Stadt ist das ganze Jahr über gratis zugänglich. Nur für aufwendige Sonderausstellungen mit internationalen Leihgaben verlangen wir weiterhin ein Ticket, das allerdings für Unter-19-Jährige ebenfalls frei ist. Zusätzlich bieten wir jeden ersten Sonntag im Monat kostenlose Kurzführungen an."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 69.77,
+      "endSec": 78.82,
+      "text": "Manche Kritiker haben befürchtet, dass die Räume zu voll werden oder die Qualität der Ausstellungen leidet, wenn weniger Eintrittsgeld hereinkommt."
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 79.22,
+      "endSec": 102.67,
+      "text": "Diese Sorge konnten wir weitgehend ausräumen. Am Samstagnachmittag kann es zwar lebhaft sein, doch insgesamt verteilen sich die Besuche viel besser über die Woche. Viele kommen heute ganz spontan für nur dreißig Minuten in der Mittagspause vorbei. Und die fehlenden Einnahmen werden zuverlässig von der Stadt sowie durch unser beliebtes Café und den Museumsshop ausgeglichen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 103.08,
+      "endSec": 110.04,
+      "text": "Auch inhaltlich haben Sie vieles modernisiert. Was ist heute anders als vor zehn Jahren?"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 110.45,
+      "endSec": 131.74,
+      "text": "Früher hingen vor allem Bilder an weißen Wänden mit langen, sehr akademischen Texten. Heute arbeiten wir viel interaktiver: Besucher können historische Hörstationen anhören, digitale Stadtpläne vergleichen und in einem eigenen Werkraum selbst Dinge ausprobieren. Alle Beschreibungen gibt es in leicht verständlichem Deutsch und auf Englisch."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 132.14,
+      "endSec": 136.94,
+      "text": "Gibt es auch besondere Angebote für Schulklassen oder Sprachkurse?"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 137.35,
+      "endSec": 156.77,
+      "text": "Ja, absolut! Unser Vermittlungsteam bietet spezielle Rundgänge für Deutschlernende ab dem Niveau A2 an. Dabei geht es gar nicht darum, möglichst viele Jahreszahlen auswendig zu lernen, sondern miteinander über Fotos, Alltagsgegenstände und das heutige Leben in der Stadt ins Gespräch zu kommen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 157.18,
+      "endSec": 162.86,
+      "text": "Und welches Thema steht in Ihrem nächsten großen Ausstellungsprojekt im Mittelpunkt?"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 163.27,
+      "endSec": 179.52,
+      "text": "Ab dem Herbst zeigen wir eine Ausstellung über die Geschichte des öffentlichen Nahverkehrs in Wien – von den ersten Pferdestraßenbahnen bis zur modernen U-Bahn. Die Besucher können sogar eine alte Straßenbahnkabine betreten und selbst einmal ein altes Schaffner-Ticket abstempeln."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 179.93,
+      "endSec": 186.29,
+      "text": "Das klingt wunderbar. Frau Dr. Hofer, herzlichen Dank für das Gespräch!"
+    },
+    {
+      "speaker": "Dr. Sabine Hofer",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 186.7,
+      "endSec": 191.18,
+      "text": "Sehr gerne, ich freue mich auf viele neugierige Gäste im Museum!"
+    }
+  ]
+}

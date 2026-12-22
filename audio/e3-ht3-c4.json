@@ -1,0 +1,23 @@
+{
+  "clipId": "e3-ht3-c4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.96,
+  "byteSize": 299520,
+  "cacheKey": "v2-96k-e3-ht3-c4-ff239a274de42cf8",
+  "url": "/api/audio/e3-ht3-c4",
+  "voiceIds": [
+    "de-DE-KillianNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:01:22.110Z",
+  "segmentTimings": [
+    {
+      "speaker": "Verkehrsfunk",
+      "voice": "de-DE-KillianNeural",
+      "startSec": 0,
+      "endSec": 24.96,
+      "text": "Achtung Fahrgäste der Buslinie siebenundzwanzig Richtung Südbahnhof. Wegen Straßenbauarbeiten in der Bismarckstraße fährt der Bus bis einschließlich Mittwoch eine Umleitung über den Westring. Die Haltestellen „Rathausplatz“ und „Alte Schule“ entfallen in diesem Zeitraum komplett. Bitte nutzen Sie stattdessen die Ersatzhaltestelle vor der Stadtbibliothek und planen Sie einige Minuten mehr Fahrzeit ein."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "e6-ht3-c3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.86,
+  "byteSize": 298368,
+  "cacheKey": "v2-96k-e6-ht3-c3-dd1e552ceab4f777",
+  "url": "/api/audio/e6-ht3-c3",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:03:21.959Z",
+  "segmentTimings": [
+    {
+      "speaker": "Stadtwerke",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 24.86,
+      "text": "Guten Tag, hier ist die Abfallberatung der Stadt. Wir bestätigen Ihre Sperrmüllabholung für kommenden Mittwoch ab 6 Uhr 30. Bitte stellen Sie Ihre Möbel erst am Dienstagabend nach 19 Uhr gut sichtbar an den Straßenrand. Denken Sie daran, dass Kühlschränke und alte Fernseher nicht beim normalen Sperrmüll mitgenommen werden – diese geben Sie bitte kostenlos beim Wertstoffhof ab."
+    }
+  ]
+}

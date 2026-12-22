@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-03-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.85,
+  "byteSize": 310176,
+  "cacheKey": "v2-96k-dh2-t3-03-clip1-58c0a7981b4da59b",
+  "url": "/api/audio/dh2-t3-03-clip1",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:39:28.680Z",
+  "segmentTimings": [
+    {
+      "speaker": "Ansage",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 25.85,
+      "text": "Willkommen beim Freiluftkino im Stadtpark. Einlass ist jeden Abend ab 20 Uhr, der Film startet bei Einbruch der Dunkelheit gegen 21 Uhr 15. Decken und kleine Snacks dürfen Sie gerne selbst mitbringen, Glasflaschen sind auf dem Gelände jedoch nicht erlaubt. Bei starkem Regen verschieben wir die Vorstellung in den großen Saal des Kulturzentrums."
+    }
+  ]
+}

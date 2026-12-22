@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-04-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.62,
+  "byteSize": 295488,
+  "cacheKey": "v2-96k-dh2-t3-04-clip4-8fec1dcb770ba4da",
+  "url": "/api/audio/dh2-t3-04-clip4",
+  "voiceIds": [
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T11:40:15.571Z",
+  "segmentTimings": [
+    {
+      "speaker": "Reinigung",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 0,
+      "endSec": 24.62,
+      "text": "Grüezi Herr Weber, hier ist die Textilreinigung Glanz. Ihr blauer Anzug und die zwei weißen Hemden sind gereinigt und gebügelt. Der kleine Kaffeefleck auf dem Sakko ging problemlos raus. Denken Sie bei der Abholung bitte an Ihren Abholschein. Da wir nächsten Montag wegen Inventur geschlossen haben, wäre es gut, wenn Sie noch diese Woche vorbeikommen."
+    }
+  ]
+}

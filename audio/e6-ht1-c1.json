@@ -1,0 +1,23 @@
+{
+  "clipId": "e6-ht1-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.7,
+  "byteSize": 296352,
+  "cacheKey": "v2-96k-e6-ht1-c1-9867216674d6b7ad",
+  "url": "/api/audio/e6-ht1-c1",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:02:50.045Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 1",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 24.7,
+      "text": "Ich lebe seit drei Jahren vegetarisch, und ehrlich gesagt fehlt mir überhaupt nichts. Inzwischen gibt es so viele kreative Rezepte mit Linsen, Kichererbsen und frischem Gemüse, dass das Kochen sogar spannender geworden ist als früher. In Restaurants ärgere ich mich aber manchmal noch, wenn es auf der ganzen Karte nur ein einziges fleischloses Gericht gibt."
+    }
+  ]
+}

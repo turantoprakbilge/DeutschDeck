@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-03-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.24,
+  "byteSize": 326880,
+  "cacheKey": "v2-96k-dh2-t3-03-clip4-9065223abeef6373",
+  "url": "/api/audio/dh2-t3-03-clip4",
+  "voiceIds": [
+    "de-DE-KatjaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:39:40.055Z",
+  "segmentTimings": [
+    {
+      "speaker": "Ansage",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 27.24,
+      "text": "Sie sind mit der Stadtbibliothek verbunden. Ab sofort können Sie ausgeliehene Bücher und Hörbücher rund um die Uhr am neuen Rückgabeautomaten vor dem Nebeneingang abgeben. Wenn Sie Medien verlängern möchten, erledigen Sie das am besten bequem über Ihr Online-Konto. Bitte beachten Sie, dass unser Lesesaal diesen Samstag wegen einer Autorenlesung erst um 13 Uhr öffnet."
+    }
+  ]
+}

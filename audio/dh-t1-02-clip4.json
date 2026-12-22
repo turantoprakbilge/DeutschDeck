@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t1-02-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 15,
+  "byteSize": 180000,
+  "cacheKey": "v2-96k-dh-t1-02-clip4-8bfa1a4f80e45f72",
+  "url": "/api/audio/dh-t1-02-clip4",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:03:44.848Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 15,
+      "text": "Wenn ich ins Kino gehe, wähle ich meistens Vorstellungen in der Originalsprache mit Untertiteln. Die Stimmen der Schauspieler klingen dann einfach natürlicher, und ganz nebenbei verbessere ich mein Hörverstehen."
+    }
+  ]
+}

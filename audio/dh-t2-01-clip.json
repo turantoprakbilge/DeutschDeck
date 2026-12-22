@@ -1,0 +1,94 @@
+{
+  "clipId": "dh-t2-01-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 150.79,
+  "byteSize": 1809504,
+  "cacheKey": "v2-96k-dh-t2-01-clip-397a1eac7c89c711",
+  "url": "/api/audio/dh-t2-01-clip",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural",
+    "de-AT-JonasNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:04:05.008Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 19.42,
+      "text": "Herzlich willkommen zu unserem Kulturmagazin! Heute sprechen wir über Gemeinschaftsgärten mitten in der Stadt. Zu Gast ist Herr Thomas Gruber, der vor fünf Jahren das Projekt „Grüne Insel“ in Wien mitgegründet hat. Herr Gruber, wie hat alles angefangen?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 19.82,
+      "endSec": 38.83,
+      "text": "Guten Tag! Die Idee entstand, als ein altes Parkgelände in unserer Nachbarschaft jahrelang leer stand. Ein paar Nachbarn haben gefragt, ob wir dort Hochbeete aufstellen dürfen. Zuerst mussten wir viel Papierkram mit der Stadt erledigen, aber nach sechs Monaten bekamen wir endlich die Genehmigung."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 39.29,
+      "endSec": 46.25,
+      "text": "Und wer gärtnert heute bei Ihnen? Sind das vor allem Rentnerinnen und Rentner?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 46.61,
+      "endSec": 65.3,
+      "text": "Das denken viele, aber bei uns ist es eine ganz bunte Mischung. Etwa vierzig Haushalte machen aktiv mit: Familien mit kleinen Kindern, Studierende aus dem Wohnheim nebenan und natürlich auch ältere Menschen mit viel Erfahrung. Gerade der Austausch zwischen den Generationen macht unseren Garten so besonders."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 65.76,
+      "endSec": 71.42,
+      "text": "Was bauen Sie denn an? Reicht die Ernte für den ganzen Sommer?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 71.78,
+      "endSec": 93.38,
+      "text": "Wir bauen vor allem Tomaten, Zucchini, Kräuter und Erdbeeren an. Man wird davon natürlich nicht komplett satt, das ist auch nicht das Ziel. Jede Familie zahlt dreißig Euro im Jahr für Wasser und Werkzeuge, und dafür teilen wir alles, was reif ist. Im September feiern wir außerdem immer ein großes Erntedankfest für die ganze Straße."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 93.84,
+      "endSec": 99.53,
+      "text": "Gibt es bei so vielen Menschen manchmal auch Streit, zum Beispiel ums Gießen?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 99.89,
+      "endSec": 120.12,
+      "text": "Klar, am Anfang gab es schon kleine Diskussionen, weil einige im Urlaub vergessen hatten, Ersatz zu suchen. Seitdem führen wir einen einfachen Wochenplan in einem geschützten Kasten am Eingangstor. Außerdem treffen wir uns jeden ersten Sonntag im Monat um elf Uhr, um Aufgaben zu verteilen und neue Ideen zu besprechen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 120.58,
+      "endSec": 126.34,
+      "text": "Müssen Interessierte schon Gartenerfahrung mitbringen, wenn sie mitmachen wollen?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 126.7,
+      "endSec": 143.09,
+      "text": "Überhaupt nicht! Wir zeigen neuen Mitgliedern alles Schritt für Schritt. Leider sind im Moment alle Beete vergeben, aber man kann sich auf unsere Warteliste setzen lassen. Und beim offenen Gießen am Mittwochabend darf jeder einfach vorbeikommen und helfen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 143.5,
+      "endSec": 150.79,
+      "text": "Vielen Dank, Herr Gruber, für dieses sympathische Gespräch und viel Erfolg für den nächsten Sommer!"
+    }
+  ]
+}

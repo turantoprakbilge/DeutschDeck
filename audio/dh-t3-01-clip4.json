@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t3-01-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 18.48,
+  "byteSize": 221760,
+  "cacheKey": "v2-96k-dh-t3-01-clip4-ff3266f0f90e3bbb",
+  "url": "/api/audio/dh-t3-01-clip4",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:05.292Z",
+  "segmentTimings": [
+    {
+      "speaker": "Anrufer",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 18.48,
+      "text": "Guten Tag, hier spricht Herr Klein vom Lieferdienst. Ich habe gerade versucht, Ihr Bücherregal auszuliefern, aber leider war niemand zu Hause. Ich habe das Paket bei Ihrer Nachbarin Frau Berger im ersten Stock abgegeben. Sie können es dort ab 18 Uhr abholen."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "e3-ht3-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.62,
+  "byteSize": 283392,
+  "cacheKey": "v2-96k-e3-ht3-c2-5c9a3af516f0a1c6",
+  "url": "/api/audio/e3-ht3-c2",
+  "voiceIds": [
+    "de-AT-JonasNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:01:07.669Z",
+  "segmentTimings": [
+    {
+      "speaker": "Kinozentrum",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 0,
+      "endSec": 23.62,
+      "text": "Liebe Kinogäste, eine kurze Durchsage zur Vorstellung um zwanzig Uhr fünfzehn. Der Film „Sommer am See“ läuft heute aufgrund eines technischen Defekts leider nicht in Saal zwei, sondern in Saal vier im ersten Stock. Die Sitzplatznummern auf Ihren Karten bleiben unverändert. Als kleines Dankeschön für Ihr Verständnis erhalten Sie an der Bar eine kostenlose Portion Popcorn."
+    }
+  ]
+}

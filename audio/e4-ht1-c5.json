@@ -1,0 +1,23 @@
+{
+  "clipId": "e4-ht1-c5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.46,
+  "byteSize": 329472,
+  "cacheKey": "v2-96k-e4-ht1-c5-9e4c83471dcd5c11",
+  "url": "/api/audio/e4-ht1-c5",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:01:42.016Z",
+  "segmentTimings": [
+    {
+      "speaker": "Amala",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 27.46,
+      "text": "In unserem Viertel gibt es einen tollen Secondhand-Laden, in dem alle Kleidungsstücke sauber sortiert und sogar gebügelt hängen. Man fühlt sich gar nicht wie auf einem unordentlichen Flohmarkt. Dort habe ich neulich eine fast neue Lederjacke für dreißig Euro gefunden. Nur Schuhe und Sportsachen kaufe ich weiterhin lieber neu. Alles andere schaue ich mir immer zuerst dort an."
+    }
+  ]
+}

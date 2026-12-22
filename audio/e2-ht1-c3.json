@@ -1,0 +1,23 @@
+{
+  "clipId": "e2-ht1-c3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 21.19,
+  "byteSize": 254304,
+  "cacheKey": "v2-96k-e2-ht1-c3-abfc671f03b4d010",
+  "url": "/api/audio/e2-ht1-c3",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:00:17.127Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher 3",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 21.19,
+      "text": "Als Vater von zwei kleinen Kindern ist die flexible Arbeit von daheim eine riesige Erleichterung. Wenn morgens einmal eines der Kinder Fieber hat, muss ich nicht gleich in Panik geraten, sondern kann meine Mails beantworten, während es auf dem Sofa schläft. Wichtig ist aber, dass die ganze Familie versteht: Wenn meine Bürotür zu ist, bin ich gerade in einer Besprechung."
+    }
+  ]
+}

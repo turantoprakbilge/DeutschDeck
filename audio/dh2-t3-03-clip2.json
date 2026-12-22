@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-03-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 21.65,
+  "byteSize": 259776,
+  "cacheKey": "v2-96k-dh2-t3-03-clip2-d9053d947b4b30e7",
+  "url": "/api/audio/dh2-t3-03-clip2",
+  "voiceIds": [
+    "de-AT-JonasNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T11:39:23.675Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 0,
+      "endSec": 21.65,
+      "text": "Liebe Besucherinnen und Besucher, unser Museum schließt heute in fünfzehn Minuten um 18 Uhr. Bitte begeben Sie sich langsam Richtung Ausgang und vergessen Sie nicht, Ihre Jacken und Taschen an der Garderobe abzuholen. Den Museumsshop finden Sie direkt links neben der Kasse. Morgen haben wir wieder von 10 bis 20 Uhr für Sie geöffnet."
+    }
+  ]
+}

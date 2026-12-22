@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-04-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.1,
+  "byteSize": 325152,
+  "cacheKey": "v2-96k-dh2-t1-04-clip1-44b8cac319923574",
+  "url": "/api/audio/dh2-t1-04-clip1",
+  "voiceIds": [
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:04:49.625Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 0,
+      "endSec": 27.1,
+      "text": "Mein Mann schwärmt jedes Jahr vom Zelten am See, aber für mich war der letzte Sommer ehrlich gesagt zu anstrengend. Auf der dünnen Luftmatratze habe ich schlecht geschlafen, und als es in der dritten Nacht stark geregnet hat, waren sogar unsere Schuhe nass. Nächstes Jahr möchte ich wieder in einer kleinen Ferienwohnung übernachten. Wandern gehe ich trotzdem sehr gern, aber abends brauche ich einfach ein trockenes Bett."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t3-01-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 20.9,
+  "byteSize": 250848,
+  "cacheKey": "v2-96k-dh-t3-01-clip5-6bbff95d2287fbf9",
+  "url": "/api/audio/dh-t3-01-clip5",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:05.071Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 20.9,
+      "text": "Und hier die aktuelle Verkehrsmeldung: Auf der Autobahn A8 Richtung Stuttgart kommt es zwischen dem Dreieck Leonberg und der Ausfahrt Rutesheim wegen eines Unfalls zu sechs Kilometern Stau. Ortskundige Autofahrer werden gebeten, das Gebiet über die Bundesstraße B295 zu umfahren."
+    }
+  ]
+}

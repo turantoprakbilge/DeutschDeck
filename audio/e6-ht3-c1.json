@@ -1,0 +1,23 @@
+{
+  "clipId": "e6-ht3-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.22,
+  "byteSize": 290592,
+  "cacheKey": "v2-96k-e6-ht3-c1-c9d5bfa83d0ff093",
+  "url": "/api/audio/e6-ht3-c1",
+  "voiceIds": [
+    "de-DE-KillianNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:03:12.962Z",
+  "segmentTimings": [
+    {
+      "speaker": "Flughafenansage",
+      "voice": "de-DE-KillianNeural",
+      "startSec": 0,
+      "endSec": 24.22,
+      "text": "Wichtige Information für die Fluggäste aus Lissabon, Flugnummer LH 1167: Wegen eines technischen Defekts an Gepäckband 4 wird Ihr Gepäck heute ausnahmsweise auf Band 7 ausgegeben. Kinderwagen und Sperrgepäck finden Sie wie gewohnt am Sonderschalter direkt neben dem Ausgang. Wir bitten um noch etwas Geduld und wünschen Ihnen einen angenehmen Aufenthalt."
+    }
+  ]
+}

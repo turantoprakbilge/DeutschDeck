@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-02-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.44,
+  "byteSize": 305280,
+  "cacheKey": "v2-96k-dh2-t3-02-clip1-27256e103cbec9f5",
+  "url": "/api/audio/dh2-t3-02-clip1",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:42.485Z",
+  "segmentTimings": [
+    {
+      "speaker": "Ansage",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 25.44,
+      "text": "Sie sind mit der Hausarztpraxis am Lindenplatz verbunden. Unsere offene Sprechstunde findet montags bis donnerstags von 8 bis 11 Uhr statt. Wenn Sie zur Blutabnahme kommen, erscheinen Sie bitte nüchtern bis spätestens 9 Uhr 30. Denken Sie unbedingt an Ihre Versichertenkarte und, falls vorhanden, an Ihren aktuellen Medikamentenplan."
+    }
+  ]
+}

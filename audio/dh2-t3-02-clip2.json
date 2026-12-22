@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-02-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.93,
+  "byteSize": 287136,
+  "cacheKey": "v2-96k-dh2-t3-02-clip2-27c571c056a3790f",
+  "url": "/api/audio/dh2-t3-02-clip2",
+  "voiceIds": [
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T11:38:55.360Z",
+  "segmentTimings": [
+    {
+      "speaker": "Apothekerin",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 0,
+      "endSec": 23.93,
+      "text": "Grüezi Herr Meier, hier spricht die Bahnhof-Apotheke. Ihre bestellte Salbe ist heute Nachmittag endlich eingetroffen und liegt am Nebenschalter für Sie bereit. Wir haben werktags bis 19 Uhr und am Samstag bis 16 Uhr geöffnet. Bitte bringen Sie Ihr rosa Rezept vom Arzt mit, sonst dürfen wir das Medikament leider nicht abgeben."
+    }
+  ]
+}

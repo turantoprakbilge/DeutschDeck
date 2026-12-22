@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-02-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.2,
+  "byteSize": 266400,
+  "cacheKey": "v2-96k-dh2-t3-02-clip5-b42518fd1b1b72d5",
+  "url": "/api/audio/dh2-t3-02-clip5",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:39:10.301Z",
+  "segmentTimings": [
+    {
+      "speaker": "Ansage",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 22.2,
+      "text": "Sie erreichen die Impfberatung des Gesundheitsamtes. Eine telefonische Auskunft ist montags und mittwochs von 13 bis 16 Uhr möglich. Für eine persönliche Beratung vor einer Fernreise vereinbaren Sie bitte mindestens sechs Wochen vor Abflug einen Termin per E-Mail und senden uns vorab ein Foto Ihres Impfpasses sowie Ihr genaues Reiseziel."
+    }
+  ]
+}

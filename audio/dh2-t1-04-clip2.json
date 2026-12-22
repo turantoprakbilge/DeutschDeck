@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-04-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.02,
+  "byteSize": 324288,
+  "cacheKey": "v2-96k-dh2-t1-04-clip2-8e3b7d962d956481",
+  "url": "/api/audio/dh2-t1-04-clip2",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:04:46.598Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 27.02,
+      "text": "Ein eigenes Wohnmobil wäre mir viel zu teuer, weil es die meiste Zeit im Jahr nur auf dem Parkplatz stehen würde. Stattdessen mieten wir uns einmal im Frühling eins für zwei Wochen und fahren damit flexibel Richtung Ostsee. Wenn uns ein Ort gefällt, bleiben wir einfach eine Nacht länger, und bei schlechtem Wetter reisen wir weiter. Das kostet zwar fast so viel wie ein einfaches Hotel, fühlt sich aber nach echter Freiheit an."
+    }
+  ]
+}

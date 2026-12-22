@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t3-01-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 17.21,
+  "byteSize": 206496,
+  "cacheKey": "v2-96k-dh-t3-01-clip3-bcc66c6a2c89a048",
+  "url": "/api/audio/dh-t3-01-clip3",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:04:03.010Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 17.21,
+      "text": "Liebe Kundinnen und Kunden, wir schließen unser Einrichtungshaus in genau zwanzig Minuten um 20 Uhr. Bitte begeben Sie sich mit Ihren Waren zu den Kassen im Erdgeschoss. Unser Restaurant hat bereits geschlossen, die Warenausgabe bleibt jedoch noch bis 20 Uhr 30 für Sie geöffnet."
+    }
+  ]
+}

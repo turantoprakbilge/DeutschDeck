@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-01-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.78,
+  "byteSize": 285408,
+  "cacheKey": "v2-96k-dh2-t3-01-clip3-5e7ca0292d7597f4",
+  "url": "/api/audio/dh2-t3-01-clip3",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:05:24.334Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 23.78,
+      "text": "Liebe Fahrgäste der Tramlinie 11. Wegen Gleisarbeiten ist die Strecke zwischen Bahnhof Enge und Messe bis voraussichtlich Freitagabend unterbrochen. Ein Ersatzbus verkehrt alle acht Minuten ab der provisorischen Haltestelle vor dem Haupteingang. Bitte beachten Sie, dass im Ersatzbus keine Fahrräder mitgenommen werden können. Ihr normales Ticket bleibt selbstverständlich gültig."
+    }
+  ]
+}

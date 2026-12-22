@@ -1,0 +1,23 @@
+{
+  "clipId": "dh-t1-01-clip1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 17.83,
+  "byteSize": 213984,
+  "cacheKey": "v2-96k-dh-t1-01-clip1-4de555db153a42a0",
+  "url": "/api/audio/dh-t1-01-clip1",
+  "voiceIds": [
+    "de-DE-KatjaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:03:28.028Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 17.83,
+      "text": "Seitdem ich im Frühling mein neues Fahrrad gekauft habe, fahre ich fast jeden Tag damit ins Büro. Nur wenn es richtig stark regnet, nehme ich lieber die Straßenbahn. Die dreißig Minuten an der frischen Luft machen mich morgens sofort wach."
+    }
+  ]
+}

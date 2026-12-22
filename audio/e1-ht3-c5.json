@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht3-c5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 28.08,
+  "byteSize": 336960,
+  "cacheKey": "v2-96k-e1-ht3-c5-ae509bee466ba7c2",
+  "url": "/api/audio/e1-ht3-c5",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:21.528Z",
+  "segmentTimings": [
+    {
+      "speaker": "Marktleitung",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 28.08,
+      "text": "Liebe Kundinnen und Kunden, noch eine kurze Durchsage aus unserer Bäckerei-Abteilung: Ab 18 Uhr erhalten Sie alle frischen Brötchen und Brote zum halben Preis, solange der Vorrat reicht. Bitte denken Sie auch daran, dass wir morgen wegen eines gesetzlichen Feiertags geschlossen haben. Übermorgen sind wir wieder wie gewohnt ab 7 Uhr morgens für Sie da. Wir wünschen Ihnen einen schönen Abend!"
+    }
+  ]
+}

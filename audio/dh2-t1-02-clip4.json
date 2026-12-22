@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-02-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.9,
+  "byteSize": 274752,
+  "cacheKey": "v2-96k-dh2-t1-02-clip4-0d5ce7af79828b74",
+  "url": "/api/audio/dh2-t1-02-clip4",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:04:28.200Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 22.9,
+      "text": "In der Bäckerei fange ich an manchen Tagen schon um fünf Uhr früh an, und auch jeder zweite Samstag gehört dazu. Das hat natürlich Nachteile, wenn meine Kollegen am Freitagabend lang ausgehen wollen. Andererseits mag ich es, dass unsere Stadt unter der Woche vormittags nicht so voll ist. Wenn ich mittwochs frei habe, erledige ich alle Einkäufe in aller Ruhe ohne lange Schlangen."
+    }
+  ]
+}

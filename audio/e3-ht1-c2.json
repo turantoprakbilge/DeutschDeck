@@ -1,0 +1,23 @@
+{
+  "clipId": "e3-ht1-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.7,
+  "byteSize": 296352,
+  "cacheKey": "v2-96k-e3-ht1-c2-b718115c9f03a258",
+  "url": "/api/audio/e3-ht1-c2",
+  "voiceIds": [
+    "de-DE-KatjaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:00:46.339Z",
+  "segmentTimings": [
+    {
+      "speaker": "Katja",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 24.7,
+      "text": "Mir ist Bargeld eindeutig lieber. Wenn ich nur Scheine dabei habe, sehe ich sofort, wie viel Geld ich in dieser Woche schon ausgegeben habe. Bei der Karte verliert man viel zu leicht den Überblick, besonders bei kleinen Beträgen beim Bäcker oder im Café. Außerdem finde ich es wichtig, dass meine Einkäufe nicht alle digital gespeichert werden."
+    }
+  ]
+}

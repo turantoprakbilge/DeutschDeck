@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht1-c3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 26.35,
+  "byteSize": 316224,
+  "cacheKey": "v2-96k-e1-ht1-c3-bc269963873a16cc",
+  "url": "/api/audio/e1-ht1-c3",
+  "voiceIds": [
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T11:37:49.221Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 3",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 0,
+      "endSec": 26.35,
+      "text": "Viele schimpfen immer über junge Leute und ihre Handys, aber ich finde, das ist gar nicht fair. Meine Tochter lebt zum Studium in Basel, und dank Videoanrufen können wir uns fast jeden Sonntag sehen und austauschen. Natürlich muss man lernen, Pausen zu machen. Ich habe zum Beispiel alle Benachrichtigungen von sozialen Netzwerken ausgeschaltet, damit ich nicht alle fünf Minuten abgelenkt werde."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-01-clip4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.4,
+  "byteSize": 280800,
+  "cacheKey": "v2-96k-dh2-t3-01-clip4-8c91015b588d8f92",
+  "url": "/api/audio/dh2-t3-01-clip4",
+  "voiceIds": [
+    "de-AT-JonasNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:05:24.724Z",
+  "segmentTimings": [
+    {
+      "speaker": "Zugbegleiter",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 0,
+      "endSec": 23.4,
+      "text": "Sehr geehrte Reisende, willkommen im Eurocity nach München Hauptbahnhof. Wegen einer Störung im Wassersystem ist unser Bordrestaurant heute leider nur eingeschränkt geöffnet. Warme Speisen können wir nicht anbieten, aber kalte Getränke, belegte Brötchen und Kaffee erhalten Sie noch bis Rosenheim. Wir akzeptieren ausschließlich Kartenzahlung und danken für Ihr Verständnis."
+    }
+  ]
+}

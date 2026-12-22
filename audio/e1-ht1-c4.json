@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht1-c4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.78,
+  "byteSize": 309312,
+  "cacheKey": "v2-96k-e1-ht1-c4-e1716321891e1eb3",
+  "url": "/api/audio/e1-ht1-c4",
+  "voiceIds": [
+    "de-DE-KillianNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:37:49.521Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher 4",
+      "voice": "de-DE-KillianNeural",
+      "startSec": 0,
+      "endSec": 25.78,
+      "text": "Ich benutze immer noch ein ganz einfaches Tastenhandy, mit dem man nur telefonieren und SMS schreiben kann. Meine Freunde machen sich manchmal darüber lustig, weil ich keine Sprachnachrichten abhören kann. Aber ganz ehrlich: Für mich ist das wunderbar entspannt. Meine Bankgeschäfte erledige ich einmal in der Woche in Ruhe am Computer zu Hause, und im Park schaue ich lieber nach oben als auf einen Bildschirm."
+    }
+  ]
+}

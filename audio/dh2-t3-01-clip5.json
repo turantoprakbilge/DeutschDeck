@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-01-clip5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.9,
+  "byteSize": 274752,
+  "cacheKey": "v2-96k-dh2-t3-01-clip5-2323671b01873a55",
+  "url": "/api/audio/dh2-t3-01-clip5",
+  "voiceIds": [
+    "de-DE-KillianNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:41.930Z",
+  "segmentTimings": [
+    {
+      "speaker": "Fahrer",
+      "voice": "de-DE-KillianNeural",
+      "startSec": 0,
+      "endSec": 22.9,
+      "text": "Nächster Halt: Parkplatz Nord, Endstation des Messe-Shuttles. Bitte achten Sie beim Aussteigen darauf, keine persönlichen Gegenstände liegen zu lassen. Der letzte Bus zurück zum Messegelände fährt heute bereits um 19 Uhr 30 ab, da die Hallen früher schließen. Wer später in die Innenstadt möchte, nutzt bitte die S-Bahn-Linie S4 an der Kreuzung."
+    }
+  ]
+}

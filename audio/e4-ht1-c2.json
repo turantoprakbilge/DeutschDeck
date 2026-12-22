@@ -1,0 +1,23 @@
+{
+  "clipId": "e4-ht1-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 21.55,
+  "byteSize": 258624,
+  "cacheKey": "v2-96k-e4-ht1-c2-e7c8ba9b964d2482",
+  "url": "/api/audio/e4-ht1-c2",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:01:34.483Z",
+  "segmentTimings": [
+    {
+      "speaker": "Jan",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 21.55,
+      "text": "Bei Möbeln oder Büchern finde ich Secondhand super, aber bei Kleidung bin ich ehrlich gesagt etwas skeptisch. Ich probiere Hosen und Hemden einfach gern im Laden in mehreren Größen an. Gebrauchte Sachen passen oft nicht richtig, und dann lohnt sich der Stress mit dem Zurückschicken im Internet überhaupt nicht. Deshalb gehe ich bei Kleidung lieber direkt in ein Geschäft."
+    }
+  ]
+}

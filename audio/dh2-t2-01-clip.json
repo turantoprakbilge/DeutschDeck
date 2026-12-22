@@ -1,0 +1,94 @@
+{
+  "clipId": "dh2-t2-01-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 195.6,
+  "byteSize": 2347200,
+  "cacheKey": "v2-96k-dh2-t2-01-clip-c38f8baf79eac71e",
+  "url": "/api/audio/dh2-t2-01-clip",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural",
+    "de-AT-JonasNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:05:12.735Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 27.67,
+      "text": "Herzlich willkommen zu unserem Umweltmagazin am Nachmittag. Heute geht es um die Frage, wie wir in Zukunft klimafreundlicher wohnen können. Mein Gast ist der Architekt Markus Lindner aus Graz, der sich seit zwölf Jahren auf nachhaltiges Bauen mit Holz spezialisiert hat. Herr Lindner, warum erlebt Holz als Baumaterial in Österreich gerade so ein großes Comeback?"
+    },
+    {
+      "speaker": "Markus Lindner",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 28.08,
+      "endSec": 53.81,
+      "text": "Grüß Gott und danke für die Einladung. Das hat mehrere Gründe. Erstens wächst Holz bei uns direkt vor der Haustür nach, wir müssen es nicht um die halbe Welt transportieren. Zweitens speichert ein Holzhaus über Jahrzehnte hinweg CO2, während bei der Herstellung von Zement sehr viel Energie verbraucht wird. Außerdem lässt sich ein Holzhaus viel schneller aufbauen, weil die Wände in der Fabrik genau vorbereitet werden."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 54.26,
+      "endSec": 65.02,
+      "text": "Viele Menschen machen sich aber Sorgen, dass ein Holzhaus bei einem Brand gefährlicher ist oder im Winter schlechter warm hält. Stimmt das denn?"
+    },
+    {
+      "speaker": "Markus Lindner",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 65.38,
+      "endSec": 87.91,
+      "text": "Das hören wir fast bei jedem ersten Kundengespräch, aber moderne Holzbauten sind tatsächlich sehr sicher. Dicke Holzbalken brennen im Ernstfall langsam und berechenbar, sodass die Feuerwehr genau planen kann. Und was die Wärme betrifft: Mit einer guten Dämmung aus Zellulose oder Schafwolle verbrauchen unsere Häuser im Winter deutlich weniger Heizenergie als alte Ziegelbauten."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 88.37,
+      "endSec": 97.46,
+      "text": "Wie sieht es mit den Kosten aus? Kann sich eine ganz normale Familie überhaupt so ein nachhaltiges Haus leisten?"
+    },
+    {
+      "speaker": "Markus Lindner",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 97.82,
+      "endSec": 121.63,
+      "text": "Ganz ehrlich: Beim Bau selbst ist ein modernes Holzhaus im Moment etwa zehn bis fünfzehn Prozent teurer als ein Standardhaus aus Beton. Dafür gibt es aber in fast jedem Bundesland gute Förderungen vom Staat, wenn man bestimmte Umweltstandards erfüllt. Und wenn man über zwanzig Jahre die niedrigeren Strom- und Heizkosten dazurechnet, rechnet sich die Investition am Ende meistens doch."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 122.09,
+      "endSec": 133.8,
+      "text": "Sie bauen nicht nur neue Einfamilienhäuser, sondern sanieren auch alte Gebäude in der Stadt. Welche Fehler machen Eigentümer beim Umbau am häufigsten?"
+    },
+    {
+      "speaker": "Markus Lindner",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 134.16,
+      "endSec": 156.79,
+      "text": "Der größte Fehler ist, sofort die komplette Heizung zu tauschen, ohne vorher die Fenster und das Dach zu prüfen. Wenn die Wärme durch dünne Scheiben entweicht, hilft auch die modernste Wärmepumpe wenig. Wir erstellen deshalb immer zuerst einen genauen Energieplan und achten darauf, welche alten Materialien wir wiederverwenden können, zum Beispiel alte Ziegel oder Holzböden."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 157.25,
+      "endSec": 164.57,
+      "text": "Und zum Schluss: Haben Sie ein aktuelles Projekt in der Steiermark, auf das Sie besonders stolz sind?"
+    },
+    {
+      "speaker": "Markus Lindner",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 164.93,
+      "endSec": 187.01,
+      "text": "Ja, wir haben gerade einen kleinen Kindergarten mit drei Gruppen komplett aus regionalem Fichtenholz fertiggestellt. Auf dem Dach gibt es eine Solaranlage, und der Garten wurde gemeinsam mit den Eltern angelegt. Die Erzieherinnen haben mir letzte Woche erzählt, dass die Luft in den Räumen viel angenehmer ist und es sogar ruhiger klingt, wenn dreißig Kinder gleichzeitig spielen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 187.42,
+      "endSec": 195.6,
+      "text": "Das klingt wunderbar. Herzlichen Dank, Herr Lindner, für die spannenden Einblicke in Ihre Arbeit!"
+    }
+  ]
+}

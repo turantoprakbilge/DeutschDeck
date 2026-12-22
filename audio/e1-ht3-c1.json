@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht3-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 26.88,
+  "byteSize": 322560,
+  "cacheKey": "v2-96k-e1-ht3-c1-b02e2df10af36ed9",
+  "url": "/api/audio/e1-ht3-c1",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:03.862Z",
+  "segmentTimings": [
+    {
+      "speaker": "Bahnhofsansage",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 26.88,
+      "text": "Achtung an Gleis 7: Der ICE 592 nach Berlin Hauptbahnhof, planmäßige Abfahrt 14 Uhr 18, fährt heute wegen einer Signalstörung nicht von Gleis 7 ab. Bitte begeben Sie sich zu Gleis 11. Der Zug wird dort mit etwa 15 Minuten Verspätung erwartet. Reisende der ersten Klasse finden ihren Wagen im Abschnitt A und B. Vielen Dank für Ihr Verständnis."
+    }
+  ]
+}

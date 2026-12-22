@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht1-c5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 28.78,
+  "byteSize": 345312,
+  "cacheKey": "v2-96k-e1-ht1-c5-e1660ee3870caf3c",
+  "url": "/api/audio/e1-ht1-c5",
+  "voiceIds": [
+    "de-DE-KatjaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:03.706Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 5",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 28.78,
+      "text": "Letztes Jahr war mein Akku kaputt und ich musste vier Tage ohne Smartphone auskommen. Am ersten Tag war ich ziemlich nervös, weil ich weder die Straßenbahn-App noch meine Kontakte hatte. Aber ab dem zweiten Tag wurde es erstaunlich ruhig im Kopf. Ich habe im Bus einfach mal wieder ein Buch gelesen. Ganz verzichten möchte ich zwar nicht, aber ich schalte es jetzt am Wochenende oft bewusst aus."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "e2-ht1-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.52,
+  "byteSize": 282240,
+  "cacheKey": "v2-96k-e2-ht1-c2-b0c9c869df1f00df",
+  "url": "/api/audio/e2-ht1-c2",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:00:17.893Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 2",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 23.52,
+      "text": "Ganz ehrlich: Für mich hat das Homeoffice auf Dauer nicht gut funktioniert. Unsere Wohnung ist recht klein, und ich musste meinen Laptop immer auf dem Küchentisch aufbauen. Nach Feierabend konnte ich dann kaum abschalten, weil die Arbeit praktisch im selben Zimmer blieb. Seit ich wieder täglich in die Firma fahre, trenne ich Beruf und Privatleben viel klarer und bin abends entspannter."
+    }
+  ]
+}

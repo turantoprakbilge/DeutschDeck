@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht3-c4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.26,
+  "byteSize": 327168,
+  "cacheKey": "v2-96k-e1-ht3-c4-a0ef3f3ab7dbbe7d",
+  "url": "/api/audio/e1-ht3-c4",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:22.174Z",
+  "segmentTimings": [
+    {
+      "speaker": "Verkehrsredaktion",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 27.26,
+      "text": "Und hier noch eine wichtige Meldung für Autofahrer: Auf der Autobahn A9 Richtung München gibt es zwischen Leipzig-West und Weißenfels wegen eines umgestürzten Baumes derzeit eine Vollsperrung. Es staut sich bereits auf sechs Kilometern. Bitte verlassen Sie die Autobahn frühzeitig und fahren Sie über die Bundesstraße 87. Außerdem warnt der Wetterdienst bis 22 Uhr vor starken Sturmböen und glatten Straßen."
+    }
+  ]
+}

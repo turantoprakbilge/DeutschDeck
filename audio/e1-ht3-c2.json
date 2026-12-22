@@ -1,0 +1,23 @@
+{
+  "clipId": "e1-ht3-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 30.43,
+  "byteSize": 365184,
+  "cacheKey": "v2-96k-e1-ht3-c2-00751cd6490cb70b",
+  "url": "/api/audio/e1-ht3-c2",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:00:07.887Z",
+  "segmentTimings": [
+    {
+      "speaker": "Zahnarztpraxis",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 30.43,
+      "text": "Grüß Gott, hier ist die Zahnarztpraxis Dr. Lindner. Leider müssen wir Ihren Termin morgen, Dienstag um 10 Uhr 30, verschieben, da Frau Doktor kurzfristig erkrankt ist. Wir könnten Ihnen stattdessen diesen Freitag um 15 Uhr 15 oder nächsten Montag um 8 Uhr 45 anbieten. Bitte rufen Sie uns bis morgen Mittag unter 01 402 33 19 zurück, damit wir den neuen Termin bestätigen können. Vielen Dank!"
+    }
+  ]
+}

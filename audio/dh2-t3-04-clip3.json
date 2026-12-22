@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-04-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.15,
+  "byteSize": 265824,
+  "cacheKey": "v2-96k-dh2-t3-04-clip3-6e1811e77a854070",
+  "url": "/api/audio/dh2-t3-04-clip3",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T11:40:00.380Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 22.15,
+      "text": "Liebe Besucherinnen und Besucher der Markthalle! Zwischen 16 und 17 Uhr gibt es am Blumenstand neben dem Haupteingang alle frischen Rosensträuße zum halben Preis. Außerdem möchten wir Sie darauf hinweisen, dass der Käsestand von Familie Gruber heute ausnahmsweise in Halle B zu finden ist. Wir wünschen Ihnen noch einen schönen Einkauf."
+    }
+  ]
+}

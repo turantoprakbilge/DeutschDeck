@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-03-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.32,
+  "byteSize": 267840,
+  "cacheKey": "v2-96k-dh2-t3-03-clip3-c754f8478f5e6ee0",
+  "url": "/api/audio/dh2-t3-03-clip3",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T11:39:36.610Z",
+  "segmentTimings": [
+    {
+      "speaker": "Theaterkasse",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 22.32,
+      "text": "Guten Tag, hier spricht die Kasse des Schauspielhauses. Leider muss die Vorstellung am Donnerstagabend wegen eines Wasserschadens auf der Bühne ausfallen. Ihre Karten behalten automatisch ihre Gültigkeit für den Ersatztermin am kommenden Mittwoch um 19 Uhr 30. Falls Ihnen dieses Datum nicht passt, erstatten wir Ihnen den vollen Preis bis Ende des Monats zurück."
+    }
+  ]
+}

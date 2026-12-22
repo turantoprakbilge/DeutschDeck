@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-02-clip3",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.31,
+  "byteSize": 291744,
+  "cacheKey": "v2-96k-dh2-t3-02-clip3-932c1b267d836aa3",
+  "url": "/api/audio/dh2-t3-02-clip3",
+  "voiceIds": [
+    "de-DE-ConradNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T11:38:57.969Z",
+  "segmentTimings": [
+    {
+      "speaker": "Ansage",
+      "voice": "de-DE-ConradNeural",
+      "startSec": 0,
+      "endSec": 24.31,
+      "text": "Willkommen beim Bürgeramt der Stadt Heidelberg. Ohne vorherige Terminvereinbarung können wir derzeit leider keine Anträge für Reisepässe oder Personalausweise bearbeiten. Freie Termine werden jeden Montagmorgen ab 7 Uhr 30 auf unserer Website freigeschaltet. Bereits fertige Ausweise können Sie jedoch ohne Termin am Schnellschalter im Erdgeschoss abholen."
+    }
+  ]
+}

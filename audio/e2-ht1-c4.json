@@ -1,0 +1,23 @@
+{
+  "clipId": "e2-ht1-c4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 27.67,
+  "byteSize": 332064,
+  "cacheKey": "v2-96k-e2-ht1-c4-2f5c0d2af26a7247",
+  "url": "/api/audio/e2-ht1-c4",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:00:24.198Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecherin 4",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 27.67,
+      "text": "In meinem Beruf als Physiotherapeutin ist Homeoffice natürlich gar nicht möglich, aber mein Mann darf fast die ganze Woche von zu Hause arbeiten. Zuerst war ich ein bisschen neidisch, weil er morgens länger schlafen kann. Aber inzwischen sehe ich auch die Nachteile: Er bewegt sich viel weniger und jammert oft über Rückenschmerzen. Deshalb gehen wir jetzt jeden Abend gemeinsam spazieren."
+    }
+  ]
+}

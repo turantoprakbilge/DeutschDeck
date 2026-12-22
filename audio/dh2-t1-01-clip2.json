@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t1-01-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 26.18,
+  "byteSize": 314208,
+  "cacheKey": "v2-96k-dh2-t1-01-clip2-7d4987b9bd6510db",
+  "url": "/api/audio/dh2-t1-01-clip2",
+  "voiceIds": [
+    "de-AT-JonasNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:04:14.369Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 0,
+      "endSec": 26.18,
+      "text": "Viele Freunde von mir buchen im Sommer einen Intensivkurs in Wien oder Salzburg, wenn sie eine neue Sprache lernen wollen. Für mich funktioniert das leider nicht, weil ich dort fast nur andere Lernende treffe. Viel schneller habe ich Italienisch gelernt, als ich drei Wochen allein bei einer Gastfamilie in Bologna gewohnt habe. Beim gemeinsamen Kochen und Einkaufen musste ich plötzlich jeden Tag frei sprechen, auch ohne perfektes Vokabular."
+    }
+  ]
+}

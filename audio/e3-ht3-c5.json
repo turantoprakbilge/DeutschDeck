@@ -1,0 +1,23 @@
+{
+  "clipId": "e3-ht3-c5",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.25,
+  "byteSize": 302976,
+  "cacheKey": "v2-96k-e3-ht3-c5-bdc842b3830d5b7c",
+  "url": "/api/audio/e3-ht3-c5",
+  "voiceIds": [
+    "de-DE-AmalaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:01:26.518Z",
+  "segmentTimings": [
+    {
+      "speaker": "Konzertkasse",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 25.25,
+      "text": "Hallo Herr Lehmann, hier spricht die Konzertkasse der Stadthalle. Ihre reservierten Karten für das Jazzkonzert am kommenden Samstag liegen ab sofort zur Abholung bereit. Bitte holen Sie die Tickets bis spätestens Freitag um sechzehn Uhr bei uns ab und bringen Sie Ihren Personalausweis mit. Andernfalls gehen die Karten automatisch zurück in den freien Verkauf."
+    }
+  ]
+}

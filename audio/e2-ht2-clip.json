@@ -1,0 +1,101 @@
+{
+  "clipId": "e2-ht2-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 186.29,
+  "byteSize": 2235456,
+  "cacheKey": "v2-96k-e2-ht2-clip-9257bbdab84ed72d",
+  "url": "/api/audio/e2-ht2-clip",
+  "voiceIds": [
+    "de-DE-KatjaNeural",
+    "de-CH-JanNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:01:21.801Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 19.8,
+      "text": "Herzlich willkommen zu unserem Gespräch über modernes Handwerk. Mein heutiger Gast ist Lukas Meier, der vor fünf Jahren in Basel eine kleine Sauerteig-Bäckerei eröffnet hat – obwohl er eigentlich Informatiker gelernt hat. Herr Meier, wie kommt man vom Computer zum Backofen?"
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 20.21,
+      "endSec": 47.93,
+      "text": "Grüezi! Das war tatsächlich eine ziemlich spontane Entwicklung. Ich saß damals viel vor dem Bildschirm und habe abends zum Ausgleich angefangen, zu Hause Brot zu backen. Zuerst habe ich einfach Rezepte aus Büchern nachgemacht, aber irgendwann hat mich der Sauerteig richtig fasziniert. Zwei Jahre lang habe ich jeden Samstag an Freunden und Nachbarn geübt, bis mir ein befreundeter Bäcker sagte: Du solltest eine richtige Weiterbildung machen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 48.34,
+      "endSec": 53.45,
+      "text": "Und dann haben Sie Ihren gut bezahlten Job sofort gekündigt?"
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 53.86,
+      "endSec": 75.77,
+      "text": "Nein, ganz so mutig war ich nicht. Ich habe zuerst meine Arbeitszeit in der IT-Firma auf 60 Prozent reduziert und nebenbei an einem Praktikum in einer kleinen Bio-Bäckerei in Bern teilgenommen. Erst als ich merkte, dass ich auch die frühen Morgenstunden körperlich gut vertrage und meine Ersparnisse für ein Jahr reichen würden, habe ich den Schritt in die Selbstständigkeit gewagt."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 76.18,
+      "endSec": 84.02,
+      "text": "Viele Bäckereien klagen über steigende Kosten und fehlendes Personal. Wie läuft es bei Ihnen?"
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 84.43,
+      "endSec": 106.34,
+      "text": "Leicht ist es wirklich nicht, aber wir machen manches bewusst anders. Bei uns beginnt die Arbeit nicht um zwei Uhr nachts, sondern erst um fünf Uhr morgens. Dafür öffnen wir unseren Laden eben erst um halb neun – und trotzdem stehen die Kunden regelmäßig vor der Tür. Durch die etwas humaneren Zeiten finden wir tatsächlich leichter motivierte Mitarbeitende."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 106.75,
+      "endSec": 114.29,
+      "text": "Was ist denn das Geheimnis Ihres Brotes? Schließlich ist es etwas teurer als im Supermarkt."
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 114.7,
+      "endSec": 137.23,
+      "text": "Zeit und gute Zutaten! Unser Getreide kommt von drei Höfen aus dem Kanton Basel-Landschaft, und jeder Teig ruht mindestens 24 Stunden im Kühlschrank, bevor er in den Ofen kommt. Dadurch braucht man fast keine zusätzliche Hefe, und das Brot bleibt vier bis fünf Tage lang frisch. Unsere Kunden merken schnell, dass sie weniger wegwerfen müssen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 137.64,
+      "endSec": 143.64,
+      "text": "Bleibt denn abends trotzdem noch Brot übrig? Was passiert damit?"
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 144.05,
+      "endSec": 164.47,
+      "text": "Natürlich kann man nie auf den letzten Laib genau planen. Unverkaufte Brote verkaufen wir am nächsten Tag etwas günstiger über eine App gegen Lebensmittelverschwendung. Und was dann noch übrig bleibt, trocknen wir und verarbeiten es zu Paniermehl oder geben es an einen Bauernhof im Umland weiter. In den Müll wandert bei uns praktisch nichts."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 164.88,
+      "endSec": 169.34,
+      "text": "Haben Sie Pläne, weitere Filialen zu eröffnen?"
+    },
+    {
+      "speaker": "Lukas Meier",
+      "voice": "de-CH-JanNeural",
+      "startSec": 169.75,
+      "endSec": 186.29,
+      "text": "Ehrlich gesagt nicht. Eine zweite Filiale würde bedeuten, dass ich wieder den ganzen Tag im Büro vor Tabellen sitze – und genau davon bin ich ja weggegangen! Mir ist wichtiger, jeden Morgen selbst mit dem Team am Backtisch zu stehen und ab und zu am Wochenende Backkurse anzubieten."
+    }
+  ]
+}

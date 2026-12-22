@@ -1,0 +1,23 @@
+{
+  "clipId": "e4-ht3-c4",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 25.63,
+  "byteSize": 307584,
+  "cacheKey": "v2-96k-e4-ht3-c4-6c711877e40fd863",
+  "url": "/api/audio/e4-ht3-c4",
+  "voiceIds": [
+    "de-DE-KatjaNeural"
+  ],
+  "region": "DE",
+  "createdAt": "2026-12-22T10:02:00.574Z",
+  "segmentTimings": [
+    {
+      "speaker": "Katja",
+      "voice": "de-DE-KatjaNeural",
+      "startSec": 0,
+      "endSec": 25.63,
+      "text": "Hallo David, hier ist Katja. Ich bin leider heute Morgen im Zug steckengeblieben, deshalb schaffe ich die Teambesprechung um neun Uhr nicht pünktlich. Könntest du bitte schon einmal die Präsentation auf meinem Laptop starten und die Handouts aus dem blauen Ordner austeilen? Ich denke, ich bin gegen neun Uhr zwanzig im Büro. Danke dir!"
+    }
+  ]
+}

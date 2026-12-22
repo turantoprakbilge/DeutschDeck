@@ -1,0 +1,23 @@
+{
+  "clipId": "e5-ht3-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 24.91,
+  "byteSize": 298944,
+  "cacheKey": "v2-96k-e5-ht3-c2-bdb2c4a7f4baa6df",
+  "url": "/api/audio/e5-ht3-c2",
+  "voiceIds": [
+    "de-CH-JanNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:02:37.057Z",
+  "segmentTimings": [
+    {
+      "speaker": "Rezeption",
+      "voice": "de-CH-JanNeural",
+      "startSec": 0,
+      "endSec": 24.91,
+      "text": "Grüezi Frau Becker, hier ist das Hotel Seeblick in Luzern. Da Sie erst nach 21 Uhr anreisen, ist unsere Rezeption nicht mehr besetzt. Wir hinterlegen Ihre Zimmerkarte im Schlüsseltresor rechts neben dem Haupteingang. Den vierstelligen Zahlencode schicken wir Ihnen gleich per SMS. Bitte denken Sie daran, beim Frühstück morgen bis 10 Uhr die Anmeldung kurz zu unterschreiben."
+    }
+  ]
+}

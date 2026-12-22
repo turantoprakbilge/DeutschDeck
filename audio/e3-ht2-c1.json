@@ -1,0 +1,108 @@
+{
+  "clipId": "e3-ht2-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 201.41,
+  "byteSize": 2416896,
+  "cacheKey": "v2-96k-e3-ht2-c1-3fd8a70495384e29",
+  "url": "/api/audio/e3-ht2-c1",
+  "voiceIds": [
+    "de-DE-FlorianMultilingualNeural",
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:01:55.326Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 0,
+      "endSec": 17.54,
+      "text": "Herzlich willkommen bei „Alltag und Umwelt“. Heute sprechen wir mit Ingrid Steiner aus Graz. Sie koordiniert seit vier Jahren ein Gemeinschaftsgarten-Projekt mitten in einem dicht bebauten Wohnviertel. Frau Steiner, wie hat das Ganze damals angefangen?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 17.95,
+      "endSec": 46.92,
+      "text": "Die Idee entstand eigentlich ganz spontan im Frühling vor vier Jahren. Neben unserem Wohnhaus lag ein altes Grundstück, auf dem früher eine kleine Werkstatt stand. Dort wuchs jahrelang nur Unkraut und es lag oft Müll herum. Ein paar Nachbarn haben dann gemeinsam überlegt, ob wir dort nicht Hochbeete bauen könnten. Zuerst dachten viele, daraus würde sowieso nichts, aber wir haben einfach angefangen, Ideen zu sammeln und Unterschriften im Haus auszuhängen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 47.33,
+      "endSec": 50.83,
+      "text": "Und die Stadt Graz hat das sofort erlaubt?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 51.19,
+      "endSec": 70.06,
+      "text": "Ganz so schnell ging es leider nicht. Wir mussten zuerst ein kurzes Konzept schreiben und zeigen, wer für Pflege, Wasser und Ordnung verantwortlich ist. Nach etwa sechs Monaten Gesprächen haben wir dann eine vorläufige Genehmigung für drei Jahre bekommen – und die wurde inzwischen schon zweimal verlängert."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 70.46,
+      "endSec": 75.74,
+      "text": "Wie viele Menschen machen heute bei Ihnen mit, und was wird alles angebaut?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 76.1,
+      "endSec": 106.06,
+      "text": "Aktuell sind wir rund dreißig feste Mitglieder zwischen zwanzig und achtzig Jahren. Jeder kann entweder ein eigenes kleines Beet pflegen oder bei den Gemeinschaftsflächen mithelfen. Vor allem Tomaten, Zucchini, Kräuter und Beeren wachsen hier wunderbar. Für die komplette Versorgung reicht es natürlich nicht, aber frische Salate im Sommer sind einfach unschlagbar. Und gerade für Kinder aus den oberen Etagen ist es spannend zu erleben, wie lange eine Karotte bis zur Ernte braucht."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 106.46,
+      "endSec": 111.12,
+      "text": "Gibt es bei so vielen verschiedenen Nachbarn auch manchmal Streit?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 111.48,
+      "endSec": 132.14,
+      "text": "Ab und zu schon, das gehört dazu. Am Anfang ging es zum Beispiel oft ums Gießen im heißen Juli, wenn manche im Urlaub waren. Jetzt haben wir eine einfache Chatgruppe und einen festen Gießplan am Geräteschuppen. Außerdem treffen wir uns jeden ersten Sonntag im Monat kurz zum Kaffee, um alles offen zu besprechen."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 132.55,
+      "endSec": 138.43,
+      "text": "Was kostet die Teilnahme eigentlich? Muss man viel Geld investieren?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 138.79,
+      "endSec": 165.46,
+      "text": "Wir erheben einen Jahresbeitrag von zwanzig Euro pro Beet. Davon bezahlen wir Erde, Werkzeugreparaturen und die gemeinsame Wasserrechnung. Wer wenig Geld hat oder studiert, zahlt nur die Hälfte. Das Holz für die ersten Hochbeete hat uns übrigens eine regionale Tischlerei geschenkt. Außerdem tauschen wir im Frühling selbst gezogene Setzlinge untereinander, damit niemand teure Pflanzen kaufen muss."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 165.86,
+      "endSec": 170.35,
+      "text": "Und was bedeutet der Garten für das Zusammenleben im Viertel?"
+    },
+    {
+      "speaker": "Ingrid Steiner",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 170.71,
+      "endSec": 194.16,
+      "text": "Sehr viel! Früher haben sich die Menschen in den Häusern rundherum kaum gekannt. Heute helfen sich Ältere und Jüngere nicht nur beim Pflanzen, sondern auch mal beim Einkaufen oder beim Babysitten. Im Herbst veranstalten wir sogar ein kleines Erntefest mit Suppe für alle. Einige Nachbarn sagen mittlerweile, der Garten sei ihr Lieblingsort in ganz Graz geworden."
+    },
+    {
+      "speaker": "Moderator",
+      "voice": "de-DE-FlorianMultilingualNeural",
+      "startSec": 194.57,
+      "endSec": 201.1,
+      "text": "Frau Steiner, vielen Dank für dieses inspirierende Gespräch und weiterhin eine reiche Ernte!"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "clipId": "dh2-t3-01-clip2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 23.86,
+  "byteSize": 286272,
+  "cacheKey": "v2-96k-dh2-t3-01-clip2-5fb130bff06daee6",
+  "url": "/api/audio/dh2-t3-01-clip2",
+  "voiceIds": [
+    "de-AT-IngridNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:05:19.255Z",
+  "segmentTimings": [
+    {
+      "speaker": "Durchsage",
+      "voice": "de-AT-IngridNeural",
+      "startSec": 0,
+      "endSec": 23.86,
+      "text": "Eine wichtige Durchsage für die Passagiere des Fluges OS 205 nach Hamburg, geplante Abflugzeit 11 Uhr 40. Aufgrund eines technischen Wechsels findet das Einsteigen heute nicht an Gate F12, sondern an Gate G04 im zweiten Stock statt. Die Abflugzeit bleibt unverändert. Bitte beachten Sie, dass der Weg dorthin ungefähr zehn Minuten dauert."
+    }
+  ]
+}

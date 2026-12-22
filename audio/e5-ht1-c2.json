@@ -1,0 +1,23 @@
+{
+  "clipId": "e5-ht1-c2",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 22.46,
+  "byteSize": 269568,
+  "cacheKey": "v2-96k-e5-ht1-c2-cdf8da60ff3fd021",
+  "url": "/api/audio/e5-ht1-c2",
+  "voiceIds": [
+    "de-AT-JonasNeural"
+  ],
+  "region": "AT",
+  "createdAt": "2026-12-22T10:02:15.298Z",
+  "segmentTimings": [
+    {
+      "speaker": "Sprecher 2",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 0,
+      "endSec": 22.46,
+      "text": "Grundsätzlich finde ich E-Bikes super, vor allem für ältere Menschen oder längere Strecken. Was mich aber wirklich stört, ist das Tempo auf engen Radwegen. Manche fahren mit 25 Kilometern pro Stunde sehr dicht an anderen vorbei, ohne kurz zu klingeln. Da sollte es mehr Rücksichtnahme geben und vielleicht auch klarere Regeln, wer wie schnell fahren darf."
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "clipId": "e4-ht2-c1",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 208.25,
+  "byteSize": 2498976,
+  "cacheKey": "v2-96k-e4-ht2-c1-fe635b40994ac20a",
+  "url": "/api/audio/e4-ht2-c1",
+  "voiceIds": [
+    "de-DE-AmalaNeural",
+    "de-CH-LeniNeural"
+  ],
+  "region": "CH",
+  "createdAt": "2026-12-22T10:02:41.285Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 0,
+      "endSec": 23.93,
+      "text": "Schönen Nachmittag im Kulturmagazin. Wir sind heute in Basel zu Gast bei Leni Keller. Sie führt seit zwölf Jahren eine kleine, unabhängige Buchhandlung mit angeschlossenem Lesecafé. Frau Keller, viele Menschen bestellen Bücher heute bequem online. Wie schaffen Sie es, trotzdem erfolgreich zu bleiben?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 24.34,
+      "endSec": 50.74,
+      "text": "Das Geheimnis ist ehrlich gesagt die persönliche Beratung. Bei uns gibt es keine anonymen Algorithmen, sondern vier echte Buchhändlerinnen, die fast jedes Buch im Laden selbst gelesen haben. Wenn jemand sagt: „Ich suche ein warmherziges Geschenk für meinen Vater, der gerne wandert“, finden wir meistens sofort den richtigen Titel. Außerdem packen wir jedes Geschenk auf Wunsch kostenlos und liebevoll ein."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 51.14,
+      "endSec": 55.97,
+      "text": "Spielt das kleine Café in Ihrem Laden auch eine große Rolle?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 56.33,
+      "endSec": 83.21,
+      "text": "Oh ja, auf jeden Fall! Das Café haben wir erst vor fünf Jahren eröffnet, als wir den Nebenraum dazumieten konnten. Seitdem bleiben die Leute viel länger, trinken einen Kaffee, blättern in Ruhe in einem Roman und kommen miteinander ins Gespräch. Viele Stammkunden treffen sich hier sogar jeden Samstagmorgen. Gerade an regnerischen Herbsttagen ist eigentlich kein einziger Tisch mehr frei."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 83.62,
+      "endSec": 89.93,
+      "text": "Und bieten Sie auch Veranstaltungen an, um neue Leserinnen und Leser anzuziehen?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 90.29,
+      "endSec": 111.6,
+      "text": "Einmal im Monat organisieren wir abends eine Lesung mit Autorinnen oder Autoren aus der Schweiz, aus Deutschland oder Österreich. Die Karten kosten zehn Franken, aber ein kleiner Apéro ist inklusive. Außerdem haben wir am Mittwochvormittag eine Vorlesestunde für Kindergartenkinder – die ist natürlich kostenlos."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 112.01,
+      "endSec": 118.94,
+      "text": "Was ist mit E-Books oder Online-Bestellungen? Sehen Sie das nur als Konkurrenz?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 119.3,
+      "endSec": 145.03,
+      "text": "Überhaupt nicht mehr. Wir haben inzwischen einen eigenen kleinen Onlineshop. Wer ein Buch bei uns bis siebzehn Uhr bestellt, kann es am nächsten Morgen direkt im Laden abholen – und das sogar genauso schnell wie bei den großen Plattformen. Außerdem liefern wir innerhalb der Stadt zweimal pro Woche mit dem Fahrrad aus. Viele Kunden nutzen das sehr gern, wenn sie wenig Zeit haben."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 145.44,
+      "endSec": 150.55,
+      "text": "Lesen junge Menschen heute eigentlich noch genug gedruckte Bücher?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 150.91,
+      "endSec": 170.59,
+      "text": "Ja, das überrascht mich selbst positiv! Gerade Jugendliche und junge Erwachsene kaufen seit zwei Jahren wieder deutlich mehr gedruckte Romane – besonders Fantasy, Liebesgeschichten und englische Ausgaben. Ich glaube, viele sind einfach froh, abends einmal nicht auf einen Bildschirm schauen zu müssen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 171,
+      "endSec": 177.17,
+      "text": "Welcher Moment in den letzten zwölf Jahren ist Ihnen besonders in Erinnerung geblieben?"
+    },
+    {
+      "speaker": "Leni Keller",
+      "voice": "de-CH-LeniNeural",
+      "startSec": 177.53,
+      "endSec": 201.1,
+      "text": "Letztes Jahr war ich zwei Wochen krank, und drei Nachbarn haben spontan beim Auspacken der Lieferungen und im Café geholfen, damit wir nicht schließen mussten. Da habe ich gemerkt: Eine Buchhandlung ist nicht nur ein Geschäft, sondern wirklich das Wohnzimmer des Viertels. Das hat mir unheimlich viel Kraft gegeben und gezeigt, wie stark der Zusammenhalt hier ist."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-AmalaNeural",
+      "startSec": 201.5,
+      "endSec": 207.94,
+      "text": "Was für eine schöne Geschichte! Herzlichen Dank für das Gespräch, Frau Keller."
+    }
+  ]
+}

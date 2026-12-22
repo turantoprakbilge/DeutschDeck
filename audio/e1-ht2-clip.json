@@ -1,0 +1,101 @@
+{
+  "clipId": "e1-ht2-clip",
+  "provider": "edge",
+  "format": "mp3",
+  "durationSeconds": 211.54,
+  "byteSize": 2538432,
+  "cacheKey": "v2-96k-e1-ht2-clip-cd5bdbee687a6854",
+  "url": "/api/audio/e1-ht2-clip",
+  "voiceIds": [
+    "de-DE-SeraphinaMultilingualNeural",
+    "de-AT-JonasNeural"
+  ],
+  "region": "D-A-CH",
+  "createdAt": "2026-12-22T10:00:27.226Z",
+  "segmentTimings": [
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 0,
+      "endSec": 24.1,
+      "text": "Guten Tag und herzlich willkommen zu unserer Sendung „Stadtleben heute“. Viele Großstädte überlegen, wie sie den Autoverkehr reduzieren können. Mein Gast heute ist Thomas Gruber, Verkehrsplaner aus Wien. Herr Gruber, Sie selbst besitzen seit sechs Jahren kein eigenes Auto mehr. Wie kam es dazu?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 24.5,
+      "endSec": 53.64,
+      "text": "Grüß Gott! Ja, das stimmt. Früher hatte ich einen kleinen Kombi, aber irgendwann habe ich gemerkt, dass ich ihn fast nur noch einmal im Monat bewegt habe, meistens für große Einkäufe oder Besuche bei meinen Eltern. Als dann eine teure Reparatur anstand, habe ich mir alle Kosten aufgeschrieben – Versicherung, Parkpickerl, Benzin und Werkstatt. Da kamen über 350 Euro im Monat zusammen. Das war einfach nicht mehr sinnvoll."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 54.05,
+      "endSec": 61.46,
+      "text": "Und wie kommen Sie heute im Alltag zurecht? Fehlt Ihnen die Flexibilität nicht manchmal?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 61.87,
+      "endSec": 84.67,
+      "text": "Im Gegenteil, in Wien ist das öffentliche Netz wirklich sehr gut ausgebaut. Ich fahre meistens mit der U-Bahn oder mit dem Fahrrad zur Arbeit – da brauche ich genau 20 Minuten und stehe nie im Stau. Wenn es stark regnet oder schneit, nehme ich die Straßenbahn. Für größere Transporte oder Wochenendausflüge nutze ich einen Carsharing-Anbieter direkt in meiner Straße."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 85.08,
+      "endSec": 93.12,
+      "text": "Viele Menschen sagen aber: Ohne Auto ist es vor allem mit Kindern oder älteren Familienmitgliedern schwierig."
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 93.53,
+      "endSec": 121.68,
+      "text": "Diesen Einwand nehme ich sehr ernst. Natürlich kann nicht jeder sofort komplett aufs Auto verzichten, etwa wer auf dem Land wohnt oder beruflich schweres Werkzeug transportiert. Auch Familien mit mehreren kleinen Kindern haben oft ganz andere Bedürfnisse. Unser Ziel in der Stadtplanung ist deshalb nicht, das Auto einfach zu verbieten, sondern bessere Alternativen anzubieten – zum Beispiel sichere Radwege, günstigere Jahrestickets und Lastenräder zum Ausleihen."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 122.09,
+      "endSec": 128.42,
+      "text": "Wie reagieren denn die Geschäftsleute, wenn Parkplätze vor ihren Läden wegfallen?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 128.83,
+      "endSec": 154.15,
+      "text": "Am Anfang gibt es fast immer Skepsis und Sorgen um den Umsatz, das ist völlig verständlich. Aber unsere Auswertungen in zwei umgestalteten Einkaufsstraßen zeigen ein interessantes Bild: Die meisten Stammkunden kommen sowieso zu Fuß oder mit der U-Bahn. Nachdem dort breitere Gehwege, Bäume und Bänke entstanden sind, bleiben die Leute länger im Viertel und gehen sogar häufiger in die Cafés und kleinen Geschäfte."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 154.56,
+      "endSec": 160.32,
+      "text": "Merken Sie auch, dass sich die Meinung der jüngeren Generation verändert hat?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 160.73,
+      "endSec": 183.1,
+      "text": "Deutlich! Vor zwanzig Jahren war das erste eigene Auto für viele junge Erwachsene ein großes Statussymbol. Heute fragen sich viel mehr Zwanzigjährige, ob sie überhaupt den Führerschein sofort brauchen, und geben ihr Geld lieber für Reisen oder eine bessere Wohnung aus. Gleichzeitig steigt die Zahl der Personen über sechzig, die ein E-Bike nutzen, enorm."
+    },
+    {
+      "speaker": "Moderatorin",
+      "voice": "de-DE-SeraphinaMultilingualNeural",
+      "startSec": 183.5,
+      "endSec": 191.64,
+      "text": "Was empfehlen Sie jemandem, der selbst einmal testen möchte, wie das Leben ohne eigenes Auto funktioniert?"
+    },
+    {
+      "speaker": "Thomas Gruber",
+      "voice": "de-AT-JonasNeural",
+      "startSec": 192.05,
+      "endSec": 211.54,
+      "text": "Man muss das Auto nicht sofort verkaufen. Ich rate immer: Lassen Sie den Wagen einfach mal vier Wochen lang stehen und notieren Sie, wie oft Sie ihn wirklich vermissen. In den meisten Fällen stellt man überrascht fest, dass der Alltag auch ohne eigenen Stellplatz wunderbar klappt – und man lernt seine eigene Stadt ganz neu kennen."
+    }
+  ]
+}

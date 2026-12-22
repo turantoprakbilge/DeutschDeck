@@ -1,0 +1,401 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  BookOpen,
+  Headphones,
+  Languages,
+  Mic,
+  PenTool,
+  Play,
+} from "lucide-react";
+import { GRAMMAR_TAG_LABELS, SUBTEST_META } from "../../shared/constants.ts";
+import type { EdgeVoiceTier, GrammarTag, ObjectiveSubtestId, TtsProvider } from "../../shared/types.ts";
+import type { ContentSummary } from "../lib/api.ts";
+import { assetUrl } from "../lib/assets.ts";
+import { AudioPlayer } from "./AudioPlayer.tsx";
+import { WritingStudio } from "./WritingStudio.tsx";
+import { SpeakingStudio } from "./SpeakingStudio.tsx";
+import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+
+export type StudioTab = "lesen" | "sprachbausteine" | "hoeren" | "schreiben" | "sprechen";
+
+interface SkillStudioViewProps {
+  content: ContentSummary | null;
+  initialTab?: StudioTab;
+  activeModel?: string;
+  ttsProvider?: TtsProvider;
+  edgeVoiceTier?: EdgeVoiceTier;
+  onLaunchDrill: (drillId: string) => void;
+  onToast: (msg: string, tone?: "info" | "success" | "error") => void;
+  onRefreshDashboard: () => void;
+}
+
+const CORE_GRAMMAR_TAGS: GrammarTag[] = [
+  "wechselpraepositionen",
+  "nebensaetze",
+  "relativsaetze",
+  "konjunktiv_ii",
+  "passiv",
+  "adjektivdeklination",
+  "verben_mit_praepositionen",
+  "konnektoren",
+  "tempus_perfekt_praeteritum",
+  "infinitiv_mit_zu",
+  "n_deklination",
+  "indirekte_fragen",
+];
+
+export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
+  content,
+  initialTab = "lesen",
+  activeModel,
+  ttsProvider = "edge",
+  edgeVoiceTier = "multilingual_hd",
+  onLaunchDrill,
+  onToast,
+  onRefreshDashboard,
+}) => {
+  const [tab, setTab] = useState<StudioTab>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+    setSubFilter("all");
+    setGrammarFilter("all");
+  }, [initialTab]);
+  const [subFilter, setSubFilter] = useState<string>("all");
+  const [grammarFilter, setGrammarFilter] = useState<GrammarTag | "all">("all");
+  const [regionFilter, setRegionFilter] = useState<"ALL" | "DE" | "AT" | "CH">("ALL");
+
+  const drills = content?.drills ?? [];
+  const audioClips = content?.audioClips ?? [];
+
+  const filteredDrills = useMemo(() => {
+    const groupMatch: Record<"lesen" | "sprachbausteine" | "hoeren", ObjectiveSubtestId[]> = {
+      lesen: ["lesen_t1", "lesen_t2", "lesen_t3"],
+      sprachbausteine: ["sprachbausteine_t1", "sprachbausteine_t2"],
+      hoeren: ["hoeren_t1", "hoeren_t2", "hoeren_t3"],
+    };
+    if (tab !== "lesen" && tab !== "sprachbausteine" && tab !== "hoeren") return [];
+
+    return drills.filter((d) => {
+      if (!groupMatch[tab].includes(d.subtest)) return false;
+      if (subFilter !== "all" && d.subtest !== subFilter) return false;
+      if (grammarFilter !== "all" && d.grammarTags && !d.grammarTags.includes(grammarFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [drills, tab, subFilter, grammarFilter]);
+
+  const filteredAudio = useMemo(() => {
+    if (regionFilter === "ALL") return audioClips;
+    return audioClips.filter((c) => c.region === regionFilter || c.region === "D-A-CH");
+  }, [audioClips, regionFilter]);
+
+  const handleTabChange = (next: StudioTab) => {
+    setTab(next);
+    setSubFilter("all");
+    setGrammarFilter("all");
+  };
+
+  return (
+    <div className="stack">
+      <section className="card card-elevated card-illuminated">
+        <p className="card-kicker">Übungskammern · Focused Skill Studios</p>
+        <h1 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
+          Practice by Examination Skill
+        </h1>
+        <p style={{ color: "var(--ink-muted)", marginTop: "0.3rem" }}>
+          Train targeted reading, grammar domains, D-A-CH neural listening, official telc letter writing, and live oral dialogues.
+        </p>
+
+        <div className="tab-strip" style={{ marginTop: "var(--space-5)", marginBottom: 0, borderBottom: 0, paddingBottom: 0 }} role="tablist" aria-label="Skill studio tabs">
+          <button type="button" role="tab" aria-selected={tab === "lesen"} className="tab-btn" onClick={() => handleTabChange("lesen")}>
+            <BookOpen size={15} /> Leseverstehen
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "sprachbausteine"} className="tab-btn" onClick={() => handleTabChange("sprachbausteine")}>
+            <Languages size={15} /> Sprachbausteine
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "hoeren"} className="tab-btn" onClick={() => handleTabChange("hoeren")}>
+            <Headphones size={15} /> Hörverstehen
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "schreiben"} className="tab-btn" onClick={() => handleTabChange("schreiben")}>
+            <PenTool size={15} /> Schreiben
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "sprechen"} className="tab-btn" onClick={() => handleTabChange("sprechen")}>
+            <Mic size={15} /> Sprechen
+          </button>
+        </div>
+      </section>
+
+      {/* LESEN */}
+      {tab === "lesen" && (
+        <div className="stack">
+          <section className="card" style={{ background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
+            <FellowshipCompanion
+              character="elven-archer"
+              mood="idle"
+              size="md"
+              nameTag="Legolas"
+              badge="Leseverstehen Studio · Sharp Eye"
+              speech="Scharfer Blick! Finde Schlüsselwörter in Überschriften, Artikeln und Anzeigen — genau wie ein Elben-Späher."
+              speechSub="Practice global reading (Teil 1), detail comprehension (Teil 2), and selective ad matching (Teil 3)."
+            />
+          </section>
+
+          <div className="row">
+            {[
+              { id: "all", label: "All Parts" },
+              { id: "lesen_t1", label: "Teil 1 (Global)" },
+              { id: "lesen_t2", label: "Teil 2 (Detail)" },
+              { id: "lesen_t3", label: "Teil 3 (Selektiv)" },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`btn btn-sm ${subFilter === f.id ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setSubFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="drill-grid stagger-grid">
+            {filteredDrills.map((d) => (
+              <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
+                <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                  <span className="badge badge-gold">{SUBTEST_META[d.subtest].shortLabelDe}</span>
+                  <h3 style={{ fontSize: "var(--text-base)" }} lang="de">{d.title}</h3>
+                  <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
+                    {SUBTEST_META[d.subtest].descriptionEn}
+                  </p>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
+                  <Play size={14} /> Start Drill
+                </button>
+              </article>
+            ))}
+            {filteredDrills.length === 0 && (
+              <div className="card">No reading drills match this filter.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SPRACHBAUSTEINE */}
+      {tab === "sprachbausteine" && (
+        <div className="stack">
+          <section className="card" style={{ background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 72%)" }}>
+            <div className="row-between" style={{ gap: "var(--space-4)", alignItems: "center", flexWrap: "nowrap" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <FellowshipCompanion
+                  character="tree-guardian"
+                  mood="idle"
+                  size="md"
+                  nameTag="Baumbart"
+                  badge="Sprachbausteine Studio · Deep Roots"
+                  speech="Langsam und gründlich wachsen die stärksten Wurzeln! Prüfe Fall, Zeit und Konnektor vor jeder Lücke."
+                  speechSub="Filter by all 12 core B1 grammar domains — watch out for the cheeky Rätselwächter on tricky traps!"
+                />
+              </div>
+              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <FellowshipCompanion
+                  character="gollum"
+                  mood="encourage"
+                  size="sm"
+                  nameTag="Rätselwächter"
+                />
+              </div>
+            </div>
+          </section>
+
+          <div className="row">
+            {[
+              { id: "all", label: "All Parts" },
+              { id: "sprachbausteine_t1", label: "Teil 1 (MC Cloze)" },
+              { id: "sprachbausteine_t2", label: "Teil 2 (Word Bank)" },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`btn btn-sm ${subFilter === f.id ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setSubFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 12 Core B1 Grammar Filter Chips */}
+          <div className="card stack-sm">
+            <span className="field-label">Filter by B1 Grammar Domain</span>
+            <div className="row" style={{ gap: "0.4rem" }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${grammarFilter === "all" ? "btn-gold" : "btn-ghost"}`}
+                onClick={() => setGrammarFilter("all")}
+              >
+                All Domains
+              </button>
+              {CORE_GRAMMAR_TAGS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`btn btn-sm ${grammarFilter === tag ? "btn-gold" : "btn-secondary"}`}
+                  onClick={() => setGrammarFilter(tag)}
+                  title={GRAMMAR_TAG_LABELS[tag].en}
+                >
+                  {GRAMMAR_TAG_LABELS[tag].de}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="drill-grid stagger-grid">
+            {filteredDrills.map((d) => {
+              const isTricky = Boolean(
+                d.grammarTags?.some((t) =>
+                  ["konjunktiv_ii", "passiv", "n_deklination", "wechselpraepositionen", "relativsaetze"].includes(t),
+                ),
+              );
+              return (
+                <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
+                  <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                    <div className="row-between" style={{ alignItems: "center" }}>
+                      <span className="badge badge-primary">{SUBTEST_META[d.subtest].shortLabelDe}</span>
+                      {isTricky && (
+                        <span
+                          className="badge badge-gold"
+                          style={{ padding: "0.14rem 0.48rem 0.14rem 0.22rem", gap: "0.32rem" }}
+                          title="Tricky grammar trap! Watch carefully."
+                        >
+                          <img
+                            src={assetUrl("art/gollum-riddler.jpg")}
+                            alt=""
+                            aria-hidden="true"
+                            style={{
+                              width: 20,
+                              height: 20,
+                              borderRadius: "50%",
+                              objectFit: "cover",
+                              transform: "scale(1.22)",
+                            }}
+                          />
+                          Knifflig!
+                        </span>
+                      )}
+                    </div>
+                    <h3 style={{ fontSize: "var(--text-base)" }} lang="de">{d.title}</h3>
+                    {d.grammarTags && d.grammarTags.length > 0 && (
+                      <div className="row" style={{ gap: "0.25rem" }}>
+                        {d.grammarTags.slice(0, 3).map((t) => (
+                          <span key={t} className="badge" style={{ fontSize: "0.68rem" }}>
+                            {GRAMMAR_TAG_LABELS[t]?.de ?? t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
+                    <Play size={14} /> Start Drill
+                  </button>
+                </article>
+              );
+            })}
+            {filteredDrills.length === 0 && (
+              <div className="card">
+                No grammar drills directly tagged with this filter yet. Try "All Domains" or forge an AI set in Fehlerbuch!
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* HÖREN */}
+      {tab === "hoeren" && (
+        <div className="stack">
+          <section className="card" style={{ background: "linear-gradient(120deg, var(--accent-sky-soft), var(--bg-surface) 70%)" }}>
+            <FellowshipCompanion
+              character="elf"
+              mood="idle"
+              size="md"
+              nameTag="Lirael"
+              badge="HD Listening Studio"
+              speech="Spitz die Ohren! Mit den Stimmen aus Deutschland, Österreich und der Schweiz meisterst du jedes Gespräch."
+              speechSub="Listen in Study Mode with unlimited speed controls (0.8×–1.15×) and live karaoke-synced German transcripts."
+            />
+          </section>
+
+          <div className="row-between">
+            <div className="row">
+              {(["ALL", "DE", "AT", "CH"] as const).map((reg) => (
+                <button
+                  key={reg}
+                  type="button"
+                  className={`btn btn-sm ${regionFilter === reg ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setRegionFilter(reg)}
+                >
+                  {reg === "ALL" ? "All D-A-CH" : reg}
+                </button>
+              ))}
+            </div>
+            <span className="badge badge-gold">{filteredAudio.length} neural clips</span>
+          </div>
+
+          {filteredDrills.length > 0 && (
+            <div className="drill-grid stagger-grid">
+              {filteredDrills.map((d) => (
+                <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
+                  <div>
+                    <span className="badge badge-gold">{SUBTEST_META[d.subtest].shortLabelDe}</span>
+                    <h3 style={{ fontSize: "var(--text-base)", marginTop: "0.3rem" }} lang="de">{d.title}</h3>
+                  </div>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
+                    <Play size={14} /> Practice Listening
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <div className="stack-sm">
+            <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+              D-A-CH Audio Library (Synced Transcripts)
+            </h2>
+            {filteredAudio.slice(0, 12).map((clip) => (
+              <AudioPlayer
+                key={clip.id}
+                clip={clip}
+                examMode={false}
+                ttsProvider={ttsProvider}
+                edgeVoiceTier={edgeVoiceTier}
+              />
+            ))}
+            {filteredAudio.length === 0 && (
+              <div className="card">No audio clips found for region {regionFilter}.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SCHREIBEN */}
+      {tab === "schreiben" && (
+        <WritingStudio
+          prompts={content?.writingPrompts ?? []}
+          activeModel={activeModel}
+          onToast={onToast}
+          onRefreshDashboard={onRefreshDashboard}
+        />
+      )}
+
+      {/* SPRECHEN */}
+      {tab === "sprechen" && (
+        <SpeakingStudio
+          scenarios={content?.speakingScenarios ?? []}
+          activeModel={activeModel}
+          onToast={onToast}
+          onRefreshDashboard={onRefreshDashboard}
+        />
+      )}
+    </div>
+  );
+};

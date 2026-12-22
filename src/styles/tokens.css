@@ -1,0 +1,220 @@
+/* Mellon B1 v3 — Illustrated Storybook Tokens: Rivendell (Elfen) & Mordor (Schatten & Feuer) */
+
+:root {
+  /* Typography */
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-reading: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.78rem;
+  --text-3xl: 2.3rem;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Playful Storybook Radius Scale */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* True Full-Window-Width Layout */
+  --header-height: 68px;
+  --container-max: 100%;
+  --page-gutter: clamp(16px, 2.2vw, 36px);
+
+  /* Motion */
+  --ease-playful: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-med: 260ms;
+}
+
+/* Light Mode — Rivendell · Elfen */
+:root,
+:root[data-theme="parchment"] {
+  color-scheme: light;
+
+  --bg-canvas: #F3F7F2;
+  --bg-surface: #FCFDF9;
+  --bg-recessed: #E6EFE9;
+  --bg-elevated: #FFFFFF;
+
+  --ink: #1B2620;
+  --ink-muted: #465B50;
+  --ink-subtle: #60766A;
+  --ink-on-primary: #FCFDF9;
+
+  /* Elven Forest Emerald */
+  --primary: #1B7351;
+  --primary-lip: #114D36;
+  --primary-hover: #218A62;
+  --primary-soft: rgba(27, 115, 81, 0.12);
+
+  /* Mallorn Gold */
+  --accent-gold: #CA8A1E;
+  --accent-gold-lip: #94620D;
+  --accent-gold-ink: #845406;
+  --accent-gold-soft: rgba(202, 138, 30, 0.15);
+
+  /* Waterfall Silver-Aqua */
+  --accent-sky: #1E7D8C;
+  --accent-sky-lip: #13545E;
+  --accent-sky-soft: rgba(30, 125, 140, 0.13);
+
+  /* Rowan Berry */
+  --danger: #C53E39;
+  --danger-lip: #8E2521;
+  --danger-soft: rgba(197, 62, 57, 0.12);
+
+  /* Rivendell Leaf */
+  --success: #1B7351;
+  --success-lip: #114D36;
+  --success-soft: rgba(27, 115, 81, 0.14);
+
+  /* Crisp 2px Elven Borders & 3D Lips */
+  --border: #C2D4C9;
+  --border-strong: #9EB8A8;
+  --border-hairline: rgba(27, 115, 81, 0.18);
+  --card-lip: #BED2C5;
+
+  --mark-bg: rgba(202, 138, 30, 0.26);
+  --mark-border: rgba(148, 98, 13, 0.72);
+
+  --focus-ring: #1B7351;
+
+  --shadow-sm: 0 3px 0 var(--card-lip), 0 6px 14px rgba(27, 38, 32, 0.05);
+  --shadow-md: 0 4px 0 var(--card-lip), 0 10px 26px rgba(27, 38, 32, 0.08);
+  --shadow-lg: 0 6px 0 rgba(27, 38, 32, 0.14), 0 22px 50px rgba(27, 38, 32, 0.18);
+
+  /* Sunlit aqua-waterfall + golden Mallorn radial glow */
+  --hero-glow:
+    radial-gradient(ellipse 68% 48% at 18% -6%, rgba(126, 212, 214, 0.36), transparent 68%),
+    radial-gradient(ellipse 60% 44% at 84% -8%, rgba(235, 194, 98, 0.34), transparent 70%),
+    radial-gradient(ellipse 80% 40% at 50% 108%, rgba(27, 115, 81, 0.08), transparent 70%);
+  --backdrop-color: rgba(27, 38, 32, 0.5);
+
+  /* Button sheen color */
+  --btn-sheen: rgba(255, 246, 204, 0.52);
+
+  /* Medallion inner background */
+  --medallion-bg: #E6EFE9;
+
+  /* Map Palette (Rivendell · Elfen) */
+  --map-sky-top: #DFF1F0;
+  --map-sky-bottom: #F4F7EE;
+  --map-hill-back: #C9E2CF;
+  --map-hill-mid: #A8D1B4;
+  --map-hill-front: #86BE98;
+  --map-river: #47A7B5;
+  --map-river-highlight: #E5FBFC;
+  --map-road: #D49A2A;
+  --map-road-edge: #9A6810;
+  --map-mountain: #8C9FA3;
+  --map-mountain-snow: #FFFFFF;
+  --map-tree: #2E7A56;
+  --map-tree-gold: #DC9F2A;
+  --map-node-shadow: rgba(27, 38, 32, 0.24);
+}
+
+/* Dark Mode — Mordor · Schatten & Feuer */
+:root[data-theme="moria"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0D090A;
+  --bg-surface: #181113;
+  --bg-recessed: #120C0E;
+  --bg-elevated: #23181B;
+
+  --ink: #F7EDE7;
+  --ink-muted: #CCB8AD;
+  --ink-subtle: #A89186;
+  --ink-on-primary: #FFF8F2;
+
+  /* Molten Ember Orange */
+  --primary: #F26419;
+  --primary-lip: #A63A08;
+  --primary-hover: #FF7A33;
+  --primary-soft: rgba(242, 100, 25, 0.18);
+
+  /* Forged Ring Gold */
+  --accent-gold: #F5A623;
+  --accent-gold-lip: #AA6D0A;
+  --accent-gold-ink: #FFCA64;
+  --accent-gold-soft: rgba(245, 166, 35, 0.18);
+
+  /* Lava Amber */
+  --accent-sky: #F59E3D;
+  --accent-sky-lip: #AD6514;
+  --accent-sky-soft: rgba(245, 158, 61, 0.16);
+
+  /* Crimson Flame */
+  --danger: #EF4444;
+  --danger-lip: #9F1F1F;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+
+  /* Ithilien Emerald */
+  --success: #34C77B;
+  --success-lip: #1E824F;
+  --success-soft: rgba(52, 199, 123, 0.16);
+
+  /* Obsidian & Ember Borders */
+  --border: rgba(242, 100, 25, 0.36);
+  --border-strong: rgba(245, 166, 35, 0.56);
+  --border-hairline: rgba(242, 100, 25, 0.22);
+  --card-lip: #060405;
+
+  --mark-bg: rgba(245, 166, 35, 0.28);
+  --mark-border: rgba(242, 100, 25, 0.85);
+
+  --focus-ring: #FFCA64;
+
+  --shadow-sm: 0 3px 0 var(--card-lip), 0 8px 20px rgba(0, 0, 0, 0.44);
+  --shadow-md: 0 4px 0 var(--card-lip), 0 14px 34px rgba(0, 0, 0, 0.54);
+  --shadow-lg: 0 6px 0 #040203, 0 26px 64px rgba(0, 0, 0, 0.72);
+
+  /* Dramatic Mount Doom bottom-right lava glow + subtle crimson top haze */
+  --hero-glow:
+    radial-gradient(ellipse 65% 42% at 50% -10%, rgba(168, 36, 24, 0.28), transparent 72%),
+    radial-gradient(ellipse 52% 48% at 96% 102%, rgba(242, 100, 25, 0.24), transparent 68%),
+    radial-gradient(ellipse 38% 36% at 6% 96%, rgba(245, 166, 35, 0.12), transparent 68%);
+  --backdrop-color: rgba(6, 3, 4, 0.78);
+
+  /* Button sheen color */
+  --btn-sheen: rgba(255, 200, 112, 0.42);
+
+  /* Medallion inner background (zero cream leak!) */
+  --medallion-bg: #181113;
+
+  /* Map Palette (Mordor · Schatten & Feuer) */
+  --map-sky-top: #170B0E;
+  --map-sky-bottom: #2E1310;
+  --map-hill-back: #221518;
+  --map-hill-mid: #2D191B;
+  --map-hill-front: #3A1E1C;
+  --map-river: #F26419;
+  --map-river-highlight: #FFAE42;
+  --map-road: #F5A623;
+  --map-road-edge: #7A2A06;
+  --map-mountain: #1E1316;
+  --map-mountain-snow: #F26419;
+  --map-tree: #3D241E;
+  --map-tree-gold: #D65B1A;
+  --map-node-shadow: rgba(0, 0, 0, 0.56);
+}

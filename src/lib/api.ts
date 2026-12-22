@@ -1,0 +1,535 @@
+import type {
+  AgyHealthStatus,
+  AudioClip,
+  AudioMeta,
+  BaseQuestion,
+  DachRegion,
+  DashboardSummary,
+  DrillSet,
+  EdgeVoiceTier,
+  ExamSession,
+  ExamSessionMode,
+  GeneratedSet,
+  GermanNeuralVoice,
+  GrammarTag,
+  MentorReply,
+  MistakeEntry,
+  MistakeExplanation,
+  MistakeStatus,
+  MockExam,
+  ObjectiveSubtestId,
+  Passage,
+  RealmInfo,
+  SectionBlock,
+  SpeakingEvaluation,
+  SpeakingScenario,
+  SpeakingSession,
+  SpeakingTurn,
+  SubtestId,
+  TelcExamResult,
+  ThemeId,
+  TtsProvider,
+  WritingEvaluation,
+  WritingPrompt,
+  WritingSubmission,
+} from "../../shared/types.ts";
+import { ApiError, staticApi } from "./staticAdapter.ts";
+
+export { ApiError };
+
+export const IS_STATIC_MODE =
+  import.meta.env.VITE_STATIC_MODE === "true" ||
+  (typeof window !== "undefined" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname));
+
+/* Extended API Response Types */
+
+export interface AiStatusResponse extends AgyHealthStatus {
+  models: Array<{ id: string; label: string }>;
+  selectedModel: string;
+  edgeTtsAvailable: boolean;
+  geminiTtsAvailable: boolean;
+  elevenlabsTtsAvailable?: boolean;
+  openaiTtsAvailable?: boolean;
+  customTtsAvailable?: boolean;
+}
+
+export interface AiTestResponse {
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+  model: string;
+}
+
+export interface ExamSummaryItem {
+  id: string;
+  order: number;
+  titleDe: string;
+  realmName: string;
+  subtitleEn: string;
+  bestResult?: TelcExamResult | null;
+  bestScore?: number | null;
+  completedCount?: number;
+  questionCount?: number;
+}
+
+export interface DrillSummaryItem {
+  id: string;
+  title: string;
+  subtest: ObjectiveSubtestId;
+  realmId: number;
+  itemCount?: number;
+  grammarTags?: GrammarTag[];
+}
+
+export interface ContentSummary {
+  exams: ExamSummaryItem[];
+  drills: DrillSummaryItem[];
+  writingPrompts: WritingPrompt[];
+  speakingScenarios: SpeakingScenario[];
+  audioClips: AudioClip[];
+}
+
+export interface QuestionLookup {
+  question: BaseQuestion;
+  passage?: Passage;
+  audioClip?: AudioClip;
+  block?: SectionBlock;
+}
+
+export interface RealmDetail {
+  realm: RealmInfo;
+  drills: DrillSummaryItem[];
+  writingPrompts: WritingPrompt[];
+  speakingScenarios: SpeakingScenario[];
+  questionCount: number;
+  masteredCount: number;
+}
+
+export interface DashboardSettings {
+  agyModel: string;
+  aiProxyUrl?: string;
+  edgeVoiceTier?: EdgeVoiceTier;
+  hasGeminiKey: boolean;
+  hasElevenlabsKey?: boolean;
+  hasOpenaiKey?: boolean;
+  customTtsUrl?: string;
+  customTtsModel?: string;
+  customTtsVoice?: string;
+  speechRate: string;
+}
+
+export interface DashboardResponse extends DashboardSummary {
+  settings: DashboardSettings;
+}
+
+export interface ProfilePatch {
+  displayName?: string;
+  examDate?: string | null;
+  dailyGoalMinutes?: number;
+  theme?: ThemeId;
+  ttsProvider?: TtsProvider;
+  preferredRegion?: DachRegion;
+  defaultVoice?: GermanNeuralVoice;
+  audioPlaybackRate?: number;
+  agyModel?: string;
+  aiProxyUrl?: string;
+  edgeVoiceTier?: EdgeVoiceTier;
+  geminiApiKey?: string;
+  elevenlabsApiKey?: string;
+  openaiApiKey?: string;
+  customTtsUrl?: string;
+  customTtsModel?: string;
+  customTtsVoice?: string;
+  speechRate?: string;
+}
+
+export interface DailyQuestApiItem {
+  question: BaseQuestion;
+  passage?: Passage;
+  audioClip?: AudioClip;
+  source: string;
+  answered?: boolean;
+  isCorrect?: boolean;
+  userAnswer?: string;
+}
+
+export interface DailyQuestSession {
+  date: string;
+  items: DailyQuestApiItem[];
+  completedCount: number;
+  totalCount: number;
+  isCompleted: boolean;
+  streakDays: number;
+}
+
+export interface DailyQuestAnswerResponse {
+  isCorrect: boolean;
+  correctAnswer: string;
+  explanationDe: string;
+  explanationEn: string;
+  evidenceQuote: string;
+  xpEarned?: number;
+  completedCount?: number;
+  totalCount?: number;
+  isCompleted?: boolean;
+  streakDays?: number;
+  mistakeStatus?: MistakeStatus | null;
+}
+
+export interface AttemptResponse {
+  isCorrect: boolean;
+  correctAnswer: string;
+  explanationDe?: string;
+  explanationEn?: string;
+  evidenceQuote?: string;
+  xpEarned?: number;
+  mistakeStatus?: MistakeStatus | null;
+}
+
+export interface SegmentTiming {
+  index: number;
+  speaker?: string;
+  startSec: number;
+  endSec: number;
+}
+
+export interface AudioMetaExtended extends AudioMeta {
+  segmentTimings?: SegmentTiming[];
+  clip?: AudioClip;
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data && typeof data.error === "string") message = data.error;
+      else if (data && typeof data.message === "string") message = data.message;
+    } catch {
+      const text = await res.text().catch(() => "");
+      if (text) message = text.slice(0, 240);
+    }
+    throw new ApiError(message, res.status);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+const serverApi = {
+  /* Health & AI Status */
+  getHealth: () => requestJson<{ ok: boolean }>("/api/health"),
+  getAiStatus: () => requestJson<AiStatusResponse>("/api/ai/status"),
+  testAi: () => requestJson<AiTestResponse>("/api/ai/test", { method: "POST" }),
+  askMentor: (body: { question: string; conversationId?: string; context?: string }) =>
+    requestJson<MentorReply>("/api/ai/ask-mentor", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /* Content */
+  getContentSummary: () => requestJson<ContentSummary>("/api/content/summary"),
+  getExam: (id: string) => requestJson<MockExam>(`/api/content/exams/${encodeURIComponent(id)}`),
+  getDrill: (id: string) => requestJson<DrillSet>(`/api/content/drills/${encodeURIComponent(id)}`),
+  getQuestion: (id: string) =>
+    requestJson<QuestionLookup>(`/api/content/questions/${encodeURIComponent(id)}`),
+  getRealmDetail: (id: number) => requestJson<RealmDetail>(`/api/content/realms/${id}`),
+
+  /* Dashboard & Profile */
+  getDashboard: () => requestJson<DashboardResponse>("/api/dashboard"),
+  patchProfile: (patch: ProfilePatch) =>
+    requestJson<DashboardResponse["profile"]>("/api/profile", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  exportBackup: () => requestJson<unknown>("/api/backup"),
+  importBackup: (payload: unknown) =>
+    requestJson<{ ok: boolean }>("/api/backup/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  resetProgress: () =>
+    requestJson<{ ok: boolean }>("/api/progress/reset", { method: "POST" }),
+
+  /* Daily Quest */
+  getDailyQuest: () => requestJson<DailyQuestSession>("/api/daily-quest"),
+  answerDailyQuest: (body: { questionId: string; userAnswer: string; timeSpentMs?: number }) =>
+    requestJson<DailyQuestAnswerResponse>("/api/daily-quest/answer", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /* Attempts */
+  submitAttempt: (body: {
+    questionId: string;
+    userAnswer: string;
+    mode: string;
+    sessionId?: string;
+    timeSpentMs?: number;
+  }) =>
+    requestJson<AttemptResponse>("/api/attempts", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /* Exam Sessions */
+  listExamSessions: () => requestJson<ExamSession[]>("/api/exams/sessions"),
+  createExamSession: (body: {
+    mode: ExamSessionMode;
+    examId?: string;
+    drillSetId?: string;
+    generatedSetId?: string;
+    subtests: SubtestId[];
+    remainingSeconds?: number;
+  }) =>
+    requestJson<ExamSession>("/api/exams/sessions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getExamSession: (id: string) =>
+    requestJson<ExamSession>(`/api/exams/sessions/${encodeURIComponent(id)}`),
+  updateExamSession: (
+    id: string,
+    patch: Partial<{
+      answers: Record<string, string>;
+      writingText: string;
+      remainingSeconds: number;
+      elapsedSeconds: number;
+      audioPlayCounts: Record<string, number>;
+      flaggedQuestionIds: string[];
+      status: "in_progress" | "completed" | "abandoned";
+    }>,
+  ) =>
+    requestJson<ExamSession>(`/api/exams/sessions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  submitExamSession: async (
+    id: string,
+    body?: {
+      answers?: Record<string, string>;
+      writingText?: string;
+      elapsedSeconds?: number;
+      remainingSeconds?: number;
+      audioPlayCounts?: Record<string, number>;
+    },
+  ): Promise<ExamSession> => {
+    const res = await requestJson<ExamSession | { session?: ExamSession }>(
+      `/api/exams/sessions/${encodeURIComponent(id)}/submit`,
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
+    );
+    return (res as { session?: ExamSession }).session ?? (res as ExamSession);
+  },
+
+  /* Mistakes */
+  listMistakes: async (filters?: { status?: MistakeStatus | ""; subtest?: SubtestId | ""; tag?: GrammarTag | "" }) => {
+    const params = new URLSearchParams();
+    if (filters?.status) params.set("status", filters.status);
+    if (filters?.subtest) params.set("subtest", filters.subtest);
+    if (filters?.tag) params.set("tag", filters.tag);
+    const qs = params.toString();
+    const res = await requestJson<MistakeEntry[] | { entries: MistakeEntry[] }>(
+      `/api/mistakes${qs ? `?${qs}` : ""}`,
+    );
+    return Array.isArray(res) ? res : (res.entries ?? []);
+  },
+  deleteMistake: (questionId: string) =>
+    requestJson<{ ok: boolean }>(`/api/mistakes/${encodeURIComponent(questionId)}`, {
+      method: "DELETE",
+    }),
+
+  /* AI Generated Sets */
+  listGeneratedSets: () => requestJson<GeneratedSet[]>("/api/generated-sets"),
+  getGeneratedSet: (id: string) =>
+    requestJson<GeneratedSet>(`/api/generated-sets/${encodeURIComponent(id)}`),
+  generateFollowup: (body: { focusTags?: GrammarTag[]; count?: number; subtest?: ObjectiveSubtestId }) =>
+    requestJson<GeneratedSet>("/api/ai/generate-followup", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  generatePractice: (body: { topic: string; subtest: ObjectiveSubtestId; grammarTags?: GrammarTag[] }) =>
+    requestJson<GeneratedSet>("/api/ai/generate-practice", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /* Audio & Neural TTS */
+  getAudioUrl: (clipId: string) => `/api/audio/${encodeURIComponent(clipId)}`,
+  getAudioMeta: (clipId: string) =>
+    requestJson<AudioMetaExtended>(`/api/audio/${encodeURIComponent(clipId)}/meta`),
+  speakText: async (body: { text: string; voice?: string; rate?: string | number }): Promise<Blob> => {
+    const res = await fetch("/api/audio/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new ApiError(`Voice synthesis failed (${res.status})`, res.status);
+    }
+    return res.blob();
+  },
+  clearAudioCache: () =>
+    requestJson<{ ok: boolean; deletedFiles: number }>("/api/audio/clear-cache", {
+      method: "POST",
+    }),
+  prefetchAudio: (limit = 16) =>
+    requestJson<{
+      synthesized?: number;
+      alreadyCached?: number;
+      failed?: number;
+      total?: number;
+      message?: string;
+    }>("/api/audio/prefetch", {
+      method: "POST",
+      body: JSON.stringify({ limit }),
+    }),
+
+  /* AI Coaching */
+  explainMistake: (body: { questionId: string; userAnswer: string }) =>
+    requestJson<MistakeExplanation>("/api/ai/explain-mistake", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /* Writing */
+  listWritingSubmissions: () => requestJson<WritingSubmission[]>("/api/writing/submissions"),
+  gradeWriting: (body: { promptId: string; text: string; durationSeconds?: number }) =>
+    requestJson<{ submission: WritingSubmission; evaluation: WritingEvaluation }>(
+      "/api/ai/grade-writing",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+
+  /* Speaking */
+  listSpeakingSessions: () => requestJson<SpeakingSession[]>("/api/speaking/sessions"),
+  createSpeakingSession: (body: {
+    scenarioId: string;
+    mode?: "full" | "part1" | "part2" | "part3";
+    selectedCard?: "A" | "B";
+  }) =>
+    requestJson<SpeakingSession>("/api/speaking/sessions", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  speakingTurn: async (body: {
+    sessionId: string;
+    candidateText: string;
+    part?: 1 | 2 | 3;
+  }) => {
+    const res = await requestJson<{
+      session: SpeakingSession;
+      reply?: {
+        speaker: "examiner" | "partner";
+        text: string;
+        voice?: GermanNeuralVoice;
+        hintDe?: string;
+        part?: 1 | 2 | 3;
+      };
+      partnerTurn?: SpeakingTurn;
+    }>("/api/ai/speaking/turn", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const rawReply = res.reply ?? res.partnerTurn;
+    return {
+      session: res.session,
+      reply: {
+        speaker: (rawReply?.speaker === "examiner" ? "examiner" : "partner") as
+          | "examiner"
+          | "partner",
+        text: rawReply?.text ?? "",
+        voice: rawReply?.voice,
+        hintDe: rawReply?.hintDe,
+        part: rawReply?.part,
+      },
+    };
+  },
+  evaluateSpeaking: (body: { sessionId: string; durationSeconds?: number }) =>
+    requestJson<{ session: SpeakingSession; evaluation: SpeakingEvaluation }>(
+      "/api/ai/speaking/evaluate",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
+};
+
+export const api = IS_STATIC_MODE ? staticApi : serverApi;
+
+export function speakGermanInBrowser(
+  text: string,
+  options?: { rate?: number; onEnd?: () => void },
+): boolean {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    options?.onEnd?.();
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "de-DE";
+    if (options?.rate) utterance.rate = options.rate;
+    const voices = window.speechSynthesis.getVoices();
+    const deVoice =
+      voices.find((v) => v.lang.toLowerCase() === "de-de") ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("de"));
+    if (deVoice) utterance.voice = deVoice;
+    utterance.onend = () => options?.onEnd?.();
+    utterance.onerror = () => options?.onEnd?.();
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    options?.onEnd?.();
+    return false;
+  }
+}
+
+export function formatDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function extractBlockItems(block: SectionBlock): BaseQuestion[] {
+  return block.items;
+}
+
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).filter(Boolean).length;
+}
+
+export function formatModelShortLabel(modelId?: string): string {
+  const id = (modelId || "gemini-helium-low").toLowerCase();
+  if (id === "gemini-2.5-flash") return "Gemini 2.5";
+  if (id === "gemini-2.5-flash-lite") return "Flash Lite";
+  if (id === "gemini-flash-latest") return "Gemini Flash";
+  if (id === "gemini-helium-low") return "Helium Low";
+  if (id === "gemini-helium-medium") return "Helium Med";
+  if (id === "gemini-helium-high") return "Helium High";
+  if (id.includes("hydrogen-low")) return "Hydrogen Low";
+  if (id.includes("hydrogen-medium")) return "Hydrogen Med";
+  if (id.includes("neon")) return "Neon Med";
+  if (id.includes("carbon")) return "Carbon Med";
+  return modelId || "Helium Low";
+}

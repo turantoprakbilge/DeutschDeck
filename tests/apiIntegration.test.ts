@@ -1,0 +1,282 @@
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Server } from "node:http";
+import { createApp } from "../server/app.ts";
+import { getAppSettings, openDatabase, setAppSetting } from "../server/db.ts";
+import { AGY_MODELS, DEFAULT_AGY_MODEL } from "../server/services/agy.ts";
+import { getQuietPauseBuffer, makeSilentMp3Frames, stripId3v2 } from "../server/services/tts.ts";
+
+describe("Pure-Node MP3 helpers", () => {
+  it("strips ID3v2 header when present and leaves raw MPEG frames untouched", () => {
+    const rawFrame = Buffer.alloc(288);
+    rawFrame[0] = 0xff;
+    rawFrame[1] = 0xf3;
+    rawFrame[2] = 0xa4;
+    rawFrame[3] = 0xc4;
+    assert.deepEqual(stripId3v2(rawFrame), rawFrame);
+
+    // Build a fake ID3v2 header with synchsafe payload size = 16
+    const id3 = Buffer.alloc(10 + 16);
+    id3[0] = 0x49; // 'I'
+    id3[1] = 0x44; // 'D'
+    id3[2] = 0x33; // '3'
+    id3[9] = 16;
+    const combined = Buffer.concat([id3, rawFrame]);
+    assert.deepEqual(stripId3v2(combined), rawFrame);
+  });
+
+  it("generates valid 288-byte CBR 96kbps MPEG-2 Layer III silence frames", () => {
+    assert.equal(makeSilentMp3Frames(0).length, 0);
+    const silence = makeSilentMp3Frames(240); // 10 frames of 24ms
+    assert.equal(silence.length, 2880);
+    for (let offset = 0; offset < silence.length; offset += 288) {
+      assert.equal(silence[offset], 0xff);
+      assert.equal(silence[offset + 1], 0xf3);
+      assert.equal(silence[offset + 2], 0xa4);
+      assert.equal(silence[offset + 3], 0xc4);
+    }
+
+    const cachedA = getQuietPauseBuffer(480);
+    const cachedB = getQuietPauseBuffer(480);
+    assert.equal(cachedA, cachedB);
+    assert.equal(cachedA.length, 20 * 288);
+  });
+});
+
+describe("Local agy defaults & DB migration", () => {
+  it("defaults to gemini-helium-low and migrates legacy gemini-4-hydrogen-low rows", () => {
+    assert.equal(DEFAULT_AGY_MODEL, "gemini-helium-low");
+    assert.equal(AGY_MODELS[0].id, "gemini-helium-low");
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mellon-b1-mig-"));
+    const dbPath = path.join(dir, "migrate.sqlite");
+    const db1 = openDatabase(dbPath);
+    setAppSetting(db1, "agy_model", "gemini-4-hydrogen-low");
+    db1.close();
+
+    const db2 = openDatabase(dbPath);
+    const settings = getAppSettings(db2);
+    assert.equal(settings.agyModel, "gemini-helium-low");
+    assert.equal(settings.edgeVoiceTier, "multilingual_hd");
+    assert.equal(settings.customTtsModel, "tts-1");
+    assert.equal(settings.customTtsVoice, "alloy");
+    db2.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("API integration tests", () => {
+  let server: Server;
+  let baseUrl: string;
+  let tempDir: string;
+  let prevCacheEnv: string | undefined;
+  let dbHandle: ReturnType<typeof createApp>["db"];
+
+  before(async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mellon-b1-test-"));
+    prevCacheEnv = process.env.MELLON_AUDIO_CACHE_DIR;
+    process.env.MELLON_AUDIO_CACHE_DIR = path.join(tempDir, "audio-cache");
+    const dbPath = path.join(tempDir, "test.sqlite");
+    const created = createApp({ dbPath });
+    dbHandle = created.db;
+
+    await new Promise<void>((resolve) => {
+      server = created.app.listen(0, "127.0.0.1", () => resolve());
+    });
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    try {
+      dbHandle.close();
+    } catch {
+      // ignore
+    }
+    if (prevCacheEnv === undefined) {
+      delete process.env.MELLON_AUDIO_CACHE_DIR;
+    } else {
+      process.env.MELLON_AUDIO_CACHE_DIR = prevCacheEnv;
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("GET /api/health returns bankStats", async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      bankStats: { exams: number; questions: number; drills: number };
+    };
+    assert.equal(body.ok, true);
+    assert.ok(body.bankStats.exams >= 1);
+    assert.ok(body.bankStats.questions >= 10);
+  });
+
+  it("GET /api/content/summary returns exams, drills, writing, speaking, and audioClips", async () => {
+    const res = await fetch(`${baseUrl}/api/content/summary`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      exams: Array<{ id: string }>;
+      drills: Array<{ id: string }>;
+      writingPrompts: Array<{ id: string }>;
+      speakingScenarios: Array<{ id: string }>;
+      audioClips: Array<{ id: string }>;
+    };
+    assert.ok(body.exams.length >= 1);
+    assert.ok(Array.isArray(body.drills));
+    assert.ok(body.writingPrompts.length >= 1);
+    assert.ok(body.speakingScenarios.length >= 1);
+    assert.ok(body.audioClips.length >= 1);
+  });
+
+  it("GET /api/daily-quest and wrong answer flows into /api/mistakes", async () => {
+    const qRes = await fetch(`${baseUrl}/api/daily-quest`);
+    assert.equal(qRes.status, 200);
+    const quest = (await qRes.json()) as {
+      date: string;
+      items: Array<{ question: { id: string; answer: string } }>;
+      totalCount: number;
+    };
+    assert.ok(quest.items.length > 0);
+
+    const first = quest.items[0].question;
+    const wrongAns = first.answer.toLowerCase() === "a" ? "b" : "a";
+
+    const aRes = await fetch(`${baseUrl}/api/daily-quest/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        questionId: first.id,
+        userAnswer: wrongAns,
+        timeSpentMs: 12000,
+      }),
+    });
+    assert.equal(aRes.status, 200);
+    const answerBody = (await aRes.json()) as {
+      isCorrect: boolean;
+      completedCount: number;
+      mistakeStatus?: string;
+    };
+    assert.equal(answerBody.isCorrect, false);
+    assert.equal(answerBody.completedCount, 1);
+    assert.equal(answerBody.mistakeStatus, "active");
+
+    const mRes = await fetch(`${baseUrl}/api/mistakes?status=active`);
+    assert.equal(mRes.status, 200);
+    const mistakes = (await mRes.json()) as {
+      entries: Array<{ questionId: string }>;
+      stats: { active: number };
+    };
+    assert.ok(mistakes.stats.active >= 1);
+    assert.ok(mistakes.entries.some((e) => e.questionId === first.id));
+  });
+
+  it("creates, updates, and submits a mock exam session", async () => {
+    const sumRes = await fetch(`${baseUrl}/api/content/summary`);
+    const sum = (await sumRes.json()) as { exams: Array<{ id: string }> };
+    const examId = sum.exams[0].id;
+
+    const createRes = await fetch(`${baseUrl}/api/exams/sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ examId, mode: "written_mock" }),
+    });
+    assert.equal(createRes.status, 201);
+    const session = (await createRes.json()) as { id: string; status: string };
+    assert.equal(session.status, "in_progress");
+
+    const patchRes = await fetch(`${baseUrl}/api/exams/sessions/${session.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ elapsedSeconds: 180, flaggedQuestionIds: ["q_flag"] }),
+    });
+    assert.equal(patchRes.status, 200);
+
+    const submitRes = await fetch(`${baseUrl}/api/exams/sessions/${session.id}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: {}, elapsedSeconds: 200 }),
+    });
+    assert.equal(submitRes.status, 200);
+    const submitted = (await submitRes.json()) as {
+      session: { status: string };
+      telcResult: { writtenMax: number; grandMax: number };
+    };
+    assert.equal(submitted.session.status, "completed");
+    assert.equal(submitted.telcResult.writtenMax, 225);
+    assert.equal(submitted.telcResult.grandMax, 300);
+  });
+
+  it("GET /api/ai/status reports gemini-helium-low and multi-engine TTS flags", async () => {
+    const res = await fetch(`${baseUrl}/api/ai/status`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as {
+      selectedModel: string;
+      edgeTtsAvailable: boolean;
+      geminiTtsAvailable: boolean;
+      elevenlabsTtsAvailable: boolean;
+      openaiTtsAvailable: boolean;
+      customTtsAvailable: boolean;
+    };
+    assert.equal(body.selectedModel, "gemini-helium-low");
+    assert.equal(body.edgeTtsAvailable, true);
+    assert.equal(body.geminiTtsAvailable, false);
+    assert.equal(body.elevenlabsTtsAvailable, false);
+    assert.equal(body.openaiTtsAvailable, false);
+    assert.equal(body.customTtsAvailable, false);
+  });
+
+  it("PATCH /api/profile persists Voice Studio settings and POST /api/audio/clear-cache succeeds", async () => {
+    const patchRes = await fetch(`${baseUrl}/api/profile`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ttsProvider: "elevenlabs",
+        edgeVoiceTier: "dach_regional",
+        elevenlabsApiKey: "test-el-key",
+        openaiApiKey: "test-oa-key",
+        customTtsUrl: "http://127.0.0.1:8880/v1/audio/speech",
+        customTtsModel: "kokoro",
+        customTtsVoice: "de_florian",
+      }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = (await patchRes.json()) as {
+      profile: { ttsProvider: string };
+      settings: {
+        edgeVoiceTier: string;
+        hasElevenlabsKey: boolean;
+        hasOpenaiKey: boolean;
+        customTtsUrl: string;
+        customTtsModel: string;
+        customTtsVoice: string;
+      };
+    };
+    assert.equal(patched.profile.ttsProvider, "elevenlabs");
+    assert.equal(patched.settings.edgeVoiceTier, "dach_regional");
+    assert.equal(patched.settings.hasElevenlabsKey, true);
+    assert.equal(patched.settings.hasOpenaiKey, true);
+    assert.equal(patched.settings.customTtsUrl, "http://127.0.0.1:8880/v1/audio/speech");
+    assert.equal(patched.settings.customTtsModel, "kokoro");
+    assert.equal(patched.settings.customTtsVoice, "de_florian");
+
+    const clearRes = await fetch(`${baseUrl}/api/audio/clear-cache`, { method: "POST" });
+    assert.equal(clearRes.status, 200);
+    const cleared = (await clearRes.json()) as { ok: boolean; deletedFiles: number };
+    assert.equal(cleared.ok, true);
+    assert.equal(typeof cleared.deletedFiles, "number");
+
+    const badMentorRes = await fetch(`${baseUrl}/api/ai/ask-mentor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "" }),
+    });
+    assert.equal(badMentorRes.status, 400);
+  });
+});

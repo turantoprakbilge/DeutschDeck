@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: mellon-b1
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AI_PROVIDER
+        value: gemini
+      - key: ALLOWED_ORIGIN
+        value: https://turantoprakbilge.github.io
+      - key: GEMINI_API_KEY
+        sync: false

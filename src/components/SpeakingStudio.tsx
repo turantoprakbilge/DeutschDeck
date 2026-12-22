@@ -1,0 +1,638 @@
+import React, { useEffect, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Loader2,
+  Mic,
+  MicOff,
+  Play,
+  Send,
+  Sparkles,
+  Volume2,
+  AlertCircle,
+} from "lucide-react";
+import type {
+  SpeakingEvaluation,
+  SpeakingScenario,
+  SpeakingSession,
+} from "../../shared/types.ts";
+import {
+  IS_STATIC_MODE,
+  api,
+  formatDuration,
+  formatModelShortLabel,
+  speakGermanInBrowser,
+} from "../lib/api.ts";
+import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+
+interface SpeakingStudioProps {
+  scenarios: SpeakingScenario[];
+  activeModel?: string;
+  onToast: (msg: string, tone?: "info" | "success" | "error") => void;
+  onRefreshDashboard: () => void;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start: () => void;
+  stop: () => void;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((ev: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+
+export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
+  scenarios,
+  activeModel,
+  onToast,
+  onRefreshDashboard,
+}) => {
+  const modelLabel = formatModelShortLabel(activeModel);
+  const [selectedId, setSelectedId] = useState(scenarios[0]?.id ?? "");
+  const [selectedCard, setSelectedCard] = useState<"A" | "B">("A");
+  const [part, setPart] = useState<1 | 2 | 3>(1);
+  const [prepMode, setPrepMode] = useState(false);
+  const [prepSeconds, setPrepSeconds] = useState(1200);
+  const [prepNotes, setPrepNotes] = useState("");
+
+  const [session, setSession] = useState<SpeakingSession | null>(null);
+  const [inputText, setInputText] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [evaluation, setEvaluation] = useState<SpeakingEvaluation | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [listening, setListening] = useState(false);
+  const [speakingAudio, setSpeakingAudio] = useState(false);
+
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const streamEndRef = useRef<HTMLDivElement | null>(null);
+
+  const scenario = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
+
+  useEffect(() => {
+    if (!selectedId && scenarios[0]) setSelectedId(scenarios[0].id);
+  }, [scenarios, selectedId]);
+
+  useEffect(() => {
+    if (!prepMode) return;
+    const t = window.setInterval(() => setPrepSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearInterval(t);
+  }, [prepMode]);
+
+  useEffect(() => {
+    streamEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [session?.turns.length]);
+
+  const playPartnerVoice = async (text: string, voice?: string) => {
+    setSpeakingAudio(true);
+    if (IS_STATIC_MODE) {
+      const started = speakGermanInBrowser(text, {
+        onEnd: () => setSpeakingAudio(false),
+      });
+      if (!started) setSpeakingAudio(false);
+      return;
+    }
+    try {
+      const blob = await api.speakText({ text, voice });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => {
+        setSpeakingAudio(false);
+        URL.revokeObjectURL(url);
+      };
+      audio.onerror = () => {
+        setSpeakingAudio(false);
+        URL.revokeObjectURL(url);
+      };
+      await audio.play();
+    } catch {
+      setSpeakingAudio(false);
+    }
+  };
+
+  const handleStartSession = async () => {
+    if (!scenario) return;
+    setStarting(true);
+    setErrorMsg(null);
+    setEvaluation(null);
+    try {
+      const sess = await api.createSpeakingSession({
+        scenarioId: scenario.id,
+        mode: "full",
+        selectedCard,
+      });
+      setSession(sess);
+      setPart(sess.currentPart ?? 1);
+      setPrepMode(false);
+      // Auto-speak first examiner turn if present
+      const first = sess.turns[0];
+      if (autoSpeak && first && first.speaker !== "candidate") {
+        playPartnerVoice(first.text, first.voice);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not start speaking session.");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleSendTurn = async () => {
+    if (!session || !inputText.trim() || sending) return;
+    const msg = inputText.trim();
+    setInputText("");
+    setSending(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await api.speakingTurn({
+        sessionId: session.id,
+        candidateText: msg,
+        part,
+      });
+      setSession(res.session);
+      if (res.reply?.part) setPart(res.reply.part);
+      if (autoSpeak && res.reply?.text) {
+        playPartnerVoice(res.reply.text, res.reply.voice);
+      }
+    } catch (err) {
+      setInputText(msg);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Local agy speaking partner is offline.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleEvaluate = async () => {
+    if (!session) return;
+    setEvaluating(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.evaluateSpeaking({ sessionId: session.id });
+      setSession(res.session);
+      setEvaluation(res.evaluation);
+      onRefreshDashboard();
+      onToast(`Oral evaluation complete: ${res.evaluation.totalScore}/75`, "success");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not evaluate oral session.");
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const toggleMic = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionInstance;
+      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+    };
+    const SpeechRec = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      onToast("Browser microphone dictation isn't supported here — please type your German response.", "info");
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = "de-DE";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (ev) => {
+      const transcript = Array.from(ev.results)
+        .map((r) => r[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (transcript) {
+        setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+    rec.onerror = () => {
+      setListening(false);
+      onToast("Microphone error — you can continue by typing.", "error");
+    };
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
+
+  if (!scenario) {
+    return <div className="card">No speaking scenarios loaded yet.</div>;
+  }
+
+  const card = selectedCard === "A" ? scenario.part2.candidateACard : scenario.part2.candidateBCard;
+
+  return (
+    <div className="stack">
+      {/* Campfire Duo Oral Studio Host */}
+      <section className="card" style={{ background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
+        <FellowshipCompanion
+          character="campfire"
+          mood={evaluating ? "thinking" : evaluation?.passed ? "celebrate" : "idle"}
+          size="md"
+          nameTag="Teerunde"
+          speakingRing={speakingAudio || listening}
+          sparkle={Boolean(evaluation?.passed)}
+          sparkleKey={evaluation?.totalScore}
+          badge={speakingAudio ? "Partner spricht…" : listening ? "Mikrofon aktiv…" : `Sprechen Studio · ${modelLabel}`}
+          speech={
+            speakingAudio
+              ? "Hör genau zu und antworte ganz entspannt auf Deutsch!"
+              : "Setz dich ans Lagerfeuer! Wir üben Teil 1, Teil 2 und Teil 3 genau wie in der mündlichen telc B1-Prüfung."
+          }
+          speechSub="Live German speaking partner with HD neural voice playback & microphone dictation."
+        />
+      </section>
+
+      {/* Scenario Selector */}
+      <div className="card row-between">
+        <div className="field" style={{ flex: 1, minWidth: 260 }}>
+          <label className="field-label" htmlFor="speaking-scenario-select">
+            Select Sprechen Scenario ({scenarios.length} available)
+          </label>
+          <select
+            id="speaking-scenario-select"
+            className="select"
+            value={scenario.id}
+            onChange={(e) => {
+              setSelectedId(e.target.value);
+              setSession(null);
+              setEvaluation(null);
+            }}
+          >
+            {scenarios.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <button
+            type="button"
+            className={`btn btn-sm ${selectedCard === "A" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setSelectedCard("A")}
+          >
+            Card A
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${selectedCard === "B" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setSelectedCard("B")}
+          >
+            Card B
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${prepMode ? "btn-gold" : "btn-secondary"}`}
+            onClick={() => setPrepMode((p) => !p)}
+          >
+            <Clock size={14} /> 20m Prep
+          </button>
+        </div>
+      </div>
+
+      {/* Optional 20-min Prep Notepad */}
+      {prepMode && (
+        <section className="card stack-sm" style={{ borderColor: "var(--accent-gold)" }}>
+          <div className="row-between">
+            <h3 style={{ fontSize: "var(--text-base)" }}>Vorbereitungszeit (Preparation Notepad)</h3>
+            <span className="exam-timer" style={{ fontSize: "var(--text-sm)" }}>
+              <Clock size={14} /> {formatDuration(prepSeconds)}
+            </span>
+          </div>
+          <textarea
+            lang="de"
+            className="textarea"
+            rows={4}
+            style={{ minHeight: 110 }}
+            value={prepNotes}
+            onChange={(e) => setPrepNotes(e.target.value)}
+            placeholder="Stichpunkte für Teil 1, Teil 2 und Teil 3 notieren…"
+          />
+        </section>
+      )}
+
+      {/* Main Split Workspace */}
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        {/* Left: 3-Part Scenario Brief */}
+        <section className="card stack-sm">
+          <div className="tab-strip" style={{ marginBottom: "var(--space-2)" }}>
+            {[1, 2, 3].map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="tab-btn"
+                data-active={part === p ? "true" : "false"}
+                onClick={() => setPart(p as 1 | 2 | 3)}
+              >
+                Teil {p}
+              </button>
+            ))}
+          </div>
+
+          {part === 1 && (
+            <div className="stack-sm">
+              <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+                Teil 1: Kontaktaufnahme (15 P.)
+              </h3>
+              <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
+                {scenario.part1Topics.map((t, i) => (
+                  <li key={i} style={{ marginBottom: "0.25rem" }}>
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {part === 2 && (
+            <div className="stack-sm">
+              <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+                Teil 2: Gespräch über ein Thema (30 P.)
+              </h3>
+              <div className="card-recessed stack-sm">
+                <span className="badge badge-gold">Kandidatenkarte {selectedCard} · {card.authorRole}</span>
+                <strong lang="de">{card.titleDe}</strong>
+                <p lang="de" className="reading-text">{card.statementDe}</p>
+                <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
+                  {card.guidingPoints.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {part === 3 && (
+            <div className="stack-sm">
+              <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+                Teil 3: Gemeinsam etwas planen (30 P.)
+              </h3>
+              <p lang="de" style={{ fontWeight: 600 }}>{scenario.part3.taskDe}</p>
+              <p lang="de" className="reading-text">{scenario.part3.situationDe}</p>
+              <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
+                {scenario.part3.checklistDe.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <details className="scriptorium-details">
+            <summary>
+              <span>Redemittel für Teil {part}</span>
+              <ChevronDown size={16} />
+            </summary>
+            <div className="details-body">
+              <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
+                {(part === 1
+                  ? scenario.redemittel.part1
+                  : part === 2
+                    ? scenario.redemittel.part2
+                    : scenario.redemittel.part3
+                ).map((r, i) => (
+                  <li key={i} style={{ marginBottom: "0.25rem" }}>
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        {/* Right: Live Dialogue with Local agy Partner */}
+        <section className="card card-elevated stack-sm">
+          <div className="row-between">
+            <div className="row" style={{ gap: "0.45rem" }}>
+              <Volume2
+                size={16}
+                style={{ color: speakingAudio ? "var(--accent-gold)" : "var(--primary)" }}
+                aria-hidden="true"
+              />
+              <h3 style={{ fontSize: "var(--text-base)" }}>Live Oral Partner ({modelLabel})</h3>
+            </div>
+            <label className="row" style={{ gap: "0.35rem", fontSize: "var(--text-xs)", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={autoSpeak}
+                onChange={(e) => setAutoSpeak(e.target.checked)}
+              />
+              Auto-speak turns
+            </label>
+          </div>
+
+          {!session ? (
+            <div className="card-recessed stack-sm" style={{ alignItems: "center", textAlign: "center", padding: "var(--space-8) var(--space-4)" }}>
+              <Mic size={32} style={{ color: "var(--primary)" }} aria-hidden="true" />
+              <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)", maxWidth: "40ch" }}>
+                Start an interactive 3-part telc B1 oral simulation with your local agy examiner & neural German voice partner.
+              </p>
+              <button type="button" className="btn btn-primary" disabled={starting} onClick={handleStartSession}>
+                {starting ? <Loader2 size={16} className="spin" /> : <Play size={16} />}
+                Start Speaking Session
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="dialogue-stream" role="log" aria-live="polite">
+                {session.turns.map((turn) => (
+                  <div key={turn.id} className="turn-bubble" data-role={turn.speaker}>
+                    <div className="row-between" style={{ gap: "0.5rem" }}>
+                      <span
+                        style={{
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--accent-gold-ink)",
+                        }}
+                      >
+                        {turn.speaker === "candidate"
+                          ? "You"
+                          : turn.speaker === "examiner"
+                            ? "Prüfer/in"
+                            : "Partner/in"}{" "}
+                        · T{turn.part}
+                      </span>
+                      {turn.speaker !== "candidate" && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ minHeight: 22, padding: "0 0.35rem" }}
+                          onClick={() => playPartnerVoice(turn.text, turn.voice)}
+                          aria-label="Replay spoken turn"
+                        >
+                          <Volume2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                    <p lang="de" style={{ fontFamily: "var(--font-reading)", lineHeight: 1.55 }}>
+                      {turn.text}
+                    </p>
+                    {turn.hintDe && (
+                      <p lang="de" style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)", fontStyle: "italic" }}>
+                        Tipp: {turn.hintDe}
+                      </p>
+                    )}
+                  </div>
+                ))}
+                <div ref={streamEndRef} />
+              </div>
+
+              <div className="row" style={{ alignItems: "flex-end", gap: "0.5rem" }}>
+                <button
+                  type="button"
+                  className={`btn btn-icon ${listening ? "btn-danger" : "btn-secondary"}`}
+                  onClick={toggleMic}
+                  aria-label={listening ? "Stop recording" : "Dictate German response"}
+                  title="Web Speech API (de-DE)"
+                >
+                  {listening ? <MicOff size={17} /> : <Mic size={17} />}
+                </button>
+
+                <input
+                  type="text"
+                  lang="de"
+                  className="input"
+                  style={{ flex: 1 }}
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendTurn();
+                    }
+                  }}
+                  placeholder={listening ? "Ich höre zu…" : "Antworten Sie auf Deutsch…"}
+                  aria-label="Your spoken or typed response"
+                />
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={sending || !inputText.trim()}
+                  onClick={handleSendTurn}
+                >
+                  {sending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+                  Send
+                </button>
+              </div>
+
+              <div className="row-between">
+                <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
+                  {session.turns.length} turns recorded
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-gold btn-sm"
+                  disabled={evaluating || session.turns.length < 2}
+                  onClick={handleEvaluate}
+                >
+                  {evaluating ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                  Finish & Grade (/75)
+                </button>
+              </div>
+            </>
+          )}
+
+          {errorMsg && (
+            <div
+              role="alert"
+              style={{
+                fontSize: "var(--text-xs)",
+                color: "var(--danger)",
+                background: "var(--danger-soft)",
+                padding: "0.55rem 0.75rem",
+                borderRadius: "var(--radius-sm)",
+                display: "flex",
+                gap: "0.4rem",
+                alignItems: "center",
+              }}
+            >
+              <AlertCircle size={15} />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Official /75 Oral Scorecard */}
+      {evaluation && (
+        <section className="card card-elevated card-illuminated stack" aria-live="polite">
+          <div className="row-between">
+            <div>
+              <p className="card-kicker" style={{ marginBottom: 0 }}>
+                Official telc Mündliche Prüfung Scorecard
+              </p>
+              <h2 className="card-title">
+                Oral Score: <span className="mono">{evaluation.totalScore} / {evaluation.maxScore}</span>
+              </h2>
+            </div>
+            <span className={`badge ${evaluation.passed ? "badge-success" : "badge-danger"}`}>
+              {evaluation.passed ? <CheckCircle2 size={15} /> : null}
+              {evaluation.passed ? "Bestanden (≥45)" : "Nicht bestanden (<45)"}
+            </span>
+          </div>
+
+          <div className="grid-3">
+            <div className="card-recessed">
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>Teil 1</span>
+              <div className="mono" style={{ fontSize: "var(--text-xl)", fontWeight: 700 }}>
+                {evaluation.part1Score} / {evaluation.part1Max}
+              </div>
+            </div>
+            <div className="card-recessed">
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>Teil 2</span>
+              <div className="mono" style={{ fontSize: "var(--text-xl)", fontWeight: 700 }}>
+                {evaluation.part2Score} / {evaluation.part2Max}
+              </div>
+            </div>
+            <div className="card-recessed">
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>Teil 3</span>
+              <div className="mono" style={{ fontSize: "var(--text-xl)", fontWeight: 700 }}>
+                {evaluation.part3Score} / {evaluation.part3Max}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+            {[
+              { label: "Ausdrucksfähigkeit", data: evaluation.criteria.ausdrucksfaehigkeit },
+              { label: "Aufgabenbewältigung", data: evaluation.criteria.aufgabenbewaeltigung },
+              { label: "Formale Richtigkeit", data: evaluation.criteria.formaleRichtigkeit },
+              { label: "Aussprache-Hinweis", data: evaluation.criteria.ausspracheHinweis },
+            ].map((c) => (
+              <div key={c.label} className="card-recessed stack-sm" style={{ padding: "var(--space-3)", gap: "0.25rem" }}>
+                <div className="row-between">
+                  <strong style={{ fontSize: "var(--text-sm)" }}>{c.label}</strong>
+                  <span className="badge badge-gold mono">{c.data.score}</span>
+                </div>
+                <p lang="de" style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                  {c.data.feedbackDe}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <p lang="en" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+            {evaluation.summaryEn}
+          </p>
+        </section>
+      )}
+    </div>
+  );
+};

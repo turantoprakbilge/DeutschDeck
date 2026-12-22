@@ -1,0 +1,480 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  Flame,
+  Map,
+  ScrollText,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
+import type { GeneratedSet, SectionBlock, ThemeId } from "../shared/types.ts";
+import {
+  IS_STATIC_MODE,
+  api,
+  formatModelShortLabel,
+  type AiStatusResponse,
+  type ContentSummary,
+  type DashboardResponse,
+} from "./lib/api.ts";
+import { assetUrl } from "./lib/assets.ts";
+import { BeaconFlame } from "./components/Icons.tsx";
+import { ThemeAtmosphere } from "./components/ThemeAtmosphere.tsx";
+import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
+import { JourneyView } from "./components/JourneyView.tsx";
+import { DailyQuestView } from "./components/DailyQuestView.tsx";
+import { ExamHallView } from "./components/ExamHallView.tsx";
+import { SkillStudioView, type StudioTab } from "./components/SkillStudioView.tsx";
+import { MistakeLedgerView } from "./components/MistakeLedgerView.tsx";
+import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import {
+  PracticeRunnerModal,
+  blockToRunnerItems,
+  type RunnerQuestionItem,
+} from "./components/PracticeRunnerModal.tsx";
+
+type ViewId = "map" | "daily" | "exams" | "studio" | "mistakes";
+
+interface ToastItem {
+  id: number;
+  message: string;
+  tone: "info" | "success" | "error";
+}
+
+function getInitialView(): ViewId {
+  const hash = window.location.hash.replace("#", "").trim().toLowerCase();
+  if (hash === "daily" || hash === "exams" || hash === "studio" || hash === "mistakes") {
+    return hash;
+  }
+  return "map";
+}
+
+export const App: React.FC = () => {
+  const [view, setView] = useState<ViewId>(getInitialView);
+  const [studioTab, setStudioTab] = useState<StudioTab>("lesen");
+  const [theme, setTheme] = useState<ThemeId>(() => {
+    const stored = window.localStorage.getItem("mellon-theme");
+    return stored === "moria" ? "moria" : "parchment";
+  });
+
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [content, setContent] = useState<ContentSummary | null>(null);
+  const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  // Shared Practice Runner Modal State
+  const [runnerState, setRunnerState] = useState<{
+    open: boolean;
+    title: string;
+    subtitle?: string;
+    items: RunnerQuestionItem[];
+    block?: SectionBlock;
+    mode: "drill" | "review" | "generated";
+  }>({
+    open: false,
+    title: "",
+    items: [],
+    mode: "drill",
+  });
+
+  const addToast = useCallback((message: string, tone: "info" | "success" | "error" = "info") => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  }, []);
+
+  const applyTheme = useCallback((next: ThemeId) => {
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem("mellon-theme", next);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const refreshAiStatus = useCallback(() => {
+    api
+      .getAiStatus()
+      .then((st) => setAiStatus(st))
+      .catch(() => setAiStatus(null));
+  }, []);
+
+  const fetchAll = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const [dash, sum] = await Promise.all([
+        api.getDashboard(),
+        api.getContentSummary(),
+      ]);
+      setDashboard(dash);
+      setContent(sum);
+      if (dash.profile.theme === "parchment" || dash.profile.theme === "moria") {
+        applyTheme(dash.profile.theme);
+      }
+      refreshAiStatus();
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Cannot reach the Mellon B1 local server (expected at http://127.0.0.1:3847).",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [applyTheme, refreshAiStatus]);
+
+  const refreshDashboard = useCallback(() => {
+    api
+      .getDashboard()
+      .then((d) => setDashboard(d))
+      .catch(() => {});
+    refreshAiStatus();
+  }, [refreshAiStatus]);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    const onHash = () => setView(getInitialView());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const navigate = useCallback((next: ViewId, opts?: { studioTab?: string }) => {
+    setView(next);
+    window.location.hash = next;
+    if (opts?.studioTab) {
+      setStudioTab(opts.studioTab as StudioTab);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const toggleTheme = async () => {
+    const next: ThemeId = theme === "parchment" ? "moria" : "parchment";
+    applyTheme(next);
+    try {
+      await api.patchProfile({ theme: next });
+    } catch {
+      // Theme still persisted locally
+    }
+  };
+
+  const handleLaunchDrill = async (drillId: string) => {
+    try {
+      const drill = await api.getDrill(drillId);
+      setRunnerState({
+        open: true,
+        title: drill.title,
+        subtitle: drill.subtest.replace("_", " "),
+        items: blockToRunnerItems(drill.block),
+        block: drill.block,
+        mode: "drill",
+      });
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Could not load drill", "error");
+    }
+  };
+
+  const handleStartGeneratedSet = (set: GeneratedSet) => {
+    setRunnerState({
+      open: true,
+      title: set.titleDe,
+      subtitle: set.titleEn,
+      items: blockToRunnerItems(set.block),
+      block: set.block,
+      mode: "generated",
+    });
+  };
+
+  const handleStartReviewItems = (title: string, items: RunnerQuestionItem[]) => {
+    setRunnerState({
+      open: true,
+      title,
+      subtitle: `${items.length} spaced-repetition items`,
+      items,
+      mode: "review",
+    });
+  };
+
+  const navItems: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
+    { id: "map", label: "Die Karte", icon: <Map size={16} aria-hidden="true" /> },
+    { id: "daily", label: "Tagesmarsch", icon: <Compass size={16} aria-hidden="true" /> },
+    { id: "exams", label: "Prüfungshalle", icon: <ScrollText size={16} aria-hidden="true" /> },
+    { id: "studio", label: "Übungskammern", icon: <BookOpen size={16} aria-hidden="true" /> },
+    { id: "mistakes", label: "Fehlerbuch", icon: <ShieldAlert size={16} aria-hidden="true" /> },
+  ];
+
+  const activeModel =
+    aiStatus?.selectedModel ||
+    dashboard?.settings?.agyModel ||
+    (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low");
+  const modelShort = formatModelShortLabel(activeModel);
+  const aiPillLabel = IS_STATIC_MODE && aiStatus && !aiStatus.available ? "Setup AI" : modelShort;
+  const activeTtsProvider = dashboard?.profile.ttsProvider ?? "edge";
+  const activeEdgeTier = dashboard?.settings?.edgeVoiceTier ?? "multilingual_hd";
+
+  return (
+    <div className="app-shell">
+      <ThemeAtmosphere theme={theme} />
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      {/* Compact Sticky Storybook Header */}
+      <header className="app-header">
+        <div className="app-header-inner">
+          <button
+            type="button"
+            className="brand-button"
+            onClick={() => navigate("map")}
+            aria-label="Mellon B1 Home"
+          >
+            <span className="brand-crest-ring">
+              <img src={assetUrl("art/shire-crest.jpg")} alt="" aria-hidden="true" />
+            </span>
+            <span className="brand-wordmark">
+              <span className="brand-title">Mellon B1</span>
+              <span className="brand-sub">telc Storybook</span>
+            </span>
+          </button>
+
+          <nav className="primary-nav" aria-label="Primary navigation">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="nav-tab"
+                aria-current={view === item.id ? "page" : undefined}
+                onClick={() => navigate(item.id)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="ai-status-pill"
+              onClick={() => setSettingsOpen(true)}
+              title={
+                IS_STATIC_MODE
+                  ? `Cloud AI Engine: ${activeModel} (${aiStatus?.available ? "Connected" : "Setup AI in Settings"}). Click to configure.`
+                  : `Local agy AI Engine: ${activeModel} (${aiStatus?.available ? "Connected" : "Checking / Offline"}). Click to configure.`
+              }
+            >
+              <span
+                className="ai-dot"
+                data-online={aiStatus ? (aiStatus.available ? "true" : "false") : undefined}
+                aria-hidden="true"
+              />
+              <span className="ai-status-pill-label">{aiPillLabel}</span>
+            </button>
+
+            {dashboard && (
+              <span className="streak-pill" title="Daily Beacon Streak">
+                <span className={dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
+                  <BeaconFlame size={15} active={dashboard.streakDays > 0} />
+                </span>
+                <span>{dashboard.streakDays}</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={toggleTheme}
+              aria-label={
+                theme === "parchment"
+                  ? "Switch to Mordor (Dark)"
+                  : "Switch to Rivendell · Elfen (Light)"
+              }
+              title={
+                theme === "parchment"
+                  ? "Switch to Mordor (Dark)"
+                  : "Switch to Rivendell · Elfen (Light)"
+              }
+              style={{
+                color: theme === "parchment" ? "#C53E39" : "#FFCA64",
+              }}
+            >
+              {theme === "parchment" ? <Flame size={18} /> : <Sparkles size={18} />}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open Settings"
+              title="Settings & Voice Forge"
+            >
+              <Settings size={18} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main id="main-content" className="app-main">
+        {loading ? (
+          <div className="stack">
+            <div className="hero-grid">
+              <div className="card skeleton" style={{ height: 270 }} />
+              <div className="card skeleton" style={{ height: 270 }} />
+            </div>
+            <div className="card skeleton" style={{ height: 300 }} />
+          </div>
+        ) : loadError || !dashboard ? (
+          <section className="card stack" style={{ maxWidth: 640, margin: "var(--space-10) auto" }}>
+            <div className="row" style={{ color: "var(--danger)" }}>
+              <AlertCircle size={22} aria-hidden="true" />
+              <h1 className="card-title">Mellon B1 Server Unreachable</h1>
+            </div>
+            <p style={{ color: "var(--ink-muted)" }}>{loadError}</p>
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-subtle)" }}>
+              Make sure the local Express server is running on port 3847 (<code>npm run dev</code>).
+            </p>
+            <div>
+              <button type="button" className="btn btn-primary" onClick={fetchAll}>
+                Retry Connection
+              </button>
+            </div>
+          </section>
+        ) : (
+          <div key={view} className="view-enter">
+            {view === "map" && (
+              <JourneyView
+                dashboard={dashboard}
+                content={content}
+                theme={theme}
+                onNavigate={navigate}
+                onLaunchDrill={handleLaunchDrill}
+              />
+            )}
+
+            {view === "daily" && (
+              <DailyQuestView
+                activeModel={activeModel}
+                ttsProvider={activeTtsProvider}
+                edgeVoiceTier={activeEdgeTier}
+                onExit={() => {
+                  refreshDashboard();
+                  navigate("map");
+                }}
+                onForgeFollowup={() => {
+                  refreshDashboard();
+                  navigate("mistakes");
+                }}
+                onToast={addToast}
+              />
+            )}
+
+            {view === "exams" && (
+              <ExamHallView
+                content={content}
+                theme={theme}
+                ttsProvider={activeTtsProvider}
+                edgeVoiceTier={activeEdgeTier}
+                onForgeFollowup={() => navigate("mistakes")}
+                onToast={addToast}
+                onRefreshDashboard={refreshDashboard}
+              />
+            )}
+
+            {view === "studio" && (
+              <SkillStudioView
+                content={content}
+                initialTab={studioTab}
+                activeModel={activeModel}
+                ttsProvider={activeTtsProvider}
+                edgeVoiceTier={activeEdgeTier}
+                onLaunchDrill={handleLaunchDrill}
+                onToast={addToast}
+                onRefreshDashboard={refreshDashboard}
+              />
+            )}
+
+            {view === "mistakes" && (
+              <MistakeLedgerView
+                dashboard={dashboard}
+                activeModel={activeModel}
+                onStartGeneratedSet={handleStartGeneratedSet}
+                onStartReviewItems={handleStartReviewItems}
+                onToast={addToast}
+                onRefreshDashboard={refreshDashboard}
+              />
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="app-footer">
+        {IS_STATIC_MODE
+          ? `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
+          : `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`}
+      </footer>
+
+      {/* Floating Meister Gandor AI Mentor Dock */}
+      {dashboard && (
+        <FloatingMentorDock
+          activeModel={activeModel}
+          aiOnline={aiStatus?.available ?? null}
+          contextHint={`Current view: ${view}${view === "studio" ? ` (${studioTab})` : ""}`}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {/* Settings Native <dialog> */}
+      {dashboard && (
+        <SettingsDialog
+          open={settingsOpen}
+          dashboard={dashboard}
+          onClose={() => setSettingsOpen(false)}
+          onThemeChange={applyTheme}
+          onRefreshDashboard={refreshDashboard}
+          onToast={addToast}
+        />
+      )}
+
+      {/* Shared Practice / Review / Generated Set Runner */}
+      <PracticeRunnerModal
+        open={runnerState.open}
+        title={runnerState.title}
+        subtitle={runnerState.subtitle}
+        items={runnerState.items}
+        block={runnerState.block}
+        mode={runnerState.mode}
+        activeModel={activeModel}
+        ttsProvider={activeTtsProvider}
+        edgeVoiceTier={activeEdgeTier}
+        onClose={() => {
+          setRunnerState((prev) => ({ ...prev, open: false }));
+          refreshDashboard();
+        }}
+      />
+
+      {/* Accessible Live-Region Toasts */}
+      <div className="toast-container" role="status" aria-live="polite" aria-atomic="true">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast" data-tone={t.tone}>
+            {t.tone === "success" && <CheckCircle2 size={16} aria-hidden="true" />}
+            {t.tone === "error" && <AlertCircle size={16} aria-hidden="true" />}
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+export default App;

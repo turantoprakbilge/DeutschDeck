@@ -1,0 +1,1336 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
+import type {
+  DachRegion,
+  DailyActivity,
+  EdgeVoiceTier,
+  ExamSession,
+  ExamSessionMode,
+  GeneratedSet,
+  GermanNeuralVoice,
+  GrammarTag,
+  MistakeEntry,
+  MistakeSource,
+  MistakeStatus,
+  ObjectiveSubtestId,
+  ObjectiveSubtestScoreResult,
+  RealmId,
+  SpeakingEvaluation,
+  SpeakingSession,
+  SpeakingTurn,
+  SubtestId,
+  TelcExamResult,
+  ThemeId,
+  TtsProvider,
+  UserProfile,
+  WritingEvaluation,
+  WritingRegister,
+  WritingSubmission,
+} from "../shared/types.ts";
+
+export interface AppSettings {
+  agyModel: string;
+  geminiApiKey: string;
+  speechRate: string;
+  edgeVoiceTier: EdgeVoiceTier;
+  elevenlabsApiKey: string;
+  openaiApiKey: string;
+  customTtsUrl: string;
+  customTtsModel: string;
+  customTtsVoice: string;
+}
+
+export interface StoredDailyQuestItem {
+  questionId: string;
+  source: "mistake" | "weak_tag" | "fresh";
+  answered: boolean;
+  isCorrect?: boolean;
+  userAnswer?: string;
+}
+
+export interface StoredDailyQuestState {
+  date: string;
+  items: StoredDailyQuestItem[];
+  completedCount: number;
+  totalCount: number;
+  isCompleted: boolean;
+  updatedAt: string;
+}
+
+export interface AttemptRecord {
+  id: string;
+  questionId: string;
+  subtest: SubtestId;
+  mode: string;
+  sessionId: string | null;
+  userAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  timeSpentMs: number;
+  grammarTags: GrammarTag[];
+  createdAt: string;
+}
+
+export interface BackupPayload {
+  version: number;
+  exportedAt: string;
+  user_profile: Record<string, SQLOutputValue>[];
+  daily_activity: Record<string, SQLOutputValue>[];
+  question_attempts: Record<string, SQLOutputValue>[];
+  mistake_ledger: Record<string, SQLOutputValue>[];
+  exam_sessions: Record<string, SQLOutputValue>[];
+  writing_submissions: Record<string, SQLOutputValue>[];
+  speaking_sessions: Record<string, SQLOutputValue>[];
+  generated_sets: Record<string, SQLOutputValue>[];
+  daily_quest_state: Record<string, SQLOutputValue>[];
+  app_settings: Record<string, SQLOutputValue>[];
+}
+
+export const DEFAULT_AGY_MODEL = "gemini-helium-low";
+export const DEFAULT_SPEECH_RATE = "+0%";
+export const DEFAULT_EDGE_VOICE_TIER: EdgeVoiceTier = "multilingual_hd";
+export const DEFAULT_CUSTOM_TTS_MODEL = "tts-1";
+export const DEFAULT_CUSTOM_TTS_VOICE = "alloy";
+export const DEFAULT_PROFILE_ID = "default";
+
+export function todayIsoDate(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function newId(prefix: string): string {
+  return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+}
+
+type DbRow = Record<string, SQLOutputValue>;
+
+function asString(value: SQLOutputValue, fallback = ""): string {
+  return typeof value === "string" ? value : value == null ? fallback : String(value);
+}
+
+function asNullableString(value: SQLOutputValue): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function asNumber(value: SQLOutputValue, fallback = 0): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
+  if (typeof value === "bigint") return Number(value);
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function asBoolean(value: SQLOutputValue): boolean {
+  return asNumber(value, 0) !== 0;
+}
+
+function parseJson<T>(raw: SQLOutputValue, fallback: T): T {
+  if (typeof raw !== "string" || raw.trim() === "") return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function openDatabase(dbPath?: string): DatabaseSync {
+  const resolved = dbPath ?? path.resolve(process.cwd(), "data", "mellon-b1.sqlite");
+  if (resolved !== ":memory:") {
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  }
+
+  const db = new DatabaseSync(resolved);
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA busy_timeout = 5000;");
+
+  initSchema(db);
+  migrateAppSettings(db);
+  ensureDefaultProfile(db);
+  return db;
+}
+
+function migrateAppSettings(db: DatabaseSync): void {
+  const existingModel = db
+    .prepare("SELECT value FROM app_settings WHERE key = ?")
+    .get("agy_model") as DbRow | undefined;
+  if (existingModel && asString(existingModel.value) === "gemini-4-hydrogen-low") {
+    db.prepare(
+      "UPDATE app_settings SET value = ?, updated_at = ? WHERE key = ?",
+    ).run(DEFAULT_AGY_MODEL, new Date().toISOString(), "agy_model");
+  }
+}
+
+function initSchema(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_profile (
+      id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      exam_date TEXT,
+      daily_goal_minutes INTEGER NOT NULL DEFAULT 10,
+      theme TEXT NOT NULL DEFAULT 'parchment',
+      tts_provider TEXT NOT NULL DEFAULT 'edge',
+      preferred_region TEXT NOT NULL DEFAULT 'D-A-CH',
+      default_voice TEXT NOT NULL DEFAULT 'de-DE-FlorianMultilingualNeural',
+      audio_playback_rate REAL NOT NULL DEFAULT 1.0,
+      xp INTEGER NOT NULL DEFAULT 0,
+      streak_days INTEGER NOT NULL DEFAULT 0,
+      last_active_date TEXT,
+      current_realm_id INTEGER NOT NULL DEFAULT 1,
+      unlocked_realm_ids_json TEXT NOT NULL DEFAULT '[1]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_activity (
+      date TEXT PRIMARY KEY,
+      minutes_practiced REAL NOT NULL DEFAULT 0,
+      questions_answered INTEGER NOT NULL DEFAULT 0,
+      questions_correct INTEGER NOT NULL DEFAULT 0,
+      xp_earned INTEGER NOT NULL DEFAULT 0,
+      subtests_practiced_json TEXT NOT NULL DEFAULT '[]',
+      writing_submissions INTEGER NOT NULL DEFAULT 0,
+      speaking_sessions INTEGER NOT NULL DEFAULT 0,
+      mock_exams_completed INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS question_attempts (
+      id TEXT PRIMARY KEY,
+      question_id TEXT NOT NULL,
+      subtest TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      session_id TEXT,
+      user_answer TEXT NOT NULL,
+      correct_answer TEXT NOT NULL,
+      is_correct INTEGER NOT NULL,
+      time_spent_ms INTEGER NOT NULL DEFAULT 0,
+      grammar_tags_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_attempts_question ON question_attempts(question_id);
+    CREATE INDEX IF NOT EXISTS idx_attempts_subtest ON question_attempts(subtest);
+    CREATE INDEX IF NOT EXISTS idx_attempts_created ON question_attempts(created_at);
+
+    CREATE TABLE IF NOT EXISTS mistake_ledger (
+      question_id TEXT PRIMARY KEY,
+      subtest TEXT NOT NULL,
+      grammar_tags_json TEXT NOT NULL DEFAULT '[]',
+      topic_tags_json TEXT NOT NULL DEFAULT '[]',
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      consecutive_correct INTEGER NOT NULL DEFAULT 0,
+      ease_factor REAL NOT NULL DEFAULT 2.5,
+      interval_days INTEGER NOT NULL DEFAULT 0,
+      next_review_date TEXT NOT NULL,
+      last_user_answer TEXT NOT NULL DEFAULT '',
+      correct_answer TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      source TEXT NOT NULL DEFAULT 'bank',
+      custom_note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mistakes_status_due ON mistake_ledger(status, next_review_date);
+
+    CREATE TABLE IF NOT EXISTS exam_sessions (
+      id TEXT PRIMARY KEY,
+      mode TEXT NOT NULL,
+      exam_id TEXT,
+      drill_set_id TEXT,
+      generated_set_id TEXT,
+      subtests_json TEXT NOT NULL DEFAULT '[]',
+      answers_json TEXT NOT NULL DEFAULT '{}',
+      writing_text TEXT,
+      writing_evaluation_json TEXT,
+      speaking_session_id TEXT,
+      started_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      completed_at TEXT,
+      remaining_seconds INTEGER NOT NULL DEFAULT 0,
+      elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+      audio_play_counts_json TEXT NOT NULL DEFAULT '{}',
+      flagged_question_ids_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'in_progress',
+      objective_scores_json TEXT,
+      telc_result_json TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_exam ON exam_sessions(exam_id);
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_status ON exam_sessions(status);
+
+    CREATE TABLE IF NOT EXISTS writing_submissions (
+      id TEXT PRIMARY KEY,
+      prompt_id TEXT NOT NULL,
+      exam_id TEXT,
+      realm_id INTEGER NOT NULL DEFAULT 1,
+      register TEXT NOT NULL,
+      text TEXT NOT NULL,
+      word_count INTEGER NOT NULL DEFAULT 0,
+      submitted_at TEXT NOT NULL,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      evaluation_json TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS speaking_sessions (
+      id TEXT PRIMARY KEY,
+      scenario_id TEXT NOT NULL,
+      exam_id TEXT,
+      realm_id INTEGER NOT NULL DEFAULT 1,
+      mode TEXT NOT NULL,
+      selected_card TEXT NOT NULL,
+      current_part INTEGER NOT NULL DEFAULT 1,
+      turns_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'prep',
+      started_at TEXT NOT NULL,
+      completed_at TEXT,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      evaluation_json TEXT,
+      agy_conversation_id TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS generated_sets (
+      id TEXT PRIMARY KEY,
+      title_de TEXT NOT NULL,
+      title_en TEXT NOT NULL,
+      subtest TEXT NOT NULL,
+      realm_id INTEGER NOT NULL DEFAULT 1,
+      grammar_focus_json TEXT NOT NULL DEFAULT '[]',
+      topic_focus TEXT,
+      difficulty TEXT NOT NULL DEFAULT 'b1_exam',
+      source TEXT NOT NULL DEFAULT 'agy',
+      block_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      used_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_quest_state (
+      date TEXT PRIMARY KEY,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      completed_count INTEGER NOT NULL DEFAULT 0,
+      total_count INTEGER NOT NULL DEFAULT 0,
+      is_completed INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+function ensureDefaultProfile(db: DatabaseSync): void {
+  const existing = db
+    .prepare("SELECT id FROM user_profile WHERE id = ?")
+    .get(DEFAULT_PROFILE_ID);
+  if (existing) return;
+
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO user_profile (
+      id, display_name, exam_date, daily_goal_minutes, theme, tts_provider,
+      preferred_region, default_voice, audio_playback_rate, xp, streak_days,
+      last_active_date, current_realm_id, unlocked_realm_ids_json, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    DEFAULT_PROFILE_ID,
+    "Wanderer",
+    null,
+    10,
+    "parchment",
+    "edge",
+    "D-A-CH",
+    "de-DE-FlorianMultilingualNeural",
+    1.0,
+    0,
+    0,
+    null,
+    1,
+    JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8]),
+    now,
+    now,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Profile & App Settings
+// ---------------------------------------------------------------------------
+
+function mapUserProfile(row: DbRow): UserProfile {
+  return {
+    id: asString(row.id, DEFAULT_PROFILE_ID),
+    displayName: asString(row.display_name, "Wanderer"),
+    examDate: asNullableString(row.exam_date),
+    dailyGoalMinutes: asNumber(row.daily_goal_minutes, 10),
+    theme: asString(row.theme, "parchment") as ThemeId,
+    ttsProvider: asString(row.tts_provider, "edge") as TtsProvider,
+    preferredRegion: asString(row.preferred_region, "D-A-CH") as DachRegion,
+    defaultVoice: asString(
+      row.default_voice,
+      "de-DE-FlorianMultilingualNeural",
+    ) as GermanNeuralVoice,
+    audioPlaybackRate: asNumber(row.audio_playback_rate, 1.0),
+    xp: asNumber(row.xp, 0),
+    streakDays: asNumber(row.streak_days, 0),
+    lastActiveDate: asNullableString(row.last_active_date),
+    currentRealmId: asNumber(row.current_realm_id, 1) as RealmId,
+    unlockedRealmIds: parseJson<RealmId[]>(row.unlocked_realm_ids_json, [1]),
+    createdAt: asString(row.created_at),
+    updatedAt: asString(row.updated_at),
+  };
+}
+
+export function getUserProfile(db: DatabaseSync): UserProfile {
+  ensureDefaultProfile(db);
+  const row = db
+    .prepare("SELECT * FROM user_profile WHERE id = ?")
+    .get(DEFAULT_PROFILE_ID) as DbRow;
+  return mapUserProfile(row);
+}
+
+export interface ProfilePatch {
+  displayName?: string;
+  examDate?: string | null;
+  dailyGoalMinutes?: number;
+  theme?: ThemeId;
+  ttsProvider?: TtsProvider;
+  preferredRegion?: DachRegion;
+  defaultVoice?: GermanNeuralVoice;
+  audioPlaybackRate?: number;
+  xp?: number;
+  streakDays?: number;
+  lastActiveDate?: string | null;
+  currentRealmId?: RealmId;
+  unlockedRealmIds?: RealmId[];
+}
+
+export function updateUserProfile(db: DatabaseSync, patch: ProfilePatch): UserProfile {
+  const current = getUserProfile(db);
+  const updated: UserProfile = {
+    ...current,
+    displayName: patch.displayName ?? current.displayName,
+    examDate: patch.examDate === undefined ? current.examDate : patch.examDate,
+    dailyGoalMinutes: patch.dailyGoalMinutes ?? current.dailyGoalMinutes,
+    theme: patch.theme ?? current.theme,
+    ttsProvider: patch.ttsProvider ?? current.ttsProvider,
+    preferredRegion: patch.preferredRegion ?? current.preferredRegion,
+    defaultVoice: patch.defaultVoice ?? current.defaultVoice,
+    audioPlaybackRate: patch.audioPlaybackRate ?? current.audioPlaybackRate,
+    xp: patch.xp ?? current.xp,
+    streakDays: patch.streakDays ?? current.streakDays,
+    lastActiveDate:
+      patch.lastActiveDate === undefined ? current.lastActiveDate : patch.lastActiveDate,
+    currentRealmId: patch.currentRealmId ?? current.currentRealmId,
+    unlockedRealmIds: patch.unlockedRealmIds ?? current.unlockedRealmIds,
+    updatedAt: new Date().toISOString(),
+  };
+
+  db.prepare(`
+    UPDATE user_profile SET
+      display_name = ?,
+      exam_date = ?,
+      daily_goal_minutes = ?,
+      theme = ?,
+      tts_provider = ?,
+      preferred_region = ?,
+      default_voice = ?,
+      audio_playback_rate = ?,
+      xp = ?,
+      streak_days = ?,
+      last_active_date = ?,
+      current_realm_id = ?,
+      unlocked_realm_ids_json = ?,
+      updated_at = ?
+    WHERE id = ?
+  `).run(
+    updated.displayName,
+    updated.examDate,
+    updated.dailyGoalMinutes,
+    updated.theme,
+    updated.ttsProvider,
+    updated.preferredRegion,
+    updated.defaultVoice,
+    updated.audioPlaybackRate,
+    updated.xp,
+    updated.streakDays,
+    updated.lastActiveDate,
+    updated.currentRealmId,
+    JSON.stringify(updated.unlockedRealmIds),
+    updated.updatedAt,
+    DEFAULT_PROFILE_ID,
+  );
+
+  return updated;
+}
+
+export function getAppSetting(db: DatabaseSync, key: string): string | null {
+  const row = db.prepare("SELECT value FROM app_settings WHERE key = ?").get(key) as
+    | DbRow
+    | undefined;
+  return row ? asString(row.value) : null;
+}
+
+export function setAppSetting(db: DatabaseSync, key: string, value: string): void {
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `).run(key, value, now);
+}
+
+function normalizeEdgeVoiceTier(value: string | null): EdgeVoiceTier {
+  return value === "dach_regional" ? "dach_regional" : DEFAULT_EDGE_VOICE_TIER;
+}
+
+export function getAppSettings(db: DatabaseSync): AppSettings {
+  return {
+    agyModel: getAppSetting(db, "agy_model") || DEFAULT_AGY_MODEL,
+    geminiApiKey: getAppSetting(db, "gemini_api_key") || "",
+    speechRate: getAppSetting(db, "speech_rate") || DEFAULT_SPEECH_RATE,
+    edgeVoiceTier: normalizeEdgeVoiceTier(getAppSetting(db, "edge_voice_tier")),
+    elevenlabsApiKey: getAppSetting(db, "elevenlabs_api_key") || "",
+    openaiApiKey: getAppSetting(db, "openai_api_key") || "",
+    customTtsUrl: getAppSetting(db, "custom_tts_url") || "",
+    customTtsModel: getAppSetting(db, "custom_tts_model") || DEFAULT_CUSTOM_TTS_MODEL,
+    customTtsVoice: getAppSetting(db, "custom_tts_voice") || DEFAULT_CUSTOM_TTS_VOICE,
+  };
+}
+
+export function updateAppSettings(
+  db: DatabaseSync,
+  patch: Partial<AppSettings>,
+): AppSettings {
+  if (patch.agyModel !== undefined) setAppSetting(db, "agy_model", patch.agyModel);
+  if (patch.geminiApiKey !== undefined) setAppSetting(db, "gemini_api_key", patch.geminiApiKey);
+  if (patch.speechRate !== undefined) setAppSetting(db, "speech_rate", patch.speechRate);
+  if (patch.edgeVoiceTier !== undefined) {
+    setAppSetting(db, "edge_voice_tier", normalizeEdgeVoiceTier(patch.edgeVoiceTier));
+  }
+  if (patch.elevenlabsApiKey !== undefined) {
+    setAppSetting(db, "elevenlabs_api_key", patch.elevenlabsApiKey);
+  }
+  if (patch.openaiApiKey !== undefined) {
+    setAppSetting(db, "openai_api_key", patch.openaiApiKey);
+  }
+  if (patch.customTtsUrl !== undefined) {
+    setAppSetting(db, "custom_tts_url", patch.customTtsUrl.trim());
+  }
+  if (patch.customTtsModel !== undefined) {
+    setAppSetting(db, "custom_tts_model", patch.customTtsModel.trim() || DEFAULT_CUSTOM_TTS_MODEL);
+  }
+  if (patch.customTtsVoice !== undefined) {
+    setAppSetting(db, "custom_tts_voice", patch.customTtsVoice.trim() || DEFAULT_CUSTOM_TTS_VOICE);
+  }
+  return getAppSettings(db);
+}
+
+// ---------------------------------------------------------------------------
+// Daily Activity
+// ---------------------------------------------------------------------------
+
+function mapDailyActivity(row: DbRow): DailyActivity {
+  return {
+    date: asString(row.date),
+    minutesPracticed: Math.round(asNumber(row.minutes_practiced, 0) * 10) / 10,
+    questionsAnswered: asNumber(row.questions_answered, 0),
+    questionsCorrect: asNumber(row.questions_correct, 0),
+    xpEarned: asNumber(row.xp_earned, 0),
+    subtestsPracticed: parseJson<SubtestId[]>(row.subtests_practiced_json, []),
+    writingSubmissions: asNumber(row.writing_submissions, 0),
+    speakingSessions: asNumber(row.speaking_sessions, 0),
+    mockExamsCompleted: asNumber(row.mock_exams_completed, 0),
+  };
+}
+
+export function emptyDailyActivity(date: string): DailyActivity {
+  return {
+    date,
+    minutesPracticed: 0,
+    questionsAnswered: 0,
+    questionsCorrect: 0,
+    xpEarned: 0,
+    subtestsPracticed: [],
+    writingSubmissions: 0,
+    speakingSessions: 0,
+    mockExamsCompleted: 0,
+  };
+}
+
+export function getDailyActivity(db: DatabaseSync, date: string): DailyActivity {
+  const row = db.prepare("SELECT * FROM daily_activity WHERE date = ?").get(date) as
+    | DbRow
+    | undefined;
+  return row ? mapDailyActivity(row) : emptyDailyActivity(date);
+}
+
+export function recordDailyActivity(
+  db: DatabaseSync,
+  date: string,
+  delta: {
+    minutesPracticed?: number;
+    questionsAnswered?: number;
+    questionsCorrect?: number;
+    xpEarned?: number;
+    subtest?: SubtestId;
+    writingSubmissions?: number;
+    speakingSessions?: number;
+    mockExamsCompleted?: number;
+  },
+): DailyActivity {
+  const current = getDailyActivity(db, date);
+  const subtestsSet = new Set<SubtestId>(current.subtestsPracticed);
+  if (delta.subtest) subtestsSet.add(delta.subtest);
+
+  const next: DailyActivity = {
+    date,
+    minutesPracticed:
+      Math.round((current.minutesPracticed + (delta.minutesPracticed ?? 0)) * 10) / 10,
+    questionsAnswered: current.questionsAnswered + (delta.questionsAnswered ?? 0),
+    questionsCorrect: current.questionsCorrect + (delta.questionsCorrect ?? 0),
+    xpEarned: current.xpEarned + (delta.xpEarned ?? 0),
+    subtestsPracticed: Array.from(subtestsSet),
+    writingSubmissions: current.writingSubmissions + (delta.writingSubmissions ?? 0),
+    speakingSessions: current.speakingSessions + (delta.speakingSessions ?? 0),
+    mockExamsCompleted: current.mockExamsCompleted + (delta.mockExamsCompleted ?? 0),
+  };
+
+  db.prepare(`
+    INSERT INTO daily_activity (
+      date, minutes_practiced, questions_answered, questions_correct, xp_earned,
+      subtests_practiced_json, writing_submissions, speaking_sessions, mock_exams_completed
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET
+      minutes_practiced = excluded.minutes_practiced,
+      questions_answered = excluded.questions_answered,
+      questions_correct = excluded.questions_correct,
+      xp_earned = excluded.xp_earned,
+      subtests_practiced_json = excluded.subtests_practiced_json,
+      writing_submissions = excluded.writing_submissions,
+      speaking_sessions = excluded.speaking_sessions,
+      mock_exams_completed = excluded.mock_exams_completed
+  `).run(
+    next.date,
+    next.minutesPracticed,
+    next.questionsAnswered,
+    next.questionsCorrect,
+    next.xpEarned,
+    JSON.stringify(next.subtestsPracticed),
+    next.writingSubmissions,
+    next.speakingSessions,
+    next.mockExamsCompleted,
+  );
+
+  return next;
+}
+
+export function listRecentActivity(db: DatabaseSync, days: number, endDate: string): DailyActivity[] {
+  const rows = db
+    .prepare(
+      "SELECT * FROM daily_activity WHERE date <= ? ORDER BY date DESC LIMIT ?",
+    )
+    .all(endDate, days) as DbRow[];
+  const byDate = new Map<string, DailyActivity>();
+  for (const row of rows) {
+    const item = mapDailyActivity(row);
+    byDate.set(item.date, item);
+  }
+
+  const [y, m, d] = endDate.split("-").map(Number);
+  const result: DailyActivity[] = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const dt = new Date(Date.UTC(y, m - 1, d - i, 12, 0, 0));
+    const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+    result.push(byDate.get(iso) ?? emptyDailyActivity(iso));
+  }
+  return result;
+}
+
+export function getActiveDates(db: DatabaseSync): string[] {
+  const rows = db
+    .prepare(
+      `SELECT date FROM daily_activity
+       WHERE questions_answered > 0
+          OR writing_submissions > 0
+          OR speaking_sessions > 0
+          OR mock_exams_completed > 0
+          OR minutes_practiced > 0
+       ORDER BY date DESC`,
+    )
+    .all() as DbRow[];
+  return rows.map((r) => asString(r.date));
+}
+
+// ---------------------------------------------------------------------------
+// Question Attempts
+// ---------------------------------------------------------------------------
+
+export function insertQuestionAttempt(
+  db: DatabaseSync,
+  attempt: Omit<AttemptRecord, "id" | "createdAt"> & { id?: string; createdAt?: string },
+): AttemptRecord {
+  const record: AttemptRecord = {
+    id: attempt.id ?? newId("att"),
+    questionId: attempt.questionId,
+    subtest: attempt.subtest,
+    mode: attempt.mode,
+    sessionId: attempt.sessionId,
+    userAnswer: attempt.userAnswer,
+    correctAnswer: attempt.correctAnswer,
+    isCorrect: attempt.isCorrect,
+    timeSpentMs: attempt.timeSpentMs,
+    grammarTags: attempt.grammarTags,
+    createdAt: attempt.createdAt ?? new Date().toISOString(),
+  };
+
+  db.prepare(`
+    INSERT INTO question_attempts (
+      id, question_id, subtest, mode, session_id, user_answer,
+      correct_answer, is_correct, time_spent_ms, grammar_tags_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    record.id,
+    record.questionId,
+    record.subtest,
+    record.mode,
+    record.sessionId,
+    record.userAnswer,
+    record.correctAnswer,
+    record.isCorrect ? 1 : 0,
+    record.timeSpentMs,
+    JSON.stringify(record.grammarTags),
+    record.createdAt,
+  );
+
+  return record;
+}
+
+export function getSeenQuestionIds(db: DatabaseSync): Set<string> {
+  const rows = db
+    .prepare("SELECT DISTINCT question_id FROM question_attempts")
+    .all() as DbRow[];
+  return new Set(rows.map((r) => asString(r.question_id)));
+}
+
+export function getMasteredQuestionIds(db: DatabaseSync): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT question_id FROM question_attempts WHERE is_correct = 1
+       EXCEPT
+       SELECT question_id FROM mistake_ledger WHERE status IN ('active', 'improving')`,
+    )
+    .all() as DbRow[];
+  return new Set(rows.map((r) => asString(r.question_id)));
+}
+
+export function getAttemptStatsBySubtest(
+  db: DatabaseSync,
+): Record<string, { attempted: number; correct: number }> {
+  const rows = db
+    .prepare(
+      `SELECT subtest, COUNT(*) AS attempted, SUM(is_correct) AS correct
+       FROM question_attempts
+       GROUP BY subtest`,
+    )
+    .all() as DbRow[];
+  const stats: Record<string, { attempted: number; correct: number }> = {};
+  for (const row of rows) {
+    stats[asString(row.subtest)] = {
+      attempted: asNumber(row.attempted, 0),
+      correct: asNumber(row.correct, 0),
+    };
+  }
+  return stats;
+}
+
+// ---------------------------------------------------------------------------
+// Mistake Ledger
+// ---------------------------------------------------------------------------
+
+function mapMistakeEntry(row: DbRow): MistakeEntry {
+  return {
+    questionId: asString(row.question_id),
+    subtest: asString(row.subtest) as SubtestId,
+    grammarTags: parseJson<GrammarTag[]>(row.grammar_tags_json, []),
+    topicTags: parseJson<string[]>(row.topic_tags_json, []),
+    wrongCount: asNumber(row.wrong_count, 0),
+    consecutiveCorrect: asNumber(row.consecutive_correct, 0),
+    easeFactor: asNumber(row.ease_factor, 2.5),
+    intervalDays: asNumber(row.interval_days, 0),
+    nextReviewDate: asString(row.next_review_date),
+    lastUserAnswer: asString(row.last_user_answer),
+    correctAnswer: asString(row.correct_answer),
+    status: asString(row.status, "active") as MistakeStatus,
+    source: asString(row.source, "bank") as MistakeSource,
+    customNote: asString(row.custom_note),
+    updatedAt: asString(row.updated_at),
+  };
+}
+
+export function getMistakeEntry(db: DatabaseSync, questionId: string): MistakeEntry | null {
+  const row = db
+    .prepare("SELECT * FROM mistake_ledger WHERE question_id = ?")
+    .get(questionId) as DbRow | undefined;
+  return row ? mapMistakeEntry(row) : null;
+}
+
+export function upsertMistakeEntry(db: DatabaseSync, entry: MistakeEntry): MistakeEntry {
+  db.prepare(`
+    INSERT INTO mistake_ledger (
+      question_id, subtest, grammar_tags_json, topic_tags_json, wrong_count,
+      consecutive_correct, ease_factor, interval_days, next_review_date,
+      last_user_answer, correct_answer, status, source, custom_note, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(question_id) DO UPDATE SET
+      subtest = excluded.subtest,
+      grammar_tags_json = excluded.grammar_tags_json,
+      topic_tags_json = excluded.topic_tags_json,
+      wrong_count = excluded.wrong_count,
+      consecutive_correct = excluded.consecutive_correct,
+      ease_factor = excluded.ease_factor,
+      interval_days = excluded.interval_days,
+      next_review_date = excluded.next_review_date,
+      last_user_answer = excluded.last_user_answer,
+      correct_answer = excluded.correct_answer,
+      status = excluded.status,
+      source = excluded.source,
+      custom_note = excluded.custom_note,
+      updated_at = excluded.updated_at
+  `).run(
+    entry.questionId,
+    entry.subtest,
+    JSON.stringify(entry.grammarTags),
+    JSON.stringify(entry.topicTags),
+    entry.wrongCount,
+    entry.consecutiveCorrect,
+    entry.easeFactor,
+    entry.intervalDays,
+    entry.nextReviewDate,
+    entry.lastUserAnswer,
+    entry.correctAnswer,
+    entry.status,
+    entry.source,
+    entry.customNote,
+    entry.updatedAt,
+  );
+  return entry;
+}
+
+export function listMistakes(
+  db: DatabaseSync,
+  filters?: { status?: MistakeStatus; subtest?: SubtestId; tag?: GrammarTag },
+): MistakeEntry[] {
+  const clauses: string[] = [];
+  const params: SQLInputValue[] = [];
+  if (filters?.status) {
+    clauses.push("status = ?");
+    params.push(filters.status);
+  }
+  if (filters?.subtest) {
+    clauses.push("subtest = ?");
+    params.push(filters.subtest);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rows = db
+    .prepare(`SELECT * FROM mistake_ledger ${where} ORDER BY next_review_date ASC, wrong_count DESC`)
+    .all(...params) as DbRow[];
+  const entries = rows.map(mapMistakeEntry);
+  if (filters?.tag) {
+    return entries.filter((e) => e.grammarTags.includes(filters.tag as GrammarTag));
+  }
+  return entries;
+}
+
+export function deleteMistakeEntry(db: DatabaseSync, questionId: string): boolean {
+  const result = db
+    .prepare("DELETE FROM mistake_ledger WHERE question_id = ?")
+    .run(questionId);
+  return result.changes > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Exam Sessions
+// ---------------------------------------------------------------------------
+
+function mapExamSession(row: DbRow): ExamSession {
+  return {
+    id: asString(row.id),
+    mode: asString(row.mode) as ExamSessionMode,
+    examId: asNullableString(row.exam_id) ?? undefined,
+    drillSetId: asNullableString(row.drill_set_id) ?? undefined,
+    generatedSetId: asNullableString(row.generated_set_id) ?? undefined,
+    subtests: parseJson<SubtestId[]>(row.subtests_json, []),
+    answers: parseJson<Record<string, string>>(row.answers_json, {}),
+    writingText: asNullableString(row.writing_text) ?? undefined,
+    writingEvaluation: parseJson<WritingEvaluation | undefined>(
+      row.writing_evaluation_json,
+      undefined,
+    ),
+    speakingSessionId: asNullableString(row.speaking_session_id) ?? undefined,
+    startedAt: asString(row.started_at),
+    updatedAt: asString(row.updated_at),
+    completedAt: asNullableString(row.completed_at),
+    remainingSeconds: asNumber(row.remaining_seconds, 0),
+    elapsedSeconds: asNumber(row.elapsed_seconds, 0),
+    audioPlayCounts: parseJson<Record<string, number>>(row.audio_play_counts_json, {}),
+    flaggedQuestionIds: parseJson<string[]>(row.flagged_question_ids_json, []),
+    status: asString(row.status, "in_progress") as ExamSession["status"],
+    objectiveScores: parseJson<
+      Partial<Record<ObjectiveSubtestId, ObjectiveSubtestScoreResult>> | undefined
+    >(row.objective_scores_json, undefined),
+    telcResult: parseJson<TelcExamResult | undefined>(row.telc_result_json, undefined),
+  };
+}
+
+export function createExamSession(db: DatabaseSync, session: ExamSession): ExamSession {
+  db.prepare(`
+    INSERT INTO exam_sessions (
+      id, mode, exam_id, drill_set_id, generated_set_id, subtests_json, answers_json,
+      writing_text, writing_evaluation_json, speaking_session_id, started_at, updated_at,
+      completed_at, remaining_seconds, elapsed_seconds, audio_play_counts_json,
+      flagged_question_ids_json, status, objective_scores_json, telc_result_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    session.id,
+    session.mode,
+    session.examId ?? null,
+    session.drillSetId ?? null,
+    session.generatedSetId ?? null,
+    JSON.stringify(session.subtests),
+    JSON.stringify(session.answers),
+    session.writingText ?? null,
+    session.writingEvaluation ? JSON.stringify(session.writingEvaluation) : null,
+    session.speakingSessionId ?? null,
+    session.startedAt,
+    session.updatedAt,
+    session.completedAt,
+    session.remainingSeconds,
+    session.elapsedSeconds,
+    JSON.stringify(session.audioPlayCounts),
+    JSON.stringify(session.flaggedQuestionIds),
+    session.status,
+    session.objectiveScores ? JSON.stringify(session.objectiveScores) : null,
+    session.telcResult ? JSON.stringify(session.telcResult) : null,
+  );
+  return session;
+}
+
+export function getExamSession(db: DatabaseSync, id: string): ExamSession | null {
+  const row = db.prepare("SELECT * FROM exam_sessions WHERE id = ?").get(id) as
+    | DbRow
+    | undefined;
+  return row ? mapExamSession(row) : null;
+}
+
+export function listExamSessions(db: DatabaseSync): ExamSession[] {
+  const rows = db
+    .prepare("SELECT * FROM exam_sessions ORDER BY started_at DESC")
+    .all() as DbRow[];
+  return rows.map(mapExamSession);
+}
+
+export function updateExamSession(db: DatabaseSync, session: ExamSession): ExamSession {
+  const updatedAt = new Date().toISOString();
+  const next: ExamSession = { ...session, updatedAt };
+  db.prepare(`
+    UPDATE exam_sessions SET
+      answers_json = ?,
+      writing_text = ?,
+      writing_evaluation_json = ?,
+      speaking_session_id = ?,
+      updated_at = ?,
+      completed_at = ?,
+      remaining_seconds = ?,
+      elapsed_seconds = ?,
+      audio_play_counts_json = ?,
+      flagged_question_ids_json = ?,
+      status = ?,
+      objective_scores_json = ?,
+      telc_result_json = ?
+    WHERE id = ?
+  `).run(
+    JSON.stringify(next.answers),
+    next.writingText ?? null,
+    next.writingEvaluation ? JSON.stringify(next.writingEvaluation) : null,
+    next.speakingSessionId ?? null,
+    next.updatedAt,
+    next.completedAt,
+    next.remainingSeconds,
+    next.elapsedSeconds,
+    JSON.stringify(next.audioPlayCounts),
+    JSON.stringify(next.flaggedQuestionIds),
+    next.status,
+    next.objectiveScores ? JSON.stringify(next.objectiveScores) : null,
+    next.telcResult ? JSON.stringify(next.telcResult) : null,
+    next.id,
+  );
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Writing Submissions
+// ---------------------------------------------------------------------------
+
+function mapWritingSubmission(row: DbRow): WritingSubmission {
+  return {
+    id: asString(row.id),
+    promptId: asString(row.prompt_id),
+    examId: asNullableString(row.exam_id) ?? undefined,
+    realmId: asNumber(row.realm_id, 1) as RealmId,
+    register: asString(row.register, "informell") as WritingRegister,
+    text: asString(row.text),
+    wordCount: asNumber(row.word_count, 0),
+    submittedAt: asString(row.submitted_at),
+    durationSeconds: asNumber(row.duration_seconds, 0),
+    evaluation: parseJson<WritingEvaluation | undefined>(row.evaluation_json, undefined),
+  };
+}
+
+export function insertWritingSubmission(
+  db: DatabaseSync,
+  submission: WritingSubmission,
+): WritingSubmission {
+  db.prepare(`
+    INSERT INTO writing_submissions (
+      id, prompt_id, exam_id, realm_id, register, text,
+      word_count, submitted_at, duration_seconds, evaluation_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    submission.id,
+    submission.promptId,
+    submission.examId ?? null,
+    submission.realmId,
+    submission.register,
+    submission.text,
+    submission.wordCount,
+    submission.submittedAt,
+    submission.durationSeconds,
+    submission.evaluation ? JSON.stringify(submission.evaluation) : null,
+  );
+  return submission;
+}
+
+export function listWritingSubmissions(db: DatabaseSync): WritingSubmission[] {
+  const rows = db
+    .prepare("SELECT * FROM writing_submissions ORDER BY submitted_at DESC")
+    .all() as DbRow[];
+  return rows.map(mapWritingSubmission);
+}
+
+// ---------------------------------------------------------------------------
+// Speaking Sessions
+// ---------------------------------------------------------------------------
+
+export interface StoredSpeakingSession extends SpeakingSession {
+  agyConversationId: string | null;
+}
+
+function mapSpeakingSession(row: DbRow): StoredSpeakingSession {
+  return {
+    id: asString(row.id),
+    scenarioId: asString(row.scenario_id),
+    examId: asNullableString(row.exam_id) ?? undefined,
+    realmId: asNumber(row.realm_id, 1) as RealmId,
+    mode: asString(row.mode, "full") as SpeakingSession["mode"],
+    selectedCard: asString(row.selected_card, "A") as "A" | "B",
+    currentPart: asNumber(row.current_part, 1) as 1 | 2 | 3,
+    turns: parseJson<SpeakingTurn[]>(row.turns_json, []),
+    status: asString(row.status, "in_progress") as SpeakingSession["status"],
+    startedAt: asString(row.started_at),
+    completedAt: asNullableString(row.completed_at),
+    durationSeconds: asNumber(row.duration_seconds, 0),
+    evaluation: parseJson<SpeakingEvaluation | undefined>(row.evaluation_json, undefined),
+    agyConversationId: asNullableString(row.agy_conversation_id),
+  };
+}
+
+export function toPublicSpeakingSession(session: StoredSpeakingSession): SpeakingSession {
+  const { agyConversationId: _ignored, ...rest } = session;
+  return rest;
+}
+
+export function createSpeakingSession(
+  db: DatabaseSync,
+  session: StoredSpeakingSession,
+): StoredSpeakingSession {
+  db.prepare(`
+    INSERT INTO speaking_sessions (
+      id, scenario_id, exam_id, realm_id, mode, selected_card, current_part,
+      turns_json, status, started_at, completed_at, duration_seconds,
+      evaluation_json, agy_conversation_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    session.id,
+    session.scenarioId,
+    session.examId ?? null,
+    session.realmId,
+    session.mode,
+    session.selectedCard,
+    session.currentPart,
+    JSON.stringify(session.turns),
+    session.status,
+    session.startedAt,
+    session.completedAt,
+    session.durationSeconds,
+    session.evaluation ? JSON.stringify(session.evaluation) : null,
+    session.agyConversationId,
+  );
+  return session;
+}
+
+export function getSpeakingSession(
+  db: DatabaseSync,
+  id: string,
+): StoredSpeakingSession | null {
+  const row = db.prepare("SELECT * FROM speaking_sessions WHERE id = ?").get(id) as
+    | DbRow
+    | undefined;
+  return row ? mapSpeakingSession(row) : null;
+}
+
+export function listSpeakingSessions(db: DatabaseSync): SpeakingSession[] {
+  const rows = db
+    .prepare("SELECT * FROM speaking_sessions ORDER BY started_at DESC")
+    .all() as DbRow[];
+  return rows.map((r) => toPublicSpeakingSession(mapSpeakingSession(r)));
+}
+
+export function updateSpeakingSession(
+  db: DatabaseSync,
+  session: StoredSpeakingSession,
+): StoredSpeakingSession {
+  db.prepare(`
+    UPDATE speaking_sessions SET
+      current_part = ?,
+      turns_json = ?,
+      status = ?,
+      completed_at = ?,
+      duration_seconds = ?,
+      evaluation_json = ?,
+      agy_conversation_id = ?
+    WHERE id = ?
+  `).run(
+    session.currentPart,
+    JSON.stringify(session.turns),
+    session.status,
+    session.completedAt,
+    session.durationSeconds,
+    session.evaluation ? JSON.stringify(session.evaluation) : null,
+    session.agyConversationId,
+    session.id,
+  );
+  return session;
+}
+
+// ---------------------------------------------------------------------------
+// Generated Sets
+// ---------------------------------------------------------------------------
+
+function mapGeneratedSet(row: DbRow): GeneratedSet {
+  return {
+    id: asString(row.id),
+    titleDe: asString(row.title_de),
+    titleEn: asString(row.title_en),
+    subtest: asString(row.subtest) as ObjectiveSubtestId,
+    realmId: asNumber(row.realm_id, 1) as RealmId,
+    grammarFocus: parseJson<GrammarTag[]>(row.grammar_focus_json, []),
+    topicFocus: asNullableString(row.topic_focus) ?? undefined,
+    difficulty: asString(row.difficulty, "b1_exam") as GeneratedSet["difficulty"],
+    source: asString(row.source, "agy") as GeneratedSet["source"],
+    block: parseJson<GeneratedSet["block"]>(
+      row.block_json,
+      {} as GeneratedSet["block"],
+    ),
+    createdAt: asString(row.created_at),
+    usedAt: asNullableString(row.used_at),
+  };
+}
+
+export function insertGeneratedSet(db: DatabaseSync, set: GeneratedSet): GeneratedSet {
+  db.prepare(`
+    INSERT INTO generated_sets (
+      id, title_de, title_en, subtest, realm_id, grammar_focus_json,
+      topic_focus, difficulty, source, block_json, created_at, used_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    set.id,
+    set.titleDe,
+    set.titleEn,
+    set.subtest,
+    set.realmId,
+    JSON.stringify(set.grammarFocus),
+    set.topicFocus ?? null,
+    set.difficulty,
+    set.source,
+    JSON.stringify(set.block),
+    set.createdAt,
+    set.usedAt ?? null,
+  );
+  return set;
+}
+
+export function getGeneratedSet(db: DatabaseSync, id: string): GeneratedSet | null {
+  const row = db.prepare("SELECT * FROM generated_sets WHERE id = ?").get(id) as
+    | DbRow
+    | undefined;
+  return row ? mapGeneratedSet(row) : null;
+}
+
+export function listGeneratedSets(db: DatabaseSync): GeneratedSet[] {
+  const rows = db
+    .prepare("SELECT * FROM generated_sets ORDER BY created_at DESC")
+    .all() as DbRow[];
+  return rows.map(mapGeneratedSet);
+}
+
+// ---------------------------------------------------------------------------
+// Daily Quest State
+// ---------------------------------------------------------------------------
+
+export function getDailyQuestState(
+  db: DatabaseSync,
+  date: string,
+): StoredDailyQuestState | null {
+  const row = db.prepare("SELECT * FROM daily_quest_state WHERE date = ?").get(date) as
+    | DbRow
+    | undefined;
+  if (!row) return null;
+  return {
+    date: asString(row.date),
+    items: parseJson<StoredDailyQuestItem[]>(row.items_json, []),
+    completedCount: asNumber(row.completed_count, 0),
+    totalCount: asNumber(row.total_count, 0),
+    isCompleted: asBoolean(row.is_completed),
+    updatedAt: asString(row.updated_at),
+  };
+}
+
+export function saveDailyQuestState(
+  db: DatabaseSync,
+  state: StoredDailyQuestState,
+): StoredDailyQuestState {
+  db.prepare(`
+    INSERT INTO daily_quest_state (
+      date, items_json, completed_count, total_count, is_completed, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET
+      items_json = excluded.items_json,
+      completed_count = excluded.completed_count,
+      total_count = excluded.total_count,
+      is_completed = excluded.is_completed,
+      updated_at = excluded.updated_at
+  `).run(
+    state.date,
+    JSON.stringify(state.items),
+    state.completedCount,
+    state.totalCount,
+    state.isCompleted ? 1 : 0,
+    state.updatedAt,
+  );
+  return state;
+}
+
+// ---------------------------------------------------------------------------
+// Backup, Import & Reset
+// ---------------------------------------------------------------------------
+
+export function exportBackup(db: DatabaseSync): BackupPayload {
+  const dump = (table: string): DbRow[] =>
+    db.prepare(`SELECT * FROM ${table}`).all() as DbRow[];
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    user_profile: dump("user_profile"),
+    daily_activity: dump("daily_activity"),
+    question_attempts: dump("question_attempts"),
+    mistake_ledger: dump("mistake_ledger"),
+    exam_sessions: dump("exam_sessions"),
+    writing_submissions: dump("writing_submissions"),
+    speaking_sessions: dump("speaking_sessions"),
+    generated_sets: dump("generated_sets"),
+    daily_quest_state: dump("daily_quest_state"),
+    app_settings: dump("app_settings"),
+  };
+}
+
+const BACKUP_TABLES: ReadonlyArray<{ key: keyof Omit<BackupPayload, "version" | "exportedAt">; table: string }> = [
+  { key: "user_profile", table: "user_profile" },
+  { key: "daily_activity", table: "daily_activity" },
+  { key: "question_attempts", table: "question_attempts" },
+  { key: "mistake_ledger", table: "mistake_ledger" },
+  { key: "exam_sessions", table: "exam_sessions" },
+  { key: "writing_submissions", table: "writing_submissions" },
+  { key: "speaking_sessions", table: "speaking_sessions" },
+  { key: "generated_sets", table: "generated_sets" },
+  { key: "daily_quest_state", table: "daily_quest_state" },
+  { key: "app_settings", table: "app_settings" },
+];
+
+export function importBackup(db: DatabaseSync, payload: Partial<BackupPayload>): { restoredRows: number } {
+  let restoredRows = 0;
+  db.exec("BEGIN TRANSACTION;");
+  try {
+    for (const { key, table } of BACKUP_TABLES) {
+      const rows = payload[key];
+      if (!Array.isArray(rows)) continue;
+      db.prepare(`DELETE FROM ${table}`).run();
+      if (rows.length === 0) continue;
+
+      const columns = Object.keys(rows[0]);
+      if (columns.length === 0) continue;
+      const placeholders = columns.map(() => "?").join(", ");
+      const sql = `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders})`;
+      const stmt = db.prepare(sql);
+      for (const row of rows) {
+        const values: SQLInputValue[] = columns.map((col) => {
+          const val = row[col];
+          if (
+            val === null ||
+            typeof val === "string" ||
+            typeof val === "number" ||
+            typeof val === "bigint" ||
+            val instanceof Uint8Array
+          ) {
+            return val;
+          }
+          return null;
+        });
+        stmt.run(...values);
+        restoredRows += 1;
+      }
+    }
+    ensureDefaultProfile(db);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+  return { restoredRows };
+}
+
+export function resetProgress(db: DatabaseSync): void {
+  db.exec("BEGIN TRANSACTION;");
+  try {
+    db.prepare("DELETE FROM daily_activity").run();
+    db.prepare("DELETE FROM question_attempts").run();
+    db.prepare("DELETE FROM mistake_ledger").run();
+    db.prepare("DELETE FROM exam_sessions").run();
+    db.prepare("DELETE FROM writing_submissions").run();
+    db.prepare("DELETE FROM speaking_sessions").run();
+    db.prepare("DELETE FROM generated_sets").run();
+    db.prepare("DELETE FROM daily_quest_state").run();
+    db.prepare(
+      `UPDATE user_profile
+       SET xp = 0, streak_days = 0, last_active_date = NULL, current_realm_id = 1, updated_at = ?
+       WHERE id = ?`,
+    ).run(new Date().toISOString(), DEFAULT_PROFILE_ID);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+}

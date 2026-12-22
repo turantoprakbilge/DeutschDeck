@@ -1,0 +1,38 @@
+{
+  "name": "mellon-b1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mellon B1 — Middle-earth telc Deutsch B1 mastery studio with local agy AI and neural German D-A-CH voices",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c gold,green \"tsx watch server/index.ts\" \"vite\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx server/index.ts",
+    "verify:bank": "tsx scripts/verify-bank.ts",
+    "prefetch:audio": "tsx scripts/prefetch-audio.ts",
+    "build:static-audio": "tsx scripts/build-static-audio.ts",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "lucide-react": "^0.511.0",
+    "msedge-tts": "^2.1.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.18",
+    "@types/express": "^5.0.2",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

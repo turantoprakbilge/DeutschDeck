@@ -1,0 +1,2837 @@
+import {
+  ALL_AUDIO_CLIPS,
+  ALL_DRILLS,
+  ALL_QUESTIONS,
+  ALL_SPEAKING_SCENARIOS,
+  ALL_WRITING_PROMPTS,
+  AUDIO_CLIP_BY_ID,
+  DRILL_BY_ID,
+  MOCK_EXAMS,
+  MOCK_EXAM_BY_ID,
+  PASSAGE_BY_ID,
+  QUESTION_BY_ID,
+  SPEAKING_BY_ID,
+  WRITING_BY_ID,
+  getBlockAudioClips,
+  getBlockItems,
+  getExamObjectiveItems,
+  getQuestionContext,
+} from "../../data/bank/index.ts";
+import {
+  EXAM_DURATIONS,
+  GRAMMAR_TAG_LABELS,
+  OBJECTIVE_SUBTESTS,
+  REALMS,
+  SUBTEST_META,
+} from "../../shared/constants.ts";
+import {
+  computeTelcExamResult,
+  scoreObjectiveSubtest,
+  scoreWritingGrades,
+} from "../../shared/telcScoring.ts";
+import type {
+  AudioClip,
+  BaseQuestion,
+  DailyActivity,
+  DailyQuestItem,
+  EdgeVoiceTier,
+  ExamSession,
+  ExamSessionMode,
+  GeneratedSet,
+  GermanNeuralVoice,
+  GrammarTag,
+  HoerenT3Block,
+  LesenT2Block,
+  MentorReply,
+  MistakeEntry,
+  MistakeExplanation,
+  MistakeStatus,
+  ObjectiveSubtestId,
+  ObjectiveSubtestScoreResult,
+  ObjectiveWrongItem,
+  Passage,
+  Praedikat,
+  RealmId,
+  SectionBlock,
+  SpeakingEvaluation,
+  SpeakingSession,
+  SpeakingTurn,
+  SprachbausteineT1Block,
+  SubtestId,
+  SubtestMasteryStat,
+  UserProfile,
+  WeakGrammarStat,
+  WritingEvaluation,
+  WritingGradeLetter,
+  WritingSubmission,
+} from "../../shared/types.ts";
+import {
+  applySm2Correct,
+  applySm2Wrong,
+  buildDailyQuestItems,
+  computeStreak,
+  diffDaysIso,
+} from "../../server/services/sm2.ts";
+import { assetUrl } from "./assets.ts";
+import type {
+  AiStatusResponse,
+  AiTestResponse,
+  AttemptResponse,
+  AudioMetaExtended,
+  ContentSummary,
+  DailyQuestAnswerResponse,
+  DailyQuestSession,
+  DashboardResponse,
+  DashboardSettings,
+  ProfilePatch,
+  QuestionLookup,
+  RealmDetail,
+} from "./api.ts";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export const STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
+
+export const CLOUD_AI_MODELS: Array<{ id: string; label: string }> = [
+  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Cloud Default)" },
+  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite (Fast)" },
+  { id: "gemini-flash-latest", label: "Gemini Flash Latest" },
+];
+
+export const DEFAULT_CLOUD_MODEL = CLOUD_AI_MODELS[0].id;
+
+const ALL_SUBTESTS: readonly SubtestId[] = [
+  ...OBJECTIVE_SUBTESTS,
+  "schreiben",
+  "sprechen",
+];
+
+const VALID_GRAMMAR_TAGS = new Set<string>(Object.keys(GRAMMAR_TAG_LABELS));
+const VALID_VOICES: GermanNeuralVoice[] = [
+  "de-DE-FlorianMultilingualNeural",
+  "de-DE-SeraphinaMultilingualNeural",
+  "de-DE-ConradNeural",
+  "de-DE-KatjaNeural",
+  "de-DE-KillianNeural",
+  "de-DE-AmalaNeural",
+  "de-AT-JonasNeural",
+  "de-AT-IngridNeural",
+  "de-CH-JanNeural",
+  "de-CH-LeniNeural",
+];
+
+interface StoredAttempt {
+  id: string;
+  questionId: string;
+  subtest: SubtestId;
+  mode: string;
+  sessionId: string | null;
+  userAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  timeSpentMs: number;
+  grammarTags: GrammarTag[];
+  createdAt: string;
+}
+
+interface StoredDailyQuestItem {
+  questionId: string;
+  source: string;
+  answered: boolean;
+  isCorrect?: boolean;
+  userAnswer?: string;
+}
+
+interface StoredDailyQuestState {
+  date: string;
+  items: StoredDailyQuestItem[];
+  completedCount: number;
+  totalCount: number;
+  isCompleted: boolean;
+  updatedAt: string;
+}
+
+interface StaticSettingsState {
+  aiModel: string;
+  aiProxyUrl: string;
+  geminiApiKey: string;
+  edgeVoiceTier: EdgeVoiceTier;
+  speechRate: string;
+  elevenlabsApiKey: string;
+  openaiApiKey: string;
+  customTtsUrl: string;
+  customTtsModel: string;
+  customTtsVoice: string;
+}
+
+interface StaticState {
+  version: 1;
+  profile: UserProfile;
+  settings: StaticSettingsState;
+  attempts: StoredAttempt[];
+  mistakes: Record<string, MistakeEntry>;
+  dailyActivity: Record<string, DailyActivity>;
+  dailyQuestByDate: Record<string, StoredDailyQuestState>;
+  examSessions: ExamSession[];
+  writingSubmissions: WritingSubmission[];
+  speakingSessions: SpeakingSession[];
+  generatedSets: GeneratedSet[];
+}
+
+function newId(prefix: string): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+function todayIsoDate(): string {
+  const dt = new Date();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+}
+
+function sanitizeGrammarTags(
+  raw: unknown,
+  fallback: GrammarTag[] = ["wortschatz_alltag"],
+): GrammarTag[] {
+  if (!Array.isArray(raw)) return fallback;
+  const valid = raw.filter(
+    (t): t is GrammarTag => typeof t === "string" && VALID_GRAMMAR_TAGS.has(t),
+  );
+  return valid.length > 0 ? valid.slice(0, 3) : fallback;
+}
+
+function sanitizeVoice(raw: unknown, idx: number): GermanNeuralVoice {
+  if (typeof raw === "string" && (VALID_VOICES as string[]).includes(raw)) {
+    return raw as GermanNeuralVoice;
+  }
+  const rotation: GermanNeuralVoice[] = [
+    "de-DE-FlorianMultilingualNeural",
+    "de-DE-KatjaNeural",
+    "de-AT-JonasNeural",
+    "de-CH-LeniNeural",
+    "de-DE-ConradNeural",
+    "de-DE-AmalaNeural",
+  ];
+  return rotation[idx % rotation.length];
+}
+
+function createEmptyDailyActivity(date: string): DailyActivity {
+  return {
+    date,
+    minutesPracticed: 0,
+    questionsAnswered: 0,
+    questionsCorrect: 0,
+    xpEarned: 0,
+    subtestsPracticed: [],
+    writingSubmissions: 0,
+    speakingSessions: 0,
+    mockExamsCompleted: 0,
+  };
+}
+
+function createDefaultState(): StaticState {
+  const now = new Date().toISOString();
+  const envProxy = (import.meta.env.VITE_AI_BACKEND_URL || "").trim();
+  return {
+    version: 1,
+    profile: {
+      id: "local",
+      displayName: "Wanderer",
+      examDate: null,
+      dailyGoalMinutes: 10,
+      theme: "parchment",
+      ttsProvider: "edge",
+      preferredRegion: "D-A-CH",
+      defaultVoice: "de-DE-FlorianMultilingualNeural",
+      audioPlaybackRate: 1,
+      xp: 0,
+      streakDays: 0,
+      lastActiveDate: null,
+      currentRealmId: 1,
+      unlockedRealmIds: [1, 2, 3, 4, 5, 6, 7, 8],
+      createdAt: now,
+      updatedAt: now,
+    },
+    settings: {
+      aiModel: DEFAULT_CLOUD_MODEL,
+      aiProxyUrl: envProxy,
+      geminiApiKey: "",
+      edgeVoiceTier: "multilingual_hd",
+      speechRate: "+0%",
+      elevenlabsApiKey: "",
+      openaiApiKey: "",
+      customTtsUrl: "",
+      customTtsModel: "",
+      customTtsVoice: "",
+    },
+    attempts: [],
+    mistakes: {},
+    dailyActivity: {},
+    dailyQuestByDate: {},
+    examSessions: [],
+    writingSubmissions: [],
+    speakingSessions: [],
+    generatedSets: [],
+  };
+}
+
+let memoryFallbackState: StaticState | null = null;
+
+function loadState(): StaticState {
+  const defaults = createDefaultState();
+  if (typeof window === "undefined") {
+    return memoryFallbackState ?? defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(STATIC_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<StaticState>;
+    if (!parsed || typeof parsed !== "object") return defaults;
+    return {
+      version: 1,
+      profile: {
+        ...defaults.profile,
+        ...(parsed.profile ?? {}),
+        unlockedRealmIds:
+          Array.isArray(parsed.profile?.unlockedRealmIds) &&
+          parsed.profile.unlockedRealmIds.length > 0
+            ? parsed.profile.unlockedRealmIds
+            : defaults.profile.unlockedRealmIds,
+      },
+      settings: {
+        ...defaults.settings,
+        ...(parsed.settings ?? {}),
+        aiModel:
+          parsed.settings?.aiModel &&
+          CLOUD_AI_MODELS.some((m) => m.id === parsed.settings?.aiModel)
+            ? parsed.settings.aiModel
+            : defaults.settings.aiModel,
+      },
+      attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [],
+      mistakes:
+        parsed.mistakes && typeof parsed.mistakes === "object"
+          ? parsed.mistakes
+          : {},
+      dailyActivity:
+        parsed.dailyActivity && typeof parsed.dailyActivity === "object"
+          ? parsed.dailyActivity
+          : {},
+      dailyQuestByDate:
+        parsed.dailyQuestByDate && typeof parsed.dailyQuestByDate === "object"
+          ? parsed.dailyQuestByDate
+          : {},
+      examSessions: Array.isArray(parsed.examSessions)
+        ? parsed.examSessions
+        : [],
+      writingSubmissions: Array.isArray(parsed.writingSubmissions)
+        ? parsed.writingSubmissions
+        : [],
+      speakingSessions: Array.isArray(parsed.speakingSessions)
+        ? parsed.speakingSessions
+        : [],
+      generatedSets: Array.isArray(parsed.generatedSets)
+        ? parsed.generatedSets
+        : [],
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveState(state: StaticState): void {
+  memoryFallbackState = state;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage quota full or disabled; keep in memory
+  }
+}
+
+function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
+  const effectiveProxy = getEffectiveProxyUrl(s);
+  return {
+    agyModel: s.aiModel || DEFAULT_CLOUD_MODEL,
+    aiProxyUrl: effectiveProxy,
+    edgeVoiceTier: s.edgeVoiceTier,
+    hasGeminiKey: Boolean(s.geminiApiKey.trim()),
+    hasElevenlabsKey: Boolean(s.elevenlabsApiKey.trim()),
+    hasOpenaiKey: Boolean(s.openaiApiKey.trim()),
+    customTtsUrl: s.customTtsUrl,
+    customTtsModel: s.customTtsModel,
+    customTtsVoice: s.customTtsVoice,
+    speechRate: s.speechRate || "+0%",
+  };
+}
+
+function getEffectiveProxyUrl(s: StaticSettingsState): string {
+  const raw = (s.aiProxyUrl || "").trim() || (import.meta.env.VITE_AI_BACKEND_URL || "").trim();
+  return raw.replace(/\/+$/, "");
+}
+
+function resolveQuestion(state: StaticState, questionId: string): QuestionLookup | null {
+  const fromBank = QUESTION_BY_ID.get(questionId);
+  if (fromBank) {
+    const ctx = getQuestionContext(questionId);
+    return {
+      question: fromBank,
+      passage: fromBank.passageId ? PASSAGE_BY_ID.get(fromBank.passageId) : ctx?.passage,
+      audioClip: fromBank.audioClipId ? AUDIO_CLIP_BY_ID.get(fromBank.audioClipId) : ctx?.audioClip,
+      block: ctx?.block,
+    };
+  }
+
+  for (const genSet of state.generatedSets) {
+    const items = getBlockItems(genSet.block);
+    const match = items.find((q) => q.id === questionId);
+    if (!match) continue;
+    const clips = getBlockAudioClips(genSet.block);
+    const audioClip = match.audioClipId ? clips.find((c) => c.id === match.audioClipId) : undefined;
+    let passage: Passage | undefined;
+    if (genSet.block.subtest === "lesen_t2") {
+      passage = genSet.block.article;
+    } else if (
+      genSet.block.subtest === "sprachbausteine_t1" ||
+      genSet.block.subtest === "sprachbausteine_t2"
+    ) {
+      passage = genSet.block.letter;
+    }
+    return { question: match, passage, audioClip, block: genSet.block };
+  }
+
+  return null;
+}
+
+function computeWeakGrammarTags(mistakes: MistakeEntry[]): WeakGrammarStat[] {
+  const map = new Map<GrammarTag, { wrongCount: number; activeMistakes: number }>();
+  for (const m of mistakes) {
+    for (const tag of m.grammarTags) {
+      const current = map.get(tag) ?? { wrongCount: 0, activeMistakes: 0 };
+      current.wrongCount += m.wrongCount;
+      if (m.status !== "mastered") current.activeMistakes += 1;
+      map.set(tag, current);
+    }
+  }
+  return Array.from(map.entries())
+    .map(([tag, counts]) => ({
+      tag,
+      wrongCount: counts.wrongCount,
+      activeMistakes: counts.activeMistakes,
+    }))
+    .sort((a, b) => {
+      if (b.activeMistakes !== a.activeMistakes) return b.activeMistakes - a.activeMistakes;
+      return b.wrongCount - a.wrongCount;
+    });
+}
+
+function buildMasteryBySubtest(state: StaticState): Record<SubtestId, SubtestMasteryStat> {
+  const counts = new Map<string, { attempted: number; correct: number }>();
+  for (const a of state.attempts) {
+    const cur = counts.get(a.subtest) ?? { attempted: 0, correct: 0 };
+    cur.attempted += 1;
+    if (a.isCorrect) cur.correct += 1;
+    counts.set(a.subtest, cur);
+  }
+
+  const out = {} as Record<SubtestId, SubtestMasteryStat>;
+  for (const subtest of ALL_SUBTESTS) {
+    if (subtest === "schreiben") {
+      const graded = state.writingSubmissions.filter((s) => s.evaluation);
+      const avg =
+        graded.length > 0
+          ? Math.round(
+              (graded.reduce((sum, s) => sum + (s.evaluation?.totalScore ?? 0), 0) /
+                graded.length) *
+                10,
+            ) / 10
+          : 0;
+      const pct = graded.length > 0 ? Math.round((avg / 45) * 100) : 0;
+      const passedCount = graded.filter((s) => (s.evaluation?.totalScore ?? 0) >= 27).length;
+      out[subtest] = {
+        attempted: state.writingSubmissions.length,
+        correct: passedCount,
+        percentage: pct,
+        averageScore: avg,
+      };
+      continue;
+    }
+
+    if (subtest === "sprechen") {
+      const graded = state.speakingSessions.filter((s) => s.evaluation);
+      const avg =
+        graded.length > 0
+          ? Math.round(
+              (graded.reduce((sum, s) => sum + (s.evaluation?.totalScore ?? 0), 0) /
+                graded.length) *
+                10,
+            ) / 10
+          : 0;
+      const pct = graded.length > 0 ? Math.round((avg / 75) * 100) : 0;
+      const passedCount = graded.filter((s) => s.evaluation?.passed).length;
+      out[subtest] = {
+        attempted: state.speakingSessions.length,
+        correct: passedCount,
+        percentage: pct,
+        averageScore: avg,
+      };
+      continue;
+    }
+
+    const row = counts.get(subtest) ?? { attempted: 0, correct: 0 };
+    const pct = row.attempted > 0 ? Math.round((row.correct / row.attempted) * 100) : 0;
+    const avgScore =
+      row.attempted > 0
+        ? Math.round(((row.correct / row.attempted) * SUBTEST_META[subtest].maxPoints) * 10) / 10
+        : 0;
+    out[subtest] = {
+      attempted: row.attempted,
+      correct: row.correct,
+      percentage: pct,
+      averageScore: avgScore,
+    };
+  }
+  return out;
+}
+
+function recordDailyActivity(
+  state: StaticState,
+  date: string,
+  delta: {
+    minutesPracticed?: number;
+    questionsAnswered?: number;
+    questionsCorrect?: number;
+    xpEarned?: number;
+    subtest?: SubtestId;
+    writingSubmissions?: number;
+    speakingSessions?: number;
+    mockExamsCompleted?: number;
+  },
+): void {
+  const existing = state.dailyActivity[date] ?? createEmptyDailyActivity(date);
+  const nextSubtests = new Set<SubtestId>(existing.subtestsPracticed);
+  if (delta.subtest) nextSubtests.add(delta.subtest);
+  state.dailyActivity[date] = {
+    date,
+    minutesPracticed: Math.round((existing.minutesPracticed + (delta.minutesPracticed ?? 0)) * 10) / 10,
+    questionsAnswered: existing.questionsAnswered + (delta.questionsAnswered ?? 0),
+    questionsCorrect: existing.questionsCorrect + (delta.questionsCorrect ?? 0),
+    xpEarned: existing.xpEarned + (delta.xpEarned ?? 0),
+    subtestsPracticed: Array.from(nextSubtests),
+    writingSubmissions: existing.writingSubmissions + (delta.writingSubmissions ?? 0),
+    speakingSessions: existing.speakingSessions + (delta.speakingSessions ?? 0),
+    mockExamsCompleted: existing.mockExamsCompleted + (delta.mockExamsCompleted ?? 0),
+  };
+}
+
+function getActiveDates(state: StaticState): string[] {
+  return Object.values(state.dailyActivity)
+    .filter(
+      (d) =>
+        d.questionsAnswered > 0 ||
+        d.xpEarned > 0 ||
+        d.writingSubmissions > 0 ||
+        d.speakingSessions > 0 ||
+        d.mockExamsCompleted > 0,
+    )
+    .map((d) => d.date)
+    .sort((a, b) => b.localeCompare(a));
+}
+
+function syncStreak(state: StaticState, today: string): number {
+  const activeDates = getActiveDates(state);
+  const streak = computeStreak(activeDates, today);
+  state.profile.streakDays = streak;
+  if (activeDates[0]) {
+    state.profile.lastActiveDate = activeDates[0];
+  }
+  return streak;
+}
+
+function listRecentActivity(state: StaticState, days: number, today: string): DailyActivity[] {
+  const out: DailyActivity[] = [];
+  const [y, m, d] = today.split("-").map(Number);
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const dt = new Date(Date.UTC(y, m - 1, d - i, 12, 0, 0));
+    const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+    out.push(state.dailyActivity[iso] ?? createEmptyDailyActivity(iso));
+  }
+  return out;
+}
+
+function getOrCreateDailyQuestState(state: StaticState, date: string): StoredDailyQuestState {
+  const existing = state.dailyQuestByDate[date];
+  if (existing && existing.items.length > 0) return existing;
+
+  const mistakes = Object.values(state.mistakes);
+  const weakTags = computeWeakGrammarTags(mistakes).map((w) => w.tag);
+  const seenIds = new Set(state.attempts.map((a) => a.questionId));
+  const mastery = buildMasteryBySubtest(state);
+  const weakSubtests = OBJECTIVE_SUBTESTS.filter(
+    (st) => mastery[st].attempted > 0 && mastery[st].percentage < 70,
+  );
+
+  const seedItems = buildDailyQuestItems({
+    dailyGoalMinutes: state.profile.dailyGoalMinutes,
+    allQuestions: ALL_QUESTIONS,
+    mistakes,
+    seenQuestionIds: seenIds,
+    weakGrammarTags: weakTags,
+    weakSubtests,
+    today: date,
+  });
+
+  const questState: StoredDailyQuestState = {
+    date,
+    items: seedItems.map((s) => ({
+      questionId: s.questionId,
+      source: s.source,
+      answered: false,
+    })),
+    completedCount: 0,
+    totalCount: seedItems.length,
+    isCompleted: false,
+    updatedAt: new Date().toISOString(),
+  };
+  state.dailyQuestByDate[date] = questState;
+  return questState;
+}
+
+function buildDailyQuestCardItems(
+  questState: StoredDailyQuestState,
+  dueReviewCount: number,
+  profile: UserProfile,
+): DailyQuestItem[] {
+  const progressPct =
+    questState.totalCount > 0
+      ? Math.round((questState.completedCount / questState.totalCount) * 100)
+      : 0;
+  return [
+    {
+      id: `tagesmarsch_${questState.date}`,
+      titleDe: "Tagesmarsch",
+      titleEn: "Daily Adaptive Quest",
+      subtest: "lesen_t1",
+      realmId: profile.currentRealmId,
+      grammarFocus: ["wortschatz_alltag", "nebensaetze"],
+      itemCount: questState.totalCount,
+      estimatedMinutes: profile.dailyGoalMinutes,
+      xpReward: 50,
+      kind: "review",
+      date: questState.date,
+      completed: questState.isCompleted,
+      completedAt: questState.isCompleted ? questState.updatedAt : null,
+      progressCurrent: questState.completedCount,
+      progressTarget: questState.totalCount,
+      scorePercentage: questState.completedCount > 0 ? progressPct : undefined,
+    },
+    ...(dueReviewCount > 0
+      ? [
+          {
+            id: `review_${questState.date}`,
+            titleDe: "Fehler-Buch Wiederholung",
+            titleEn: "Due Mistake Review",
+            subtest: "sprachbausteine_t1" as SubtestId,
+            realmId: 3 as RealmId,
+            grammarFocus: ["verben_mit_praepositionen" as GrammarTag],
+            itemCount: dueReviewCount,
+            estimatedMinutes: Math.max(3, Math.min(15, dueReviewCount * 2)),
+            xpReward: 30,
+            kind: "review" as const,
+            date: questState.date,
+            completed: false,
+            completedAt: null,
+            progressCurrent: 0,
+            progressTarget: dueReviewCount,
+          },
+        ]
+      : []),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Cloud Structured AI Helper (Server Proxy or Gemini BYOK)
+// ---------------------------------------------------------------------------
+
+async function callCloudStructuredJson<T>(options: {
+  prompt: string;
+  schema: Record<string, unknown>;
+  model?: string;
+  timeoutMs?: number;
+}): Promise<{ data: T; model: string; durationMs: number }> {
+  const state = loadState();
+  const model = options.model || state.settings.aiModel || DEFAULT_CLOUD_MODEL;
+  const proxyUrl = getEffectiveProxyUrl(state.settings);
+  const apiKey = state.settings.geminiApiKey.trim();
+  const started = Date.now();
+  const timeoutMs = options.timeoutMs ?? 60_000;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    if (proxyUrl) {
+      const res = await fetch(`${proxyUrl}/api/gemini/structured`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: options.prompt,
+          schema: options.schema,
+          model,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        let message = `AI proxy request failed (${res.status})`;
+        try {
+          const errJson = (await res.json()) as { error?: string; message?: string };
+          if (errJson.error) message = errJson.error;
+          else if (errJson.message) message = errJson.message;
+        } catch {
+          // keep generic message
+        }
+        throw new ApiError(message, res.status);
+      }
+
+      const json = (await res.json()) as {
+        data: T;
+        model?: string;
+        durationMs?: number;
+      };
+      return {
+        data: json.data,
+        model: json.model || model,
+        durationMs: json.durationMs ?? Date.now() - started,
+      };
+    }
+
+    if (apiKey) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: options.prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseJsonSchema: options.schema,
+          },
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        let message = `Gemini API request failed (${res.status})`;
+        try {
+          const errJson = (await res.json()) as { error?: { message?: string } };
+          if (errJson.error?.message) message = errJson.error.message;
+        } catch {
+          // keep generic message
+        }
+        throw new ApiError(message, res.status);
+      }
+
+      const payload = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        throw new ApiError("Gemini API returned an empty response.", 502);
+      }
+      const data = JSON.parse(rawText) as T;
+      return {
+        data,
+        model,
+        durationMs: Date.now() - started,
+      };
+    }
+
+    throw new ApiError(
+      "Connect an AI Proxy URL or add a Gemini API key in Settings to enable AI tutoring & grading.",
+      400,
+    );
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("Cloud AI request timed out. Please try again.", 504);
+    }
+    throw new ApiError(
+      err instanceof Error ? err.message : "Cloud AI request failed.",
+      502,
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Follow-up / Practice Set Block Builder (browser-safe)
+// ---------------------------------------------------------------------------
+
+interface RawGeneratedItem {
+  prompt: string;
+  options: Array<{ key: string; text: string }>;
+  answer: string;
+  grammarTags: string[];
+  topicTags?: string[];
+  explanationDe: string;
+  explanationEn: string;
+  evidenceQuote: string;
+}
+
+interface RawGeneratedPayload {
+  titleDe: string;
+  titleEn: string;
+  passageTitle?: string;
+  passageBody?: string;
+  audioClips?: Array<{
+    title: string;
+    contextLabel: string;
+    segments: Array<{ speaker: string; voice?: string; text: string }>;
+  }>;
+  items: RawGeneratedItem[];
+}
+
+const FOLLOWUP_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  additionalProperties: false,
+  required: ["titleDe", "titleEn", "items"],
+  properties: {
+    titleDe: { type: "string" },
+    titleEn: { type: "string" },
+    passageTitle: { type: "string" },
+    passageBody: { type: "string" },
+    audioClips: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "contextLabel", "segments"],
+        properties: {
+          title: { type: "string" },
+          contextLabel: { type: "string" },
+          segments: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["speaker", "voice", "text"],
+              properties: {
+                speaker: { type: "string" },
+                voice: { type: "string" },
+                text: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+    },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "prompt",
+          "options",
+          "answer",
+          "grammarTags",
+          "topicTags",
+          "explanationDe",
+          "explanationEn",
+          "evidenceQuote",
+        ],
+        properties: {
+          prompt: { type: "string" },
+          options: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["key", "text"],
+              properties: {
+                key: { type: "string" },
+                text: { type: "string" },
+              },
+            },
+          },
+          answer: { type: "string" },
+          grammarTags: { type: "array", items: { type: "string" } },
+          topicTags: { type: "array", items: { type: "string" } },
+          explanationDe: { type: "string" },
+          explanationEn: { type: "string" },
+          evidenceQuote: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
+function pickRealmForSubtest(subtest: ObjectiveSubtestId): RealmId {
+  const match = REALMS.find((r) => r.subtests.includes(subtest));
+  return match ? match.id : 3;
+}
+
+function buildSectionBlock(
+  setId: string,
+  subtest: ObjectiveSubtestId,
+  realmId: RealmId,
+  parsed: RawGeneratedPayload,
+  fallbackTags: GrammarTag[],
+  topicFocus?: string,
+): SectionBlock {
+  const rawItems = Array.isArray(parsed.items) ? parsed.items.slice(0, 10) : [];
+  if (rawItems.length === 0) {
+    throw new ApiError("Cloud AI did not return any practice items.", 502);
+  }
+
+  const isListening =
+    subtest === "hoeren_t1" || subtest === "hoeren_t2" || subtest === "hoeren_t3";
+
+  if (isListening) {
+    const rawClips = Array.isArray(parsed.audioClips) ? parsed.audioClips : [];
+    const clips: AudioClip[] = rawItems.map((item, idx) => {
+      const sourceClip = rawClips[idx];
+      const clipId = `${setId}_clip_${idx + 1}`;
+      const segments =
+        sourceClip && Array.isArray(sourceClip.segments) && sourceClip.segments.length > 0
+          ? sourceClip.segments.map((seg, sIdx) => ({
+              speaker: seg.speaker || "Ansage",
+              voice: sanitizeVoice(seg.voice, idx + sIdx),
+              text: seg.text || "",
+              pauseAfterMs: sIdx < sourceClip.segments.length - 1 ? 450 : 0,
+            }))
+          : [
+              {
+                speaker: "Ansage",
+                voice: sanitizeVoice(undefined, idx),
+                text: item.evidenceQuote || item.prompt,
+                pauseAfterMs: 0,
+              },
+            ];
+      return {
+        id: clipId,
+        title: sourceClip?.title || `Hörtext ${idx + 1}`,
+        contextLabel: sourceClip?.contextLabel || "Durchsage / Nachricht",
+        playLimitExam: subtest === "hoeren_t1" ? 1 : 2,
+        prepSeconds: 15,
+        region: idx % 5 === 2 ? "AT" : idx % 5 === 4 ? "CH" : "DE",
+        segments,
+      };
+    });
+
+    const items: BaseQuestion[] = rawItems.map((item, idx) => ({
+      id: `${setId}_q_${idx + 1}`,
+      number: idx + 1,
+      subtest,
+      realmId,
+      prompt: item.prompt,
+      options: [
+        { key: "richtig", text: "richtig" },
+        { key: "falsch", text: "falsch" },
+      ],
+      answer: (item.answer || "").trim().toLowerCase() === "falsch" ? "falsch" : "richtig",
+      grammarTags: sanitizeGrammarTags(item.grammarTags, fallbackTags),
+      topicTags:
+        Array.isArray(item.topicTags) && item.topicTags.length > 0
+          ? item.topicTags
+          : topicFocus
+            ? [topicFocus]
+            : ["alltag"],
+      explanationDe: item.explanationDe,
+      explanationEn: item.explanationEn,
+      evidenceQuote: item.evidenceQuote,
+      audioClipId: clips[idx]?.id,
+    }));
+
+    if (subtest === "hoeren_t1") {
+      return {
+        subtest: "hoeren_t1",
+        id: `${setId}_block`,
+        title: parsed.titleDe,
+        instructionsDe:
+          "Lesen Sie zuerst die Aussagen. Hören Sie dann jeden Text einmal und entscheiden Sie: richtig oder falsch?",
+        playLimitExam: 1,
+        clips,
+        items,
+      };
+    }
+
+    if (subtest === "hoeren_t2") {
+      const mergedClip: AudioClip = {
+        id: `${setId}_clip_main`,
+        title: parsed.titleDe,
+        contextLabel: "Gespräch / Interview",
+        playLimitExam: 2,
+        prepSeconds: 30,
+        region: "D-A-CH",
+        segments: clips.flatMap((c) => c.segments),
+      };
+      return {
+        subtest: "hoeren_t2",
+        id: `${setId}_block`,
+        title: parsed.titleDe,
+        instructionsDe:
+          "Hören Sie das Gespräch zweimal und entscheiden Sie bei jeder Aussage: richtig oder falsch?",
+        playLimitExam: 2,
+        clip: mergedClip,
+        items: items.map((q) => ({ ...q, audioClipId: mergedClip.id })),
+      };
+    }
+
+    const block: HoerenT3Block = {
+      subtest: "hoeren_t3",
+      id: `${setId}_block`,
+      title: parsed.titleDe,
+      instructionsDe:
+        "Hören Sie die Durchsagen und Nachrichten zweimal. Entscheiden Sie: richtig oder falsch?",
+      playLimitExam: 2,
+      clips,
+      items,
+    };
+    return block;
+  }
+
+  const passageId = `${setId}_passage`;
+  const passage: Passage = {
+    id: passageId,
+    title: parsed.passageTitle || parsed.titleDe,
+    body: parsed.passageBody || "Lesen Sie die folgenden Aufgaben sorgfältig.",
+  };
+
+  const items: BaseQuestion[] = rawItems.map((item, idx) => {
+    const normalizedOptions = (item.options ?? []).map((opt) => ({
+      key: String(opt.key).trim().toLowerCase(),
+      text: String(opt.text).trim(),
+    }));
+    const rawAns = String(item.answer ?? "").trim().toLowerCase();
+    const validAnswer = normalizedOptions.some((o) => o.key === rawAns)
+      ? rawAns
+      : normalizedOptions[0]?.key ?? "a";
+
+    return {
+      id: `${setId}_q_${idx + 1}`,
+      number: idx + 1,
+      subtest,
+      realmId,
+      prompt: item.prompt,
+      options: normalizedOptions,
+      answer: validAnswer,
+      grammarTags: sanitizeGrammarTags(item.grammarTags, fallbackTags),
+      topicTags:
+        Array.isArray(item.topicTags) && item.topicTags.length > 0
+          ? item.topicTags
+          : topicFocus
+            ? [topicFocus]
+            : ["b1"],
+      explanationDe: item.explanationDe,
+      explanationEn: item.explanationEn,
+      evidenceQuote: item.evidenceQuote,
+      passageId,
+    };
+  });
+
+  if (subtest === "lesen_t2") {
+    const block: LesenT2Block = {
+      subtest: "lesen_t2",
+      id: `${setId}_block`,
+      title: parsed.titleDe,
+      instructionsDe:
+        "Lesen Sie den Text und lösen Sie die Aufgaben, indem Sie die richtige Antwort (a, b oder c) auswählen.",
+      article: passage,
+      items,
+    };
+    return block;
+  }
+
+  if (subtest === "sprachbausteine_t1" || subtest === "sprachbausteine_t2") {
+    const block: SprachbausteineT1Block = {
+      subtest: "sprachbausteine_t1",
+      id: `${setId}_block`,
+      title: parsed.titleDe,
+      instructionsDe:
+        "Lesen Sie den folgenden Text und entscheiden Sie, welches Wort (a, b oder c) in die jeweilige Lücke passt.",
+      letter: passage,
+      items: items.map((q) => ({ ...q, subtest: "sprachbausteine_t1" })),
+    };
+    return block;
+  }
+
+  const fallbackBlock: LesenT2Block = {
+    subtest: "lesen_t2",
+    id: `${setId}_block`,
+    title: parsed.titleDe,
+    instructionsDe: SUBTEST_META[subtest].descriptionDe,
+    article: passage,
+    items,
+  };
+  return fallbackBlock;
+}
+
+async function generateCloudFollowupSet(options: {
+  focusTags: GrammarTag[];
+  subtest?: ObjectiveSubtestId;
+  count?: number;
+  topic?: string;
+  sourceMistakeHints?: string[];
+}): Promise<GeneratedSet> {
+  const subtest: ObjectiveSubtestId = options.subtest ?? "sprachbausteine_t1";
+  const count = Math.max(4, Math.min(10, options.count ?? 6));
+  const focusTags: GrammarTag[] =
+    options.focusTags.length > 0
+      ? options.focusTags.slice(0, 4)
+      : ["wechselpraepositionen", "nebensaetze", "konnektoren"];
+  const topic = options.topic?.trim() || "Alltag, Arbeit und Leben im D-A-CH-Raum";
+  const realmId = pickRealmForSubtest(subtest);
+
+  const tagDescriptions = focusTags
+    .map((t) => `${t} (${GRAMMAR_TAG_LABELS[t].de})`)
+    .join(", ");
+  const isListening =
+    subtest === "hoeren_t1" || subtest === "hoeren_t2" || subtest === "hoeren_t3";
+  const isSprachbausteine =
+    subtest === "sprachbausteine_t1" || subtest === "sprachbausteine_t2";
+
+  const formatInstructions = isListening
+    ? `Create ${count} short authentic German listening announcements/messages (audioClips array of length ${count}, matching items 1:1). Each item uses options [{"key":"richtig","text":"richtig"},{"key":"falsch","text":"falsch"}] and answer "richtig" or "falsch". Mix DE/AT/CH realistic contexts. For voice use values from: ${VALID_VOICES.join(", ")}.`
+    : isSprachbausteine
+      ? `Create a cohesive German B1 email/letter in passageBody containing numbered gaps [1], [2], ..., [${count}]. Provide ${count} items where each prompt is "Lücke [N]" (or the surrounding phrase with ___), options are exactly 3 plausible choices with keys "a", "b", "c", and answer is "a", "b", or "c". The distractors must test the exact focus grammar tags.`
+      : `Create an authentic German B1 magazine article or informational text (180-260 words) in passageBody. Provide ${count} comprehension questions with exactly 3 options keyed "a", "b", "c" and one unambiguous correct answer. Every item's evidenceQuote MUST appear verbatim inside passageBody.`;
+
+  const mistakeHintSection =
+    options.sourceMistakeHints && options.sourceMistakeHints.length > 0
+      ? `\nLearner's recent weak items for inspiration (do NOT copy verbatim, write fresh parallel items):\n- ${options.sourceMistakeHints.slice(0, 6).join("\n- ")}`
+      : "";
+
+  const prompt = `You are a certified telc Deutsch B1 item writer.
+Generate a completely fresh, realistic B1 practice set targeting these grammar/skill tags: ${tagDescriptions}.
+Subtest style: ${subtest} (${SUBTEST_META[subtest].labelDe}).
+Topic: ${topic}.
+Number of items: EXACTLY ${count}.
+Allowed grammarTags values: ${Array.from(VALID_GRAMMAR_TAGS).join(", ")}.
+${formatInstructions}${mistakeHintSection}
+
+Rules:
+- Authentic modern standard German (telc B1 level, CEFR B1).
+- Clear, unambiguous single correct answer per item.
+- Write explanationDe in concise encouraging German and explanationEn in clear English.
+- Include exact verbatim evidenceQuote from the passage or audio transcript.`;
+
+  const { data } = await callCloudStructuredJson<RawGeneratedPayload>({
+    prompt,
+    schema: FOLLOWUP_JSON_SCHEMA,
+    timeoutMs: 90_000,
+  });
+
+  const setId = newId("gen");
+  const block = buildSectionBlock(setId, subtest, realmId, data, focusTags, options.topic);
+  const generated: GeneratedSet = {
+    id: setId,
+    titleDe: data.titleDe || "Gezieltes B1-Übungsset",
+    titleEn: data.titleEn || "Targeted B1 Practice Set",
+    subtest: block.subtest as ObjectiveSubtestId,
+    realmId,
+    grammarFocus: focusTags,
+    topicFocus: options.topic?.trim() || undefined,
+    difficulty: "b1_exam",
+    source: "agy",
+    block,
+    createdAt: new Date().toISOString(),
+    usedAt: null,
+  };
+
+  const state = loadState();
+  state.generatedSets = [generated, ...state.generatedSets];
+  saveState(state);
+  return generated;
+}
+
+// ---------------------------------------------------------------------------
+// Static Browser-Local API Adapter
+// ---------------------------------------------------------------------------
+
+export const staticApi = {
+  /* Health & AI Status */
+  getHealth: async (): Promise<{ ok: boolean }> => ({ ok: true }),
+
+  getAiStatus: async (): Promise<AiStatusResponse> => {
+    const state = loadState();
+    const selectedModel = state.settings.aiModel || DEFAULT_CLOUD_MODEL;
+    const proxyUrl = getEffectiveProxyUrl(state.settings);
+    const hasGeminiKey = Boolean(state.settings.geminiApiKey.trim());
+    const checkedAt = new Date().toISOString();
+
+    if (proxyUrl) {
+      const started = Date.now();
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${proxyUrl}/api/health`, {
+          method: "GET",
+          signal: controller.signal,
+        });
+        const latencyMs = Date.now() - started;
+        if (res.ok) {
+          return {
+            available: true,
+            provider: "Cloud AI Proxy",
+            model: selectedModel,
+            selectedModel,
+            latencyMs,
+            ttsAvailable: true,
+            edgeTtsAvailable: true,
+            geminiTtsAvailable: hasGeminiKey,
+            elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
+            openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
+            customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
+            models: CLOUD_AI_MODELS,
+            checkedAt,
+          };
+        }
+        return {
+          available: false,
+          provider: "Cloud AI Proxy",
+          model: selectedModel,
+          selectedModel,
+          latencyMs,
+          ttsAvailable: true,
+          edgeTtsAvailable: true,
+          geminiTtsAvailable: hasGeminiKey,
+          models: CLOUD_AI_MODELS,
+          error: `AI proxy responded with HTTP ${res.status}.`,
+          checkedAt,
+        };
+      } catch {
+        return {
+          available: false,
+          provider: "Cloud AI Proxy",
+          model: selectedModel,
+          selectedModel,
+          ttsAvailable: true,
+          edgeTtsAvailable: true,
+          geminiTtsAvailable: hasGeminiKey,
+          models: CLOUD_AI_MODELS,
+          error: `Could not reach AI proxy at ${proxyUrl}.`,
+          checkedAt,
+        };
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+
+    if (hasGeminiKey) {
+      return {
+        available: true,
+        provider: "Gemini API (BYOK)",
+        model: selectedModel,
+        selectedModel,
+        ttsAvailable: true,
+        edgeTtsAvailable: true,
+        geminiTtsAvailable: true,
+        elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
+        openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
+        customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
+        models: CLOUD_AI_MODELS,
+        checkedAt,
+      };
+    }
+
+    return {
+      available: false,
+      provider: "Cloud AI (Configure in Settings)",
+      model: selectedModel,
+      selectedModel,
+      ttsAvailable: true,
+      edgeTtsAvailable: true,
+      geminiTtsAvailable: false,
+      models: CLOUD_AI_MODELS,
+      error: "Add your Server AI Proxy URL or a Gemini API key in Settings.",
+      checkedAt,
+    };
+  },
+
+  testAi: async (): Promise<AiTestResponse> => {
+    const state = loadState();
+    const model = state.settings.aiModel || DEFAULT_CLOUD_MODEL;
+    const started = Date.now();
+    try {
+      const { data, durationMs, model: usedModel } = await callCloudStructuredJson<{
+        ok: boolean;
+        replyDe: string;
+      }>({
+        prompt:
+          'Reply with JSON confirming you are ready to tutor telc Deutsch B1. Set ok=true and replyDe="Bereit für telc Deutsch B1."',
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ok", "replyDe"],
+          properties: {
+            ok: { type: "boolean" },
+            replyDe: { type: "string" },
+          },
+        },
+        model,
+        timeoutMs: 30_000,
+      });
+      return {
+        ok: Boolean(data.ok),
+        message: data.replyDe || "Bereit für telc Deutsch B1.",
+        latencyMs: durationMs || Date.now() - started,
+        model: usedModel || model,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message:
+          err instanceof Error ? err.message : "Failed to reach Cloud AI endpoint.",
+        latencyMs: Date.now() - started,
+        model,
+      };
+    }
+  },
+
+  askMentor: async (body: {
+    question: string;
+    conversationId?: string;
+    context?: string;
+  }): Promise<MentorReply> => {
+    const contextBlock = body.context?.trim()
+      ? `\nLearner's current context:\n${body.context.trim().slice(0, 1500)}\n`
+      : "";
+    const prompt = `Du bist "Meister Gandor", ein warmer, präziser und ermutigender telc Deutsch B1 Tutor.
+Beantworte die Frage des Lernenden klar und praxisnah auf B1-Niveau. Halte die Antworten prägnant und direkt prüfungsrelevant.${contextBlock}
+Frage: "${body.question.trim()}"
+
+Liefere:
+- answerDe: Klare, freundliche Erklärung auf natürlichem B1-Deutsch (2–5 Sätze).
+- answerEn: Kurze, präzise englische Übersetzung/Zusammenfassung der Erklärung.
+- quickExamples: 2–3 kurze, alltagsnahe B1-Beispielsätze ({ de, en }).
+- tipDe: Ein kurzer, merkbarer Prüfungstipp von Meister Gandor auf Deutsch.`;
+
+    const schema: Record<string, unknown> = {
+      type: "object",
+      additionalProperties: false,
+      required: ["answerDe", "answerEn", "quickExamples", "tipDe"],
+      properties: {
+        answerDe: { type: "string" },
+        answerEn: { type: "string" },
+        quickExamples: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["de", "en"],
+            properties: {
+              de: { type: "string" },
+              en: { type: "string" },
+            },
+          },
+        },
+        tipDe: { type: "string" },
+      },
+    };
+
+    const { data, model, durationMs } = await callCloudStructuredJson<{
+      answerDe: string;
+      answerEn: string;
+      quickExamples: Array<{ de: string; en: string }>;
+      tipDe: string;
+    }>({ prompt, schema });
+
+    return {
+      answerDe: data.answerDe,
+      answerEn: data.answerEn,
+      quickExamples: Array.isArray(data.quickExamples) ? data.quickExamples.slice(0, 4) : [],
+      tipDe: data.tipDe,
+      conversationId: body.conversationId || newId("conv"),
+      model,
+      durationMs,
+    };
+  },
+
+  /* Content */
+  getContentSummary: async (): Promise<ContentSummary> => {
+    const state = loadState();
+    const exams = MOCK_EXAMS.map((exam) => {
+      const completed = state.examSessions.filter(
+        (s) => s.examId === exam.id && s.status === "completed" && s.telcResult,
+      );
+      let bestResult = null;
+      let bestScore: number | null = null;
+      for (const s of completed) {
+        const total = s.telcResult?.grandTotal ?? 0;
+        if (bestScore === null || total > bestScore) {
+          bestScore = total;
+          bestResult = s.telcResult ?? null;
+        }
+      }
+      return {
+        id: exam.id,
+        order: exam.order,
+        titleDe: exam.titleDe,
+        realmName: exam.realmName,
+        subtitleEn: exam.subtitleEn,
+        bestResult,
+        bestScore,
+        completedCount: completed.length,
+        questionCount: getExamObjectiveItems(exam).length,
+      };
+    });
+
+    const drills = ALL_DRILLS.map((d) => {
+      const items = getBlockItems(d.block);
+      const tagSet = new Set<GrammarTag>();
+      for (const q of items) {
+        for (const t of q.grammarTags) tagSet.add(t);
+      }
+      return {
+        id: d.id,
+        title: d.title,
+        subtest: d.subtest,
+        realmId: d.realmId,
+        itemCount: items.length,
+        grammarTags: Array.from(tagSet),
+      };
+    });
+
+    return {
+      exams,
+      drills,
+      writingPrompts: ALL_WRITING_PROMPTS,
+      speakingScenarios: ALL_SPEAKING_SCENARIOS,
+      audioClips: ALL_AUDIO_CLIPS,
+    };
+  },
+
+  getExam: async (id: string) => {
+    const exam = MOCK_EXAM_BY_ID.get(id);
+    if (!exam) throw new ApiError("Mock exam not found.", 404);
+    return exam;
+  },
+
+  getDrill: async (id: string) => {
+    const drill = DRILL_BY_ID.get(id);
+    if (!drill) throw new ApiError("Drill set not found.", 404);
+    return drill;
+  },
+
+  getQuestion: async (id: string): Promise<QuestionLookup> => {
+    const state = loadState();
+    const ctx = resolveQuestion(state, id);
+    if (!ctx) throw new ApiError("Question not found.", 404);
+    return ctx;
+  },
+
+  getRealmDetail: async (id: number): Promise<RealmDetail> => {
+    const realm = REALMS.find((r) => r.id === id);
+    if (!realm) throw new ApiError("Realm not found.", 404);
+    const state = loadState();
+    const drills = ALL_DRILLS.filter((d) => d.realmId === id).map((d) => ({
+      id: d.id,
+      title: d.title,
+      subtest: d.subtest,
+      realmId: d.realmId,
+      itemCount: getBlockItems(d.block).length,
+    }));
+    const writingPrompts = ALL_WRITING_PROMPTS.filter((w) => w.realmId === id);
+    const speakingScenarios = ALL_SPEAKING_SCENARIOS.filter((s) => s.realmId === id);
+    const realmQuestions = ALL_QUESTIONS.filter((q) => q.realmId === id);
+    const masteredIds = new Set(
+      Object.values(state.mistakes)
+        .filter((m) => m.status === "mastered")
+        .map((m) => m.questionId),
+    );
+    const masteredCount = realmQuestions.filter((q) => masteredIds.has(q.id)).length;
+    return {
+      realm,
+      drills,
+      writingPrompts,
+      speakingScenarios,
+      questionCount: realmQuestions.length,
+      masteredCount,
+    };
+  },
+
+  /* Dashboard & Profile */
+  getDashboard: async (): Promise<DashboardResponse> => {
+    const state = loadState();
+    const today = todayIsoDate();
+    const streakDays = syncStreak(state, today);
+    const todayActivity = state.dailyActivity[today] ?? createEmptyDailyActivity(today);
+    const recentActivity = listRecentActivity(state, 84, today);
+    const mistakes = Object.values(state.mistakes);
+    const activeMistakeCount = mistakes.filter((m) => m.status !== "mastered").length;
+    const dueReviewCount = mistakes.filter(
+      (m) => m.status !== "mastered" && m.nextReviewDate <= today,
+    ).length;
+
+    const completedMockExams = state.examSessions.filter(
+      (s) => s.status === "completed" && (s.mode === "full_mock" || s.mode === "written_mock"),
+    ).length;
+    const latestWithResult = [...state.examSessions]
+      .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt))
+      .find((s) => s.status === "completed" && s.telcResult);
+
+    const questState = getOrCreateDailyQuestState(state, today);
+    saveState(state);
+
+    const daysUntilExam = state.profile.examDate
+      ? Math.max(0, diffDaysIso(today, state.profile.examDate))
+      : null;
+
+    return {
+      profile: state.profile,
+      today: todayActivity,
+      daysUntilExam,
+      totalXp: state.profile.xp,
+      streakDays,
+      activeMistakeCount,
+      dueReviewCount,
+      completedMockExams,
+      masteryBySubtest: buildMasteryBySubtest(state),
+      weakestGrammarTags: computeWeakGrammarTags(mistakes).slice(0, 8),
+      recentActivity,
+      dailyQuests: buildDailyQuestCardItems(questState, dueReviewCount, state.profile),
+      latestResult: latestWithResult?.telcResult ?? null,
+      settings: formatPublicSettings(state.settings),
+    };
+  },
+
+  patchProfile: async (patch: ProfilePatch): Promise<UserProfile> => {
+    const state = loadState();
+    const now = new Date().toISOString();
+
+    if (patch.displayName !== undefined) state.profile.displayName = patch.displayName;
+    if (patch.examDate !== undefined) state.profile.examDate = patch.examDate;
+    if (patch.dailyGoalMinutes !== undefined) state.profile.dailyGoalMinutes = patch.dailyGoalMinutes;
+    if (patch.theme !== undefined) state.profile.theme = patch.theme;
+    if (patch.ttsProvider !== undefined) state.profile.ttsProvider = patch.ttsProvider;
+    if (patch.preferredRegion !== undefined) state.profile.preferredRegion = patch.preferredRegion;
+    if (patch.defaultVoice !== undefined) state.profile.defaultVoice = patch.defaultVoice;
+    if (patch.audioPlaybackRate !== undefined) state.profile.audioPlaybackRate = patch.audioPlaybackRate;
+    state.profile.updatedAt = now;
+
+    if (patch.agyModel !== undefined) state.settings.aiModel = patch.agyModel;
+    if (patch.aiProxyUrl !== undefined) state.settings.aiProxyUrl = patch.aiProxyUrl.trim();
+    if (patch.geminiApiKey !== undefined) state.settings.geminiApiKey = patch.geminiApiKey.trim();
+    if (patch.edgeVoiceTier !== undefined) state.settings.edgeVoiceTier = patch.edgeVoiceTier;
+    if (patch.speechRate !== undefined) state.settings.speechRate = patch.speechRate;
+    if (patch.elevenlabsApiKey !== undefined) state.settings.elevenlabsApiKey = patch.elevenlabsApiKey.trim();
+    if (patch.openaiApiKey !== undefined) state.settings.openaiApiKey = patch.openaiApiKey.trim();
+    if (patch.customTtsUrl !== undefined) state.settings.customTtsUrl = patch.customTtsUrl.trim();
+    if (patch.customTtsModel !== undefined) state.settings.customTtsModel = patch.customTtsModel.trim();
+    if (patch.customTtsVoice !== undefined) state.settings.customTtsVoice = patch.customTtsVoice.trim();
+
+    saveState(state);
+    return state.profile;
+  },
+
+  exportBackup: async (): Promise<unknown> => {
+    const state = loadState();
+    return {
+      ...state,
+      exportedAt: new Date().toISOString(),
+      settings: {
+        ...state.settings,
+        // Keep keys blank in exported backups unless intentionally re-added
+        geminiApiKey: "",
+        elevenlabsApiKey: "",
+        openaiApiKey: "",
+      },
+    };
+  },
+
+  importBackup: async (payload: unknown): Promise<{ ok: boolean }> => {
+    if (!payload || typeof payload !== "object") {
+      throw new ApiError("Invalid backup payload.", 400);
+    }
+    const defaults = createDefaultState();
+    const raw = payload as Partial<StaticState>;
+    const current = loadState();
+    const next: StaticState = {
+      version: 1,
+      profile: {
+        ...defaults.profile,
+        ...(raw.profile ?? current.profile),
+      },
+      settings: {
+        ...defaults.settings,
+        ...current.settings,
+        ...(raw.settings ?? {}),
+        geminiApiKey: current.settings.geminiApiKey,
+        elevenlabsApiKey: current.settings.elevenlabsApiKey,
+        openaiApiKey: current.settings.openaiApiKey,
+      },
+      attempts: Array.isArray(raw.attempts) ? raw.attempts : current.attempts,
+      mistakes:
+        raw.mistakes && typeof raw.mistakes === "object"
+          ? raw.mistakes
+          : current.mistakes,
+      dailyActivity:
+        raw.dailyActivity && typeof raw.dailyActivity === "object"
+          ? raw.dailyActivity
+          : current.dailyActivity,
+      dailyQuestByDate:
+        raw.dailyQuestByDate && typeof raw.dailyQuestByDate === "object"
+          ? raw.dailyQuestByDate
+          : current.dailyQuestByDate,
+      examSessions: Array.isArray(raw.examSessions) ? raw.examSessions : current.examSessions,
+      writingSubmissions: Array.isArray(raw.writingSubmissions)
+        ? raw.writingSubmissions
+        : current.writingSubmissions,
+      speakingSessions: Array.isArray(raw.speakingSessions)
+        ? raw.speakingSessions
+        : current.speakingSessions,
+      generatedSets: Array.isArray(raw.generatedSets) ? raw.generatedSets : current.generatedSets,
+    };
+    saveState(next);
+    return { ok: true };
+  },
+
+  resetProgress: async (): Promise<{ ok: boolean }> => {
+    const current = loadState();
+    const fresh = createDefaultState();
+    // Preserve theme and AI connection settings across progress resets
+    fresh.profile.theme = current.profile.theme;
+    fresh.settings = { ...current.settings };
+    saveState(fresh);
+    return { ok: true };
+  },
+
+  /* Daily Quest */
+  getDailyQuest: async (): Promise<DailyQuestSession> => {
+    const state = loadState();
+    const today = todayIsoDate();
+    const questState = getOrCreateDailyQuestState(state, today);
+    const streakDays = syncStreak(state, today);
+    saveState(state);
+
+    const items = questState.items
+      .map((item) => {
+        const resolved = resolveQuestion(state, item.questionId);
+        if (!resolved) return null;
+        return {
+          question: resolved.question,
+          passage: resolved.passage,
+          audioClip: resolved.audioClip,
+          source: item.source,
+          answered: item.answered,
+          isCorrect: item.isCorrect,
+          userAnswer: item.userAnswer,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    return {
+      date: questState.date,
+      items,
+      completedCount: questState.completedCount,
+      totalCount: items.length,
+      isCompleted: questState.isCompleted,
+      streakDays,
+    };
+  },
+
+  answerDailyQuest: async (body: {
+    questionId: string;
+    userAnswer: string;
+    timeSpentMs?: number;
+  }): Promise<DailyQuestAnswerResponse> => {
+    const state = loadState();
+    const today = todayIsoDate();
+    const resolved = resolveQuestion(state, body.questionId);
+    if (!resolved) throw new ApiError("Question not found.", 404);
+
+    const q = resolved.question;
+    const normalizedUser = body.userAnswer.trim().toLowerCase();
+    const normalizedCorrect = q.answer.trim().toLowerCase();
+    const isCorrect = normalizedUser !== "" && normalizedUser === normalizedCorrect;
+
+    state.attempts.push({
+      id: newId("att"),
+      questionId: q.id,
+      subtest: q.subtest,
+      mode: "daily_quest",
+      sessionId: `quest_${today}`,
+      userAnswer: normalizedUser,
+      correctAnswer: normalizedCorrect,
+      isCorrect,
+      timeSpentMs: Math.round(body.timeSpentMs ?? 0),
+      grammarTags: q.grammarTags,
+      createdAt: new Date().toISOString(),
+    });
+
+    const existingMistake = state.mistakes[q.id] ?? null;
+    let updatedMistake: MistakeEntry | null = null;
+    if (!isCorrect) {
+      updatedMistake = applySm2Wrong(
+        existingMistake,
+        {
+          questionId: q.id,
+          subtest: q.subtest,
+          grammarTags: q.grammarTags,
+          topicTags: q.topicTags,
+          correctAnswer: q.answer,
+          source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
+        },
+        normalizedUser,
+        today,
+      );
+      state.mistakes[q.id] = updatedMistake;
+    } else if (existingMistake && existingMistake.status !== "mastered") {
+      updatedMistake = applySm2Correct(existingMistake, today);
+      state.mistakes[q.id] = updatedMistake;
+    }
+
+    const questState = getOrCreateDailyQuestState(state, today);
+    let newlyAnswered = false;
+    const nextItems = questState.items.map((item) => {
+      if (item.questionId !== q.id) return item;
+      if (!item.answered) newlyAnswered = true;
+      return {
+        ...item,
+        answered: true,
+        isCorrect,
+        userAnswer: normalizedUser,
+      };
+    });
+    const completedCount = nextItems.filter((i) => i.answered).length;
+    const totalCount = nextItems.length;
+    const wasCompleted = questState.isCompleted;
+    const isCompleted = totalCount > 0 && completedCount >= totalCount;
+
+    state.dailyQuestByDate[today] = {
+      date: today,
+      items: nextItems,
+      completedCount,
+      totalCount,
+      isCompleted,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const xpEarned = (isCorrect ? 10 : 3) + (!wasCompleted && isCompleted ? 40 : 0);
+    const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
+    recordDailyActivity(state, today, {
+      minutesPracticed: newlyAnswered ? minutesDelta : 0,
+      questionsAnswered: 1,
+      questionsCorrect: isCorrect ? 1 : 0,
+      xpEarned,
+      subtest: q.subtest,
+    });
+    state.profile.xp += xpEarned;
+    const streakDays = syncStreak(state, today);
+    saveState(state);
+
+    return {
+      isCorrect,
+      correctAnswer: q.answer,
+      explanationDe: q.explanationDe,
+      explanationEn: q.explanationEn,
+      evidenceQuote: q.evidenceQuote,
+      xpEarned,
+      completedCount,
+      totalCount,
+      isCompleted,
+      streakDays,
+      mistakeStatus: updatedMistake?.status ?? existingMistake?.status ?? null,
+    };
+  },
+
+  /* Attempts */
+  submitAttempt: async (body: {
+    questionId: string;
+    userAnswer: string;
+    mode: string;
+    sessionId?: string;
+    timeSpentMs?: number;
+  }): Promise<AttemptResponse> => {
+    const state = loadState();
+    const today = todayIsoDate();
+    const resolved = resolveQuestion(state, body.questionId);
+    if (!resolved) throw new ApiError("Question not found.", 404);
+
+    const q = resolved.question;
+    const normalizedUser = body.userAnswer.trim().toLowerCase();
+    const normalizedCorrect = q.answer.trim().toLowerCase();
+    const isCorrect = normalizedUser !== "" && normalizedUser === normalizedCorrect;
+
+    state.attempts.push({
+      id: newId("att"),
+      questionId: q.id,
+      subtest: q.subtest,
+      mode: body.mode || "drill",
+      sessionId: body.sessionId ?? null,
+      userAnswer: normalizedUser,
+      correctAnswer: normalizedCorrect,
+      isCorrect,
+      timeSpentMs: Math.round(body.timeSpentMs ?? 0),
+      grammarTags: q.grammarTags,
+      createdAt: new Date().toISOString(),
+    });
+
+    const existingMistake = state.mistakes[q.id] ?? null;
+    let updatedMistake: MistakeEntry | null = null;
+    if (!isCorrect) {
+      updatedMistake = applySm2Wrong(
+        existingMistake,
+        {
+          questionId: q.id,
+          subtest: q.subtest,
+          grammarTags: q.grammarTags,
+          topicTags: q.topicTags,
+          correctAnswer: q.answer,
+          source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
+        },
+        normalizedUser,
+        today,
+      );
+      state.mistakes[q.id] = updatedMistake;
+    } else if (existingMistake && existingMistake.status !== "mastered") {
+      updatedMistake = applySm2Correct(existingMistake, today);
+      state.mistakes[q.id] = updatedMistake;
+    }
+
+    const xpEarned = isCorrect ? 8 : 2;
+    const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
+    recordDailyActivity(state, today, {
+      minutesPracticed: minutesDelta,
+      questionsAnswered: 1,
+      questionsCorrect: isCorrect ? 1 : 0,
+      xpEarned,
+      subtest: q.subtest,
+    });
+    state.profile.xp += xpEarned;
+    syncStreak(state, today);
+    saveState(state);
+
+    return {
+      isCorrect,
+      correctAnswer: q.answer,
+      explanationDe: q.explanationDe,
+      explanationEn: q.explanationEn,
+      evidenceQuote: q.evidenceQuote,
+      xpEarned,
+      mistakeStatus: updatedMistake?.status ?? existingMistake?.status ?? null,
+    };
+  },
+
+  /* Exam Sessions */
+  listExamSessions: async (): Promise<ExamSession[]> => {
+    const state = loadState();
+    return [...state.examSessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  createExamSession: async (body: {
+    mode: ExamSessionMode;
+    examId?: string;
+    drillSetId?: string;
+    generatedSetId?: string;
+    subtests: SubtestId[];
+    remainingSeconds?: number;
+  }): Promise<ExamSession> => {
+    const state = loadState();
+    const subtests: SubtestId[] =
+      body.subtests && body.subtests.length > 0
+        ? body.subtests
+        : body.mode === "written_mock"
+          ? [...OBJECTIVE_SUBTESTS, "schreiben"]
+          : [...ALL_SUBTESTS];
+
+    let remainingSeconds = body.remainingSeconds ?? EXAM_DURATIONS.fullWrittenSeconds;
+    if (!body.remainingSeconds && body.mode === "subtest_practice" && subtests.length > 0) {
+      const hasLesenSb = subtests.some((s) => s.startsWith("lesen") || s.startsWith("sprachbausteine"));
+      const hasHoeren = subtests.some((s) => s.startsWith("hoeren"));
+      const hasSchreiben = subtests.includes("schreiben");
+      remainingSeconds =
+        (hasLesenSb ? EXAM_DURATIONS.lesenSprachbausteineSeconds : 0) +
+        (hasHoeren ? EXAM_DURATIONS.hoerenSeconds : 0) +
+        (hasSchreiben ? EXAM_DURATIONS.schreibenSeconds : 0);
+      if (remainingSeconds <= 0) remainingSeconds = EXAM_DURATIONS.sprechenSeconds;
+    }
+
+    const now = new Date().toISOString();
+    const session: ExamSession = {
+      id: newId("exam"),
+      mode: body.mode,
+      examId: body.examId,
+      drillSetId: body.drillSetId,
+      generatedSetId: body.generatedSetId,
+      subtests,
+      answers: {},
+      startedAt: now,
+      updatedAt: now,
+      completedAt: null,
+      remainingSeconds,
+      elapsedSeconds: 0,
+      audioPlayCounts: {},
+      flaggedQuestionIds: [],
+      status: "in_progress",
+    };
+
+    state.examSessions = [session, ...state.examSessions];
+    saveState(state);
+    return session;
+  },
+
+  getExamSession: async (id: string): Promise<ExamSession> => {
+    const state = loadState();
+    const session = state.examSessions.find((s) => s.id === id);
+    if (!session) throw new ApiError("Exam session not found.", 404);
+    return session;
+  },
+
+  updateExamSession: async (
+    id: string,
+    patch: Partial<{
+      answers: Record<string, string>;
+      writingText: string;
+      remainingSeconds: number;
+      elapsedSeconds: number;
+      audioPlayCounts: Record<string, number>;
+      flaggedQuestionIds: string[];
+      status: "in_progress" | "completed" | "abandoned";
+    }>,
+  ): Promise<ExamSession> => {
+    const state = loadState();
+    const idx = state.examSessions.findIndex((s) => s.id === id);
+    if (idx === -1) throw new ApiError("Exam session not found.", 404);
+    const current = state.examSessions[idx];
+    const updated: ExamSession = {
+      ...current,
+      answers: patch.answers ?? current.answers,
+      writingText: patch.writingText ?? current.writingText,
+      remainingSeconds: patch.remainingSeconds ?? current.remainingSeconds,
+      elapsedSeconds: patch.elapsedSeconds ?? current.elapsedSeconds,
+      audioPlayCounts: patch.audioPlayCounts ?? current.audioPlayCounts,
+      flaggedQuestionIds: patch.flaggedQuestionIds ?? current.flaggedQuestionIds,
+      status: patch.status ?? current.status,
+      updatedAt: new Date().toISOString(),
+    };
+    state.examSessions[idx] = updated;
+    saveState(state);
+    return updated;
+  },
+
+  submitExamSession: async (
+    id: string,
+    body?: {
+      answers?: Record<string, string>;
+      writingText?: string;
+      elapsedSeconds?: number;
+      remainingSeconds?: number;
+      audioPlayCounts?: Record<string, number>;
+    },
+  ): Promise<ExamSession> => {
+    const state = loadState();
+    const idx = state.examSessions.findIndex((s) => s.id === id);
+    if (idx === -1) throw new ApiError("Exam session not found.", 404);
+    const session = state.examSessions[idx];
+    const exam = session.examId ? MOCK_EXAM_BY_ID.get(session.examId) : undefined;
+    if (!exam) throw new ApiError("Associated mock exam not found.", 404);
+
+    const mergedAnswers: Record<string, string> = {
+      ...session.answers,
+      ...(body?.answers ?? {}),
+    };
+    const allExamItems = getExamObjectiveItems(exam);
+    const objectiveScores: Partial<Record<ObjectiveSubtestId, ObjectiveSubtestScoreResult>> = {};
+    const wrongItems: ObjectiveWrongItem[] = [];
+    const today = todayIsoDate();
+
+    let totalAnswered = 0;
+    let totalCorrect = 0;
+
+    for (const subtest of OBJECTIVE_SUBTESTS) {
+      if (!session.subtests.includes(subtest)) continue;
+      const items = allExamItems.filter((q) => q.subtest === subtest);
+      const result = scoreObjectiveSubtest(subtest, mergedAnswers, items);
+      objectiveScores[subtest] = result;
+      wrongItems.push(...result.wrongItems);
+      totalAnswered += result.totalCount;
+      totalCorrect += result.correctCount;
+
+      for (const item of items) {
+        const userAns = (mergedAnswers[item.id] ?? "").trim().toLowerCase();
+        const correctAns = item.answer.trim().toLowerCase();
+        const isCorrect = userAns !== "" && userAns === correctAns;
+        state.attempts.push({
+          id: newId("att"),
+          questionId: item.id,
+          subtest: item.subtest,
+          mode: session.mode,
+          sessionId: session.id,
+          userAnswer: userAns,
+          correctAnswer: correctAns,
+          isCorrect,
+          timeSpentMs: 0,
+          grammarTags: item.grammarTags,
+          createdAt: new Date().toISOString(),
+        });
+
+        const existing = state.mistakes[item.id] ?? null;
+        if (!isCorrect) {
+          state.mistakes[item.id] = applySm2Wrong(
+            existing,
+            {
+              questionId: item.id,
+              subtest: item.subtest,
+              grammarTags: item.grammarTags,
+              topicTags: item.topicTags,
+              correctAnswer: item.answer,
+              source: "bank",
+            },
+            userAns,
+            today,
+          );
+        } else if (existing && existing.status !== "mastered") {
+          state.mistakes[item.id] = applySm2Correct(existing, today);
+        }
+      }
+    }
+
+    const lesen =
+      (objectiveScores.lesen_t1?.score ?? 0) +
+      (objectiveScores.lesen_t2?.score ?? 0) +
+      (objectiveScores.lesen_t3?.score ?? 0);
+    const sprachbausteine =
+      (objectiveScores.sprachbausteine_t1?.score ?? 0) +
+      (objectiveScores.sprachbausteine_t2?.score ?? 0);
+    const hoeren =
+      (objectiveScores.hoeren_t1?.score ?? 0) +
+      (objectiveScores.hoeren_t2?.score ?? 0) +
+      (objectiveScores.hoeren_t3?.score ?? 0);
+    const schreiben = session.writingEvaluation?.totalScore ?? 0;
+
+    const telcResult = computeTelcExamResult({
+      lesen,
+      sprachbausteine,
+      hoeren,
+      schreiben,
+      sprechen: null,
+    });
+
+    const now = new Date().toISOString();
+    const updatedSession: ExamSession = {
+      ...session,
+      answers: mergedAnswers,
+      writingText: body?.writingText ?? session.writingText,
+      elapsedSeconds: body?.elapsedSeconds ?? session.elapsedSeconds,
+      remainingSeconds: body?.remainingSeconds ?? session.remainingSeconds,
+      audioPlayCounts: body?.audioPlayCounts ?? session.audioPlayCounts,
+      updatedAt: now,
+      completedAt: now,
+      status: "completed",
+      objectiveScores,
+      telcResult,
+    };
+
+    state.examSessions[idx] = updatedSession;
+    const xpGain = 120 + totalCorrect * 2;
+    recordDailyActivity(state, today, {
+      minutesPracticed: Math.max(1, Math.round((updatedSession.elapsedSeconds || 600) / 60)),
+      questionsAnswered: totalAnswered,
+      questionsCorrect: totalCorrect,
+      xpEarned: xpGain,
+      mockExamsCompleted: 1,
+    });
+    state.profile.xp += xpGain;
+    syncStreak(state, today);
+    saveState(state);
+
+    void wrongItems;
+    return updatedSession;
+  },
+
+  /* Mistakes */
+  listMistakes: async (filters?: {
+    status?: MistakeStatus | "";
+    subtest?: SubtestId | "";
+    tag?: GrammarTag | "";
+  }): Promise<Array<MistakeEntry & { question?: BaseQuestion; passage?: Passage; audioClip?: AudioClip }>> => {
+    const state = loadState();
+    let entries = Object.values(state.mistakes);
+    if (filters?.status) entries = entries.filter((m) => m.status === filters.status);
+    if (filters?.subtest) entries = entries.filter((m) => m.subtest === filters.subtest);
+    if (filters?.tag) entries = entries.filter((m) => m.grammarTags.includes(filters.tag as GrammarTag));
+    entries.sort((a, b) => a.nextReviewDate.localeCompare(b.nextReviewDate));
+
+    return entries.map((m) => {
+      const ctx = resolveQuestion(state, m.questionId);
+      return {
+        ...m,
+        question: ctx?.question,
+        passage: ctx?.passage,
+        audioClip: ctx?.audioClip,
+      };
+    });
+  },
+
+  deleteMistake: async (questionId: string): Promise<{ ok: boolean }> => {
+    const state = loadState();
+    delete state.mistakes[questionId];
+    saveState(state);
+    return { ok: true };
+  },
+
+  /* AI Generated Sets */
+  listGeneratedSets: async (): Promise<GeneratedSet[]> => {
+    const state = loadState();
+    return [...state.generatedSets].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  getGeneratedSet: async (id: string): Promise<GeneratedSet> => {
+    const state = loadState();
+    const set = state.generatedSets.find((s) => s.id === id);
+    if (!set) throw new ApiError("Generated set not found.", 404);
+    return set;
+  },
+
+  generateFollowup: async (body: {
+    focusTags?: GrammarTag[];
+    count?: number;
+    subtest?: ObjectiveSubtestId;
+  }): Promise<GeneratedSet> => {
+    const state = loadState();
+    const mistakes = Object.values(state.mistakes).filter((m) => m.status !== "mastered");
+    const focusTags =
+      body.focusTags && body.focusTags.length > 0
+        ? sanitizeGrammarTags(body.focusTags)
+        : computeWeakGrammarTags(mistakes)
+            .slice(0, 3)
+            .map((w) => w.tag);
+    const hints = mistakes.slice(0, 5).map((m) => {
+      const q = QUESTION_BY_ID.get(m.questionId);
+      return q
+        ? `${q.subtest}: "${q.prompt}" (wrong: ${m.lastUserAnswer || "empty"}, right: ${m.correctAnswer})`
+        : `${m.subtest}: ${m.customNote || m.grammarTags.join(", ")}`;
+    });
+
+    return generateCloudFollowupSet({
+      focusTags,
+      subtest: body.subtest,
+      count: body.count ?? 6,
+      sourceMistakeHints: hints,
+    });
+  },
+
+  generatePractice: async (body: {
+    topic: string;
+    subtest: ObjectiveSubtestId;
+    grammarTags?: GrammarTag[];
+  }): Promise<GeneratedSet> => {
+    const focusTags = body.grammarTags
+      ? sanitizeGrammarTags(body.grammarTags)
+      : (["wortschatz_alltag", "nebensaetze"] as GrammarTag[]);
+    return generateCloudFollowupSet({
+      focusTags,
+      subtest: body.subtest,
+      count: 6,
+      topic: body.topic,
+    });
+  },
+
+  /* Audio & Pre-baked Static MP3s */
+  getAudioUrl: (clipId: string): string => assetUrl(`audio/${encodeURIComponent(clipId)}.mp3`),
+
+  getAudioMeta: async (clipId: string): Promise<AudioMetaExtended> => {
+    const clip = AUDIO_CLIP_BY_ID.get(clipId);
+    const url = assetUrl(`audio/${encodeURIComponent(clipId)}.mp3`);
+    try {
+      const res = await fetch(assetUrl(`audio/${encodeURIComponent(clipId)}.json`));
+      if (res.ok) {
+        const meta = (await res.json()) as AudioMetaExtended;
+        return {
+          ...meta,
+          clipId: meta.clipId || clipId,
+          provider: meta.provider || "edge",
+          url,
+          clip: meta.clip ?? clip,
+        };
+      }
+    } catch {
+      // Graceful fallback below
+    }
+    return {
+      clipId,
+      provider: "edge",
+      format: "mp3",
+      durationSeconds: 0,
+      byteSize: 0,
+      cacheKey: `static-${clipId}`,
+      url,
+      voiceIds: clip ? Array.from(new Set(clip.segments.map((s) => s.voice))) : [],
+      region: clip?.region ?? "DE",
+      createdAt: new Date().toISOString(),
+      clip,
+    };
+  },
+
+  speakText: async (_body: {
+    text: string;
+    voice?: string;
+    rate?: string | number;
+  }): Promise<Blob> => {
+    throw new ApiError(
+      "Use browser speech synthesis (speakGermanInBrowser) in static mode.",
+      400,
+    );
+  },
+
+  clearAudioCache: async (): Promise<{ ok: boolean; deletedFiles: number }> => ({
+    ok: true,
+    deletedFiles: 0,
+  }),
+
+  prefetchAudio: async (_limit = 16) => ({
+    synthesized: 0,
+    alreadyCached: ALL_AUDIO_CLIPS.length,
+    failed: 0,
+    total: ALL_AUDIO_CLIPS.length,
+    message: `${ALL_AUDIO_CLIPS.length} pre-generated 96 kbps HD German MP3 tracks are already active.`,
+  }),
+
+  /* AI Coaching */
+  explainMistake: async (body: {
+    questionId: string;
+    userAnswer: string;
+  }): Promise<MistakeExplanation> => {
+    const state = loadState();
+    const resolved = resolveQuestion(state, body.questionId);
+    if (!resolved) throw new ApiError("Question not found.", 404);
+
+    const q = resolved.question;
+    const contextText = resolved.passage
+      ? resolved.passage.body
+      : resolved.audioClip
+        ? resolved.audioClip.segments.map((s) => `${s.speaker}: ${s.text}`).join("\n")
+        : "";
+
+    const prompt = `You are a warm, precise telc Deutsch B1 tutor. Explain why the learner's answer is wrong and teach the exact rule cleanly.
+
+Subtest: ${SUBTEST_META[q.subtest].labelDe}
+Context:
+${contextText.slice(0, 1800)}
+
+Prompt: ${q.prompt}
+Options: ${q.options.map((o) => `${o.key}) ${o.text}`).join(" | ")}
+Learner answer: "${body.userAnswer || "(blank)"}"
+Correct answer: "${q.answer}"
+Evidence quote: "${q.evidenceQuote}"
+Grammar tags: ${q.grammarTags.join(", ")}
+
+Return concise bilingual (German + English) tutoring feedback, one memorable German tip, and 2 short B1 example sentences.`;
+
+    const schema: Record<string, unknown> = {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "summaryDe",
+        "summaryEn",
+        "ruleDe",
+        "ruleEn",
+        "whyWrongDe",
+        "whyWrongEn",
+        "memoryTipDe",
+        "exampleSentences",
+      ],
+      properties: {
+        summaryDe: { type: "string" },
+        summaryEn: { type: "string" },
+        ruleDe: { type: "string" },
+        ruleEn: { type: "string" },
+        whyWrongDe: { type: "string" },
+        whyWrongEn: { type: "string" },
+        memoryTipDe: { type: "string" },
+        exampleSentences: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["de", "en"],
+            properties: {
+              de: { type: "string" },
+              en: { type: "string" },
+            },
+          },
+        },
+      },
+    };
+
+    const { data } = await callCloudStructuredJson<{
+      summaryDe: string;
+      summaryEn: string;
+      ruleDe: string;
+      ruleEn: string;
+      whyWrongDe: string;
+      whyWrongEn: string;
+      memoryTipDe: string;
+      exampleSentences: Array<{ de: string; en: string }>;
+    }>({ prompt, schema });
+
+    return {
+      questionId: q.id,
+      grammarTags: q.grammarTags,
+      summaryDe: data.summaryDe,
+      summaryEn: data.summaryEn,
+      ruleDe: data.ruleDe,
+      ruleEn: data.ruleEn,
+      whyWrongDe: data.whyWrongDe,
+      whyWrongEn: data.whyWrongEn,
+      evidenceQuote: q.evidenceQuote,
+      memoryTipDe: data.memoryTipDe,
+      exampleSentences: Array.isArray(data.exampleSentences)
+        ? data.exampleSentences.slice(0, 3)
+        : [],
+      generatedBy: "agy",
+      createdAt: new Date().toISOString(),
+    };
+  },
+
+  /* Writing */
+  listWritingSubmissions: async (): Promise<WritingSubmission[]> => {
+    const state = loadState();
+    return [...state.writingSubmissions].sort((a, b) =>
+      b.submittedAt.localeCompare(a.submittedAt),
+    );
+  },
+
+  gradeWriting: async (body: {
+    promptId: string;
+    text: string;
+    durationSeconds?: number;
+  }): Promise<{ submission: WritingSubmission; evaluation: WritingEvaluation }> => {
+    const promptDef = WRITING_BY_ID.get(body.promptId);
+    if (!promptDef) throw new ApiError("Writing prompt not found.", 404);
+    if (body.text.trim().length < 5) {
+      throw new ApiError("Please write a German response before grading.", 400);
+    }
+
+    const wordCount = countWords(body.text);
+    const today = todayIsoDate();
+
+    const prompt = `You are a certified telc Deutsch B1 examiner grading "Schreiben".
+Apply the official telc Deutsch B1 grading rubric strictly and fairly:
+- aufgabenbewaeltigung: A (5), B (3), C (1), D (0 — NOTE: if D, total score becomes 0!)
+- kommunikativeGestaltung: A (5), B (3), C (1), D (0)
+- formaleRichtigkeit: A (5), B (3), C (1), D (0)
+
+Task Title: ${promptDef.title}
+Register: ${promptDef.register}
+Context: ${promptDef.contextDe}
+Stimulus: ${promptDef.stimulusTextDe}
+Four mandatory Leitpunkte:
+1. ${promptDef.leitpunkte[0]}
+2. ${promptDef.leitpunkte[1]}
+3. ${promptDef.leitpunkte[2]}
+4. ${promptDef.leitpunkte[3]}
+
+Candidate submission (${wordCount} words):
+"""
+${body.text}
+"""
+
+Allowed grammarTag values: ${Array.from(VALID_GRAMMAR_TAGS).join(", ")}.
+Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the text, strengthsDe, improvementsDe, an improved B1 modelRewriteDe (keeping the candidate's ideas), and a clear summaryEn.`;
+
+    const schema: Record<string, unknown> = {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "aufgabenbewaeltigung",
+        "kommunikativeGestaltung",
+        "formaleRichtigkeit",
+        "leitpunkteCheck",
+        "errorSpans",
+        "strengthsDe",
+        "improvementsDe",
+        "modelRewriteDe",
+        "summaryEn",
+      ],
+      properties: {
+        aufgabenbewaeltigung: { type: "string", enum: ["A", "B", "C", "D"] },
+        kommunikativeGestaltung: { type: "string", enum: ["A", "B", "C", "D"] },
+        formaleRichtigkeit: { type: "string", enum: ["A", "B", "C", "D"] },
+        leitpunkteCheck: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["point", "status", "noteDe"],
+            properties: {
+              point: { type: "string" },
+              status: { type: "string", enum: ["covered", "partial", "missing"] },
+              noteDe: { type: "string" },
+            },
+          },
+        },
+        errorSpans: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["original", "corrected", "grammarTag", "explanationDe", "explanationEn"],
+            properties: {
+              original: { type: "string" },
+              corrected: { type: "string" },
+              grammarTag: { type: "string" },
+              explanationDe: { type: "string" },
+              explanationEn: { type: "string" },
+            },
+          },
+        },
+        strengthsDe: { type: "array", items: { type: "string" } },
+        improvementsDe: { type: "array", items: { type: "string" } },
+        modelRewriteDe: { type: "string" },
+        summaryEn: { type: "string" },
+      },
+    };
+
+    const { data } = await callCloudStructuredJson<{
+      aufgabenbewaeltigung: WritingGradeLetter;
+      kommunikativeGestaltung: WritingGradeLetter;
+      formaleRichtigkeit: WritingGradeLetter;
+      leitpunkteCheck: WritingEvaluation["leitpunkteCheck"];
+      errorSpans: Array<{
+        original: string;
+        corrected: string;
+        grammarTag: string;
+        explanationDe: string;
+        explanationEn: string;
+      }>;
+      strengthsDe: string[];
+      improvementsDe: string[];
+      modelRewriteDe: string;
+      summaryEn: string;
+    }>({ prompt, schema, timeoutMs: 90_000 });
+
+    const scoreResult = scoreWritingGrades({
+      aufgabenbewaeltigung: data.aufgabenbewaeltigung,
+      kommunikativeGestaltung: data.kommunikativeGestaltung,
+      formaleRichtigkeit: data.formaleRichtigkeit,
+    });
+
+    const normalizedSpans: WritingEvaluation["errorSpans"] = (data.errorSpans ?? []).map(
+      (span) => ({
+        original: span.original,
+        corrected: span.corrected,
+        grammarTag: sanitizeGrammarTags([span.grammarTag], ["adjektivdeklination"])[0],
+        explanationDe: span.explanationDe,
+        explanationEn: span.explanationEn,
+      }),
+    );
+
+    const evaluation: WritingEvaluation = {
+      aufgabenbewaeltigung: data.aufgabenbewaeltigung,
+      kommunikativeGestaltung: data.kommunikativeGestaltung,
+      formaleRichtigkeit: data.formaleRichtigkeit,
+      totalScore: scoreResult.totalScore,
+      maxScore: 45,
+      zeroByRule: scoreResult.zeroByRule,
+      leitpunkteCheck: data.leitpunkteCheck ?? [],
+      errorSpans: normalizedSpans,
+      strengthsDe: data.strengthsDe ?? [],
+      improvementsDe: data.improvementsDe ?? [],
+      modelRewriteDe: data.modelRewriteDe ?? "",
+      summaryEn: data.summaryEn ?? "",
+    };
+
+    const submission: WritingSubmission = {
+      id: newId("wrt"),
+      promptId: promptDef.id,
+      examId: promptDef.examId,
+      realmId: promptDef.realmId,
+      register: promptDef.register,
+      text: body.text,
+      wordCount,
+      submittedAt: new Date().toISOString(),
+      durationSeconds: Math.round(body.durationSeconds ?? 0),
+      evaluation,
+    };
+
+    const state = loadState();
+    state.writingSubmissions = [submission, ...state.writingSubmissions];
+
+    const seenTags = new Set<GrammarTag>();
+    for (const span of normalizedSpans) {
+      if (seenTags.has(span.grammarTag)) continue;
+      seenTags.add(span.grammarTag);
+      const mistakeId = `writing_${submission.id}_${span.grammarTag}`;
+      state.mistakes[mistakeId] = applySm2Wrong(
+        state.mistakes[mistakeId] ?? null,
+        {
+          questionId: mistakeId,
+          subtest: "schreiben",
+          grammarTags: [span.grammarTag],
+          topicTags: ["schreiben", promptDef.register],
+          correctAnswer: span.corrected,
+          source: "writing",
+          customNote: `${span.original} → ${span.corrected} (${span.explanationDe})`,
+        },
+        span.original,
+        today,
+      );
+    }
+
+    const xpGain = 45 + (scoreResult.passed ? 25 : 0);
+    recordDailyActivity(state, today, {
+      minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
+      xpEarned: xpGain,
+      subtest: "schreiben",
+      writingSubmissions: 1,
+    });
+    state.profile.xp += xpGain;
+    syncStreak(state, today);
+    saveState(state);
+
+    return { submission, evaluation };
+  },
+
+  /* Speaking */
+  listSpeakingSessions: async (): Promise<SpeakingSession[]> => {
+    const state = loadState();
+    return [...state.speakingSessions].sort((a, b) =>
+      b.startedAt.localeCompare(a.startedAt),
+    );
+  },
+
+  createSpeakingSession: async (body: {
+    scenarioId: string;
+    mode?: "full" | "part1" | "part2" | "part3";
+    selectedCard?: "A" | "B";
+  }): Promise<SpeakingSession> => {
+    const scenario = SPEAKING_BY_ID.get(body.scenarioId);
+    if (!scenario) throw new ApiError("Speaking scenario not found.", 404);
+
+    const mode = body.mode ?? "full";
+    const selectedCard = body.selectedCard ?? "A";
+    const initialPart: 1 | 2 | 3 =
+      mode === "part2" ? 2 : mode === "part3" ? 3 : 1;
+
+    const openingText =
+      initialPart === 1
+        ? `Guten Tag und herzlich willkommen zur mündlichen Prüfung telc Deutsch B1! Ich bin Ihr Gesprächspartner. Im ersten Teil möchten wir uns kurz kennenlernen. Erzählen Sie doch bitte ein bisschen über sich: ${scenario.part1Topics.slice(0, 3).join(", ")}.`
+        : initialPart === 2
+          ? `Gut, kommen wir zu Teil 2: „${scenario.part2.topicDe}“. Ich habe eine andere Meinung gelesen als Sie. Bitte fassen Sie zuerst kurz zusammen, was Ihre Person auf Karte ${selectedCard} sagt, und sagen Sie dann Ihre eigene Meinung.`
+          : `Sehr gut! Jetzt zu Teil 3 — wir planen etwas gemeinsam: ${scenario.part3.taskDe}. Haben Sie schon eine Idee, wie wir anfangen könnten?`;
+
+    const openingTurn: SpeakingTurn = {
+      id: newId("turn"),
+      part: initialPart,
+      speaker: "examiner",
+      text: openingText,
+      voice: "de-DE-SeraphinaMultilingualNeural",
+      timestamp: new Date().toISOString(),
+      hintDe:
+        initialPart === 1
+          ? "Stellen Sie sich kurz vor (Name, Wohnort, Beruf/Studium, Hobbys)."
+          : initialPart === 2
+            ? "Fassen Sie den Standpunkt Ihrer Karte in 2–3 Sätzen zusammen."
+            : "Machen Sie einen konkreten Vorschlag mit „Wir könnten …“ oder „Wie wäre es, wenn …?“.",
+    };
+
+    const session: SpeakingSession = {
+      id: newId("spk"),
+      scenarioId: scenario.id,
+      examId: scenario.examId,
+      realmId: scenario.realmId,
+      mode,
+      selectedCard,
+      currentPart: initialPart,
+      turns: [openingTurn],
+      status: "in_progress",
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      durationSeconds: 0,
+    };
+
+    const state = loadState();
+    state.speakingSessions = [session, ...state.speakingSessions];
+    saveState(state);
+    return session;
+  },
+
+  speakingTurn: async (body: {
+    sessionId: string;
+    candidateText: string;
+    part?: 1 | 2 | 3;
+  }): Promise<{
+    session: SpeakingSession;
+    reply: {
+      speaker: "examiner" | "partner";
+      text: string;
+      voice?: GermanNeuralVoice;
+      hintDe?: string;
+      part?: 1 | 2 | 3;
+    };
+  }> => {
+    const state = loadState();
+    const idx = state.speakingSessions.findIndex((s) => s.id === body.sessionId);
+    if (idx === -1) throw new ApiError("Speaking session not found.", 404);
+    const session = state.speakingSessions[idx];
+    const scenario = SPEAKING_BY_ID.get(session.scenarioId);
+    if (!scenario) throw new ApiError("Speaking scenario not found.", 404);
+
+    const part: 1 | 2 | 3 = body.part ?? session.currentPart;
+    const partnerCard =
+      session.selectedCard === "A"
+        ? scenario.part2.candidateBCard
+        : scenario.part2.candidateACard;
+
+    const candidateTurn: SpeakingTurn = {
+      id: newId("turn"),
+      part,
+      speaker: "candidate",
+      text: body.candidateText.trim(),
+      timestamp: new Date().toISOString(),
+    };
+
+    const recentContext = [...session.turns.slice(-6), candidateTurn]
+      .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
+      .join("\n");
+
+    const prompt = `You are acting as the friendly German speaking partner & examiner in a telc Deutsch B1 oral exam.
+Scenario: ${scenario.title}
+Part 1 topics: ${scenario.part1Topics.join(", ")}
+Part 2 topic: ${scenario.part2.topicDe} — Your card position: ${partnerCard.authorRole}: "${partnerCard.statementDe}"
+Part 3 planning task: ${scenario.part3.taskDe} (${scenario.part3.situationDe}). Checklist: ${scenario.part3.checklistDe.join("; ")}
+
+Conversation so far:
+${recentContext}
+
+Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${part}. React to what the candidate said and ask a follow-up question or propose/negotiate a detail. Provide a short examinerHintDe tip.`;
+
+    const schema: Record<string, unknown> = {
+      type: "object",
+      additionalProperties: false,
+      required: ["replyDe", "examinerHintDe"],
+      properties: {
+        replyDe: { type: "string" },
+        examinerHintDe: { type: "string" },
+      },
+    };
+
+    const { data } = await callCloudStructuredJson<{
+      replyDe: string;
+      examinerHintDe: string;
+    }>({ prompt, schema });
+
+    const speaker: "examiner" | "partner" = part === 1 ? "examiner" : "partner";
+    const partnerTurn: SpeakingTurn = {
+      id: newId("turn"),
+      part,
+      speaker,
+      text: data.replyDe,
+      voice: "de-DE-FlorianMultilingualNeural",
+      timestamp: new Date().toISOString(),
+      hintDe: data.examinerHintDe,
+    };
+
+    const updated: SpeakingSession = {
+      ...session,
+      currentPart: part,
+      turns: [...session.turns, candidateTurn, partnerTurn],
+    };
+
+    // Re-load state just in case anything changed during async AI call
+    const fresh = loadState();
+    const fIdx = fresh.speakingSessions.findIndex((s) => s.id === body.sessionId);
+    if (fIdx !== -1) {
+      fresh.speakingSessions[fIdx] = updated;
+      saveState(fresh);
+    }
+
+    return {
+      session: updated,
+      reply: {
+        speaker,
+        text: partnerTurn.text,
+        voice: partnerTurn.voice,
+        hintDe: partnerTurn.hintDe,
+        part,
+      },
+    };
+  },
+
+  evaluateSpeaking: async (body: {
+    sessionId: string;
+    durationSeconds?: number;
+  }): Promise<{ session: SpeakingSession; evaluation: SpeakingEvaluation }> => {
+    const state = loadState();
+    const idx = state.speakingSessions.findIndex((s) => s.id === body.sessionId);
+    if (idx === -1) throw new ApiError("Speaking session not found.", 404);
+    const session = state.speakingSessions[idx];
+    const scenario = SPEAKING_BY_ID.get(session.scenarioId);
+    const today = todayIsoDate();
+
+    const transcript = session.turns
+      .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
+      .join("\n");
+
+    const prompt = `You are a certified telc Deutsch B1 oral examiner. Grade the CANDIDATE's performance strictly on the official 75-point telc B1 speaking rubric:
+- part1Score: 0..15 (Kontaktaufnahme)
+- part2Score: 0..30 (Gespräch über ein Thema)
+- part3Score: 0..30 (Gemeinsam etwas planen)
+- criteria scores: each 0..20 (ausdrucksfaehigkeit, aufgabenbewaeltigung, formaleRichtigkeit) and 0..15 (ausspracheHinweis — note text-based pacing/fluency cues only)
+
+Scenario: ${scenario?.title ?? session.scenarioId}
+Transcript:
+${transcript}
+
+Provide constructive German feedback for each criterion, up to 5 concrete corrections from the candidate's turns, useful B1 Redemittel phrases in suggestedPhrasesDe, and a concise English summary.`;
+
+    const schema: Record<string, unknown> = {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "part1Score",
+        "part2Score",
+        "part3Score",
+        "criteria",
+        "corrections",
+        "suggestedPhrasesDe",
+        "summaryEn",
+      ],
+      properties: {
+        part1Score: { type: "number" },
+        part2Score: { type: "number" },
+        part3Score: { type: "number" },
+        criteria: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "ausdrucksfaehigkeit",
+            "aufgabenbewaeltigung",
+            "formaleRichtigkeit",
+            "ausspracheHinweis",
+          ],
+          properties: {
+            ausdrucksfaehigkeit: {
+              type: "object",
+              additionalProperties: false,
+              required: ["score", "feedbackDe"],
+              properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
+            },
+            aufgabenbewaeltigung: {
+              type: "object",
+              additionalProperties: false,
+              required: ["score", "feedbackDe"],
+              properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
+            },
+            formaleRichtigkeit: {
+              type: "object",
+              additionalProperties: false,
+              required: ["score", "feedbackDe"],
+              properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
+            },
+            ausspracheHinweis: {
+              type: "object",
+              additionalProperties: false,
+              required: ["score", "feedbackDe"],
+              properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
+            },
+          },
+        },
+        corrections: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["original", "improved", "explanationEn"],
+            properties: {
+              original: { type: "string" },
+              improved: { type: "string" },
+              explanationEn: { type: "string" },
+            },
+          },
+        },
+        suggestedPhrasesDe: { type: "array", items: { type: "string" } },
+        summaryEn: { type: "string" },
+      },
+    };
+
+    const { data } = await callCloudStructuredJson<{
+      part1Score: number;
+      part2Score: number;
+      part3Score: number;
+      criteria: SpeakingEvaluation["criteria"];
+      corrections: SpeakingEvaluation["corrections"];
+      suggestedPhrasesDe: string[];
+      summaryEn: string;
+    }>({ prompt, schema, timeoutMs: 90_000 });
+
+    const part1Score = Math.max(0, Math.min(15, Math.round(data.part1Score * 10) / 10));
+    const part2Score = Math.max(0, Math.min(30, Math.round(data.part2Score * 10) / 10));
+    const part3Score = Math.max(0, Math.min(30, Math.round(data.part3Score * 10) / 10));
+    const totalScore = Math.round((part1Score + part2Score + part3Score) * 10) / 10;
+
+    const evaluation: SpeakingEvaluation = {
+      part1Score,
+      part1Max: 15,
+      part2Score,
+      part2Max: 30,
+      part3Score,
+      part3Max: 30,
+      totalScore,
+      maxScore: 75,
+      passed: totalScore >= 45,
+      criteria: data.criteria,
+      corrections: data.corrections ?? [],
+      suggestedPhrasesDe: data.suggestedPhrasesDe ?? [],
+      summaryEn: data.summaryEn ?? "",
+    };
+
+    const durationSeconds = Math.max(
+      60,
+      Math.round(
+        body.durationSeconds ?? (Date.now() - Date.parse(session.startedAt)) / 1000,
+      ),
+    );
+    const updated: SpeakingSession = {
+      ...session,
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      durationSeconds,
+      evaluation,
+    };
+
+    const fresh = loadState();
+    const fIdx = fresh.speakingSessions.findIndex((s) => s.id === body.sessionId);
+    if (fIdx !== -1) {
+      fresh.speakingSessions[fIdx] = updated;
+    }
+
+    const xpGain = 50 + (evaluation.passed ? 25 : 0);
+    recordDailyActivity(fresh, today, {
+      minutesPracticed: Math.max(2, Math.round(durationSeconds / 60)),
+      xpEarned: xpGain,
+      subtest: "sprechen",
+      speakingSessions: 1,
+    });
+    fresh.profile.xp += xpGain;
+    syncStreak(fresh, today);
+    saveState(fresh);
+
+    return { session: updated, evaluation };
+  },
+};
+
+export type { Praedikat };

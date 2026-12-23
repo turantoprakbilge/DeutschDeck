@@ -34,10 +34,16 @@ function clean(raw: unknown): string {
     .trim();
 }
 
+function getAuxWord(aux: unknown, exampleDe: unknown): string {
+  if (aux === "sein") return "ist";
+  if (aux === "h/s" && /\bist\b/i.test(String(exampleDe ?? ""))) return "ist";
+  return "hat";
+}
+
 function getSpeechText(slide: Record<string, unknown>): string {
   if (slide.kind === "trap") return clean(slide.rightSentence);
   if (slide.kind === "verb") {
-    const aux = slide.aux === "sein" ? "ist" : "hat";
+    const aux = getAuxWord(slide.aux, slide.exampleDe);
     return clean(`${slide.infinitiv}, ${slide.praesens}, ${slide.praeteritum}, ${aux} ${slide.partizipII}. ${slide.exampleDe}`);
   }
   if (slide.kind === "quiz") return clean(slide.filledDe || slide.sentence);

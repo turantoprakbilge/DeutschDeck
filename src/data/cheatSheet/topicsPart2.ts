@@ -43,11 +43,11 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
           { key: "FÜR · UM · DURCH · GEGEN · OHNE · BIS", value: "HER ZAMAN Akkusativ!", note: "FUDGO" },
           { key: "AUS · BEI · MIT · NACH · SEIT · VON · ZU", value: "HER ZAMAN Dativ!", note: "Donau-Şarkısı" },
           { key: "außer · ab · gegenüber", value: "Her zaman Dativ! ('gegenüber' genelde isimden SONRA)", note: "Ekstra B1" },
-          { key: "nach vs zu vs in (Yön!)", value: "nach: Şehir/Ülke (artikelsiz)/hause | in: Artikelli ülke (die Schweiz/Türkei)/bina | zu: Kişi/kurum/etkinlik!", note: "Sınav Klasiği" },
+          { key: "nach vs zu vs in (Yön!)", value: "nach: Şehir/Ülke (artikelsiz)/nach Hause | in: Artikelli ülke (die Schweiz/Türkei)/bina | zu: Kişi/kurum/etkinlik!", note: "Sınav Klasiği" },
         ],
         examples: [
           { de: "Ich gehe zu meinem Arzt, dann fahre ich nach München.", tr: "Doktoruma gidiyorum, sonra Münih'e gidiyorum.", en: "I'm going to my doctor, then traveling to Munich.", highlight: "zu meinem · nach München" },
-          { de: "Wir fliegen in die Türkei und bleiben dort seit einer Woche.", tr: "Türkiye'ye uçuyoruz ve bir haftadır oradayız.", en: "We're flying to Turkey and staying for a week.", highlight: "in die Türkei · seit einer Woche" },
+          { de: "Wir sind in die Türkei geflogen und sind dort seit einer Woche.", tr: "Türkiye'ye uçtuk ve bir haftadır oradayız.", en: "We flew to Turkey and have been there for a week.", highlight: "in die Türkei · seit einer Woche" },
           { de: "Der Bahnhof liegt dem Rathaus gegenüber.", tr: "Tren istasyonu belediye binasının karşısında.", en: "The station is opposite city hall.", highlight: "dem Rathaus gegenüber" },
         ],
         tip: "Zaman edatı: vor (geçmişte: vor 2 Tagen) · seit (hâlâ devam: seit 2 Jahren) · in (gelecekte: in 2 Wochen) · für (süre: für 2 Tage)!",
@@ -151,7 +151,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
         examples: [
           { de: "Worauf wartest du? — Ich warte auf den Bus. / Ich warte darauf.", tr: "Neyi bekliyorsun? — Otobüsü bekliyorum. / Onu bekliyorum. (nesne)", en: "What are you waiting for? — I'm waiting for it (the bus).", highlight: "Worauf / darauf" },
           { de: "Auf wen wartest du? — Ich warte auf meinen Bruder. / Auf ihn!", tr: "Kimi bekliyorsun? — Abimi bekliyorum. / Onu! (İNSAN → auf ihn!)", en: "Who are you waiting for? — For him!", highlight: "Auf wen / Auf ihn" },
-          { de: "Ich freue mich darauf, dass du kommst!", tr: "Geldiğine seviniyorum / geleceğini dört gözle bekliyorum! (yan cümleden önce 'da(r)-'!)", en: "I'm looking forward to you coming!", highlight: "darauf, dass" },
+          { de: "Ich freue mich darauf, dass du kommst!", tr: "Geleceğini dört gözle bekliyorum / geleceğine seviniyorum! (yan cümleden önce 'da(r)-'!)", en: "I'm looking forward to you coming!", highlight: "darauf, dass" },
         ],
         tip: "Yan cümleden (dass / ob / zu+Inf) önce edat lazımsa: HER ZAMAN da(r)- kullan! (Ich denke daran, ... / Ich freue mich darüber, ...)",
       },
@@ -220,7 +220,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
           ["stolz / wütend / neidisch", "auf + A", "gururlu / kızgın / kıskanç", "proud / angry / envious"],
           ["zufrieden / einverstanden", "mit + D", "memnun / hemfikir", "satisfied / agreed"],
           ["zuständig / bekannt / geeignet", "für + A", "sorumlu / tanınmış / uygun", "responsible / known / suitable"],
-          ["angst haben", "vor + D", "korkmak", "be afraid of"],
+          ["Angst haben", "vor + D", "korkmak", "be afraid of"],
         ],
       },
     ],
@@ -320,7 +320,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
           ["dürfen", "darf", "dürfen / dürft", "durfte", "izinli olmak (nicht dürfen = YASAK!)"],
           ["sollen", "soll", "sollen / sollt", "sollte", "öneri / başkasının isteği"],
           ["wollen", "will", "wollen / wollt", "wollte", "istemek (kararlı)"],
-          ["mögen / möchten", "mag / möchte", "mögen / möchten", "mochte / wollte", "sevmek / kibarca istemek"],
+          ["mögen / möchten", "mag / möchte", "mögen, mögt / möchten, möchtet", "mochte / wollte", "sevmek / kibarca istemek"],
         ],
         footnote: {
           tr: "Präteritum'da UMLAUT YOKTUR! (konnte, musste, durfte, mochte). Ama Konjunktiv II'de UMLAUT GERİ GELİR (könnte, müsste, dürfte, möchte)!",
@@ -355,7 +355,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
     wallpaperLines: [
       { label: "PERFEKT SEIN", value: "Hareket + Durum değişimi + sein / bleiben / werden", tag: "partizip" },
       { label: "PARTIZIP II", value: "ge-t · ge-en · -iert (ge- yok!) · untrennbar (ge- yok!)", tag: "ende" },
-      { label: "PLUSQUAMPERF.", value: "hatte / war + P.II (nachdem / als sonrası)", tag: "verb" },
+      { label: "PLUSQUAMPERF.", value: "hatte / war + P.II (nachdem sonrası; als'ta yalnızca vurgu için)", tag: "verb" },
       { label: "FUTUR I", value: "werden + Infinitiv (plan veya tahmin)", tag: "modal" },
     ],
     rules: [
@@ -484,8 +484,8 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
         badge: "Bonus A+",
         priority: "high",
         summary: {
-          tr: "Dilek: 'Wenn ich doch nur Ferien hätte!' veya 'Hätte ich doch mehr Zeit!'. Geçmiş pişmanlık: 'hätte/wäre + Partizip II' ('Ich hätte früher lernen sollen!').",
-          en: "Wishes add 'doch / nur / bloß'. Past unreal/regret uses 'hätte/wäre + Partizip II' (Ich hätte das gewusst!).",
+          tr: "Dilek: 'Wenn ich doch nur Ferien hätte!' veya 'Hätte ich doch mehr Zeit!'. Geçmiş pişmanlık: 'hätte/wäre + Partizip II' ('Ich hätte mehr gelernt!') veya Modal ile Ersatzinfinitiv ('Ich hätte früher lernen sollen!').",
+          en: "Wishes add 'doch / nur / bloß'. Past unreal/regret uses 'hätte/wäre + Partizip II' (Ich hätte mehr gelernt! / Wenn du es gesagt hättest, hätte ich es gewusst.).",
           de: "Wünsche mit 'doch/nur', irreale Vergleiche mit 'als ob' (Verb am Ende!) und Vergangenheit mit hätte/wäre + Partizip II.",
         },
         examples: [
@@ -698,7 +698,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
           ["Lust haben auf (+A) / zu", "mögen", "canı istemek", "feel like"],
           ["Schluss machen (mit)", "beenden", "bitirmek / bırakmak", "stop / end"],
           ["in Kontakt treten / bleiben", "kontaktieren", "iletişime geçmek", "get in touch"],
-          ["zur Verfügung stehen / stellen", "verfügbar sein", "emre amade olmak", "be available"],
+          ["zur Verfügung stehen / stellen", "verfügbar sein / bereitstellen", "emre amade olmak / sağlamak", "be / make available"],
           ["einen Termin vereinbaren", "abmachen", "randevu ayarlamak", "arrange an appointment"],
           ["Interesse haben an (+D)", "sich interessieren", "ilgilenmek", "be interested in"],
           ["einen Vorschlag machen", "vorschlagen", "öneri yapmak", "make a suggestion"],
@@ -745,9 +745,9 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
           de: "Alle 4 Leitpunkte ausführlich beantworten! Nach dem Komma in der Anrede klein weiterschreiben (außer Nomen / Sie)!",
         },
         quickList: [
-          { key: "Informell (Du)", value: "Liebe Anna, / Lieber Tom, ... → Viele Grüße / Alles Gute / Bis bald, [İsim]" },
-          { key: "Halbformell (Sie)", value: "Liebe Frau Müller, / Lieber Herr Weber, ... → Mit freundlichen Grüßen / Herzliche Grüße, [Ad Soyad]" },
-          { key: "Formell (Sie)", value: "Sehr geehrte Damen und Herren, ... → Mit freundlichen Grüßen, [Ad Soyad] (VİRGÜL YOK kapanışta!)" },
+          { key: "Informell (Du)", value: "Liebe Anna, / Lieber Tom, ... → Viele Grüße / Alles Gute / Bis bald [İsim] (virgül YOK!)" },
+          { key: "Halbformell (Sie)", value: "Liebe Frau Müller, / Lieber Herr Weber, ... → Mit freundlichen Grüßen / Herzliche Grüße [Ad Soyad] (virgül YOK!)" },
+          { key: "Formell (Sie)", value: "Sehr geehrte Damen und Herren, ... → Mit freundlichen Grüßen [Ad Soyad] (virgül YOK!)" },
           { key: "Başlangıç", value: "vielen Dank für deine/Ihre Nachricht. Ich schreibe dir/Ihnen, weil ..." },
           { key: "Kibar rica / soru", value: "Könnten Sie mir bitte mitteilen, ob ...? / Ich hätte noch eine Frage:" },
           { key: "Özür / Erteleme", value: "Es tut mir sehr leid, dass ... / Leider muss ich den Termin absagen/verschieben." },
@@ -816,7 +816,7 @@ export const CHEAT_TOPICS_PART_2: CheatTopic[] = [
         rows: [
           ["Lesen T1–T3", "Global (5) · Detail (5) · Selektiv (10)", "75 P.", "90 dk (SB ile)"],
           ["Sprachbausteine T1–T2", "MC (10) · Wortkasten (10)", "30 P.", "(dahil)"],
-          ["Hören T1–T3", "Global (5×1) · Detail (10) · Selektiv (5)", "75 P.", "~30 dk"],
+          ["Hören T1–T3", "Global (5) · Detail (10) · Selektiv (5)", "75 P.", "~30 dk"],
           ["Schreiben", "1 Brief / E-Mail (4 Leitpunkte!)", "45 P.", "30 dk"],
           ["Sprechen T1–T3", "Kontakt (15) · Gespräch (30) · Plan (30)", "75 P.", "~15 dk (+20 dk prep)"],
           ["GEÇME BARAJI", "Yazılı ≥ 135 · Sözlü ≥ 45", "180 / 300", "≥ 60%"],

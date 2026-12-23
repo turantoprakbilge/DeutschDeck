@@ -57,7 +57,7 @@ const MATRIX_DATA: Record<
       ["mein", "meine", "mein", "meine"],
       ["meinen", "meine", "mein", "meine"],
       ["meinem", "meiner", "meinem", "meinen (+n)"],
-      ["meines (+s)", "meiner", "meines (+s)", "meiner"],
+      ["meines (+s/es)", "meiner", "meines (+s/es)", "meiner"],
     ],
   },
 };
@@ -650,8 +650,8 @@ export const IrregularVerbsLab: React.FC<LabProps> = ({ lang }) => {
     const q = query.trim().toLowerCase();
     return IRREGULAR_VERBS.filter((v) => {
       if (group !== "all" && v.group !== group) return false;
-      if (auxFilter === "sein" && v.aux !== "sein") return false;
-      if (auxFilter === "haben" && v.aux !== "haben") return false;
+      if (auxFilter === "sein" && v.aux !== "sein" && v.aux !== "h/s") return false;
+      if (auxFilter === "haben" && v.aux !== "haben" && v.aux !== "h/s") return false;
       if (!q) return true;
       return `${v.infinitiv} ${v.praeteritum} ${v.partizipII} ${v.tr} ${v.en}`.toLowerCase().includes(q);
     });
@@ -784,7 +784,10 @@ export const IrregularVerbsLab: React.FC<LabProps> = ({ lang }) => {
                       className="btn btn-ghost btn-sm"
                       style={{ padding: "0.2rem 0.35rem" }}
                       aria-label={`Pronounce ${v.infinitiv}`}
-                      onClick={() => speakGerman(`${v.infinitiv}, ${v.praeteritum}, ${v.aux === "sein" ? "ist" : "hat"} ${v.partizipII}. ${v.example}`)}
+                      onClick={() => {
+                        const auxWord = v.aux === "sein" || (v.aux === "h/s" && /\bist\b/.test(v.example)) ? "ist" : "hat";
+                        speakGerman(`${v.infinitiv}, ${v.praeteritum}, ${auxWord} ${v.partizipII}. ${v.example}`);
+                      }}
                     >
                       <Volume2 size={14} />
                     </button>

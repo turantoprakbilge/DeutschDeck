@@ -59,7 +59,61 @@ const VERB_EXAMPLE_EN: Record<string, string> = {
   lesen: "I read the article.",
   sehen: "Have you seen the film yet?",
   essen: "We ate together.",
+  vergessen: "I forgot my ID card.",
+  geschehen: "What happened here?",
+  fahren: "I went by train.",
+  tragen: "She wore glasses.",
+  waschen: "He washed the car.",
+  einladen: "We invited all our friends.",
+  schlafen: "Did you sleep well?",
+  lassen: "I had my bike repaired.",
+  fallen: "The cup fell on the floor.",
+  laufen: "She ran 5 kilometers.",
+  halten: "The bus didn't stop here.",
+  gehen: "We went for a walk.",
+  kommen: "He arrived on time.",
+  bringen: "He brought me the book.",
+  denken: "I thought of you.",
+  wissen: "I didn't know that.",
+  ziehen: "She moved to Vienna.",
+  verlieren: "I lost my wallet.",
 };
+
+const OPTION_KEYS = ["a", "b", "c", "d"] as const;
+
+function balanceOptions<T extends { key: "a" | "b" | "c" | "d"; text: string }>(
+  id: string,
+  options: T[],
+  answer: "a" | "b" | "c" | "d",
+): { options: Array<{ key: "a" | "b" | "c" | "d"; text: string }>; answer: "a" | "b" | "c" | "d" } {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const rightText = options.find((o) => o.key === answer)?.text;
+  const order = [...options];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    hash = (hash * 1664525 + 1013904223) >>> 0;
+    const j = hash % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const mapped = order.map((o, i) => ({ key: OPTION_KEYS[i] ?? o.key, text: o.text }));
+  return {
+    options: mapped,
+    answer: mapped.find((o) => o.text === rightText)?.key ?? answer,
+  };
+}
+
+function cleanRuleExampleDe(ruleId: string, rawDe: string): string {
+  if (ruleId === "red-checklist") {
+    return "Ich habe alle vier Leitpunkte im Brief beantwortet.";
+  }
+  return rawDe
+    .replace(/\n/g, " ")
+    .replace(/\s*\(NOT:[^)]*\)/gi, "")
+    .replace(/\s*\(ICH\s*=\s*ICH\)/gi, "")
+    .replace(/\s*\(ER\s*≠\s*SCHÜLER\)/gi, "")
+    .replace(/\s*\(Dat\.Pl\s*\+n\)/gi, "")
+    .trim();
+}
 
 function fillQuizSentence(sentence: string, options: Array<{ key: string; text: string }>, answer: string): string {
   const ansText = options.find((o) => o.key === answer)?.text ?? "";
@@ -172,7 +226,8 @@ for (const e of ERROR_SPOT_QUESTIONS) {
   const wrongSentence = e.words.join(" ");
   const fixedWords = [...e.words];
   fixedWords[e.wrongIndex] = e.correctedWord === "(sil)" ? "" : e.correctedWord;
-  const rightSentence = fixedWords.filter(Boolean).join(" ").replace(/\s+([.,?!])/g, "$1");
+  const rightSentence =
+    e.correctedSentence ?? fixedWords.filter(Boolean).join(" ").replace(/\s+([.,?!])/g, "$1");
   traps.push({
     kind: "trap",
     id: `nug-${e.id}`,
@@ -200,7 +255,7 @@ for (const t of CHEAT_TOPICS) {
       accent: t.accent,
       badge: r.badge,
       title: r.title,
-      exampleDe: ex.de.replace(/\n/g, " "),
+      exampleDe: cleanRuleExampleDe(r.id, ex.de),
       exampleEn: ex.en,
       highlight: ex.highlight,
       note: { tr: ex.tr, en: ex.en, de: r.summary.de },
@@ -213,6 +268,7 @@ for (const q of ALL_MC_QUESTIONS) {
   if (!q.sentence) continue;
   const t = topicMap.get(q.topicId);
   const sentence = q.sentence.replace(/\n/g, " ");
+  const balanced = balanceOptions(q.id, q.options, q.answer);
   quizzes.push({
     kind: "quiz",
     id: `nug-${q.id}`,
@@ -221,8 +277,8 @@ for (const q of ALL_MC_QUESTIONS) {
     accent: t?.accent ?? "orange",
     sentence,
     filledDe: fillQuizSentence(sentence, q.options, q.answer),
-    options: q.options,
-    answer: q.answer,
+    options: balanced.options,
+    answer: balanced.answer,
     note: q.explain,
     tip: q.tip,
   });

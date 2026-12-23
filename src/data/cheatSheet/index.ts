@@ -42,6 +42,18 @@ export const ALL_MC_QUESTIONS: McQuestion[] = [
 ];
 
 /** Combine curated flashcards + auto-derived cards from every high-priority rule card. */
+function cleanDerivedExampleDe(ruleId: string, rawDe: string): string {
+  if (ruleId === "red-checklist") {
+    return "Ich habe alle vier Leitpunkte im Brief beantwortet.";
+  }
+  return rawDe
+    .replace(/\s*\(NOT:[^)]*\)/gi, "")
+    .replace(/\s*\(ICH\s*=\s*ICH\)/gi, "")
+    .replace(/\s*\(ER\s*≠\s*SCHÜLER\)/gi, "")
+    .replace(/\s*\(Dat\.Pl\s*\+n\)/gi, "")
+    .trim();
+}
+
 export const ALL_FLASHCARDS: FlashCard[] = (() => {
   const derived: FlashCard[] = [];
   for (const topic of CHEAT_TOPICS) {
@@ -55,7 +67,7 @@ export const ALL_FLASHCARDS: FlashCard[] = (() => {
         frontDe: rule.title,
         frontPrompt: rule.summary.tr,
         backAnswer: rule.tip,
-        exampleDe: ex.de,
+        exampleDe: cleanDerivedExampleDe(rule.id, ex.de),
         tip: `${topic.shortLabel} · ${rule.badge}`,
         explainTr: ex.tr,
         explainEn: ex.en,

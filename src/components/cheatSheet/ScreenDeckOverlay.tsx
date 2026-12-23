@@ -30,6 +30,29 @@ type TvSlide =
   | { kind: "quiz"; topic: string; sentence: string; filledDe: string; options: Array<{ key: string; text: string }>; answer: string; note: string; enNote: string; tip: string }
   | { kind: "flash"; topic: string; front: string; prompt: string; answer: string; de: string; enNote: string; tip: string };
 
+function getVerbAuxWord(aux: string, exampleDe: string): "ist" | "hat" {
+  return aux === "sein" || (aux === "h/s" && /\bist\b/.test(exampleDe)) ? "ist" : "hat";
+}
+
+function balanceOptions(
+  id: string,
+  options: Array<{ key: "a" | "b" | "c" | "d"; text: string }>,
+  answer: "a" | "b" | "c" | "d",
+) {
+  const keys = ["a", "b", "c", "d"] as const;
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const rightText = options.find((o) => o.key === answer)?.text;
+  const order = [...options];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    hash = (hash * 1664525 + 1013904223) >>> 0;
+    const j = hash % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const mapped = order.map((o, i) => ({ key: keys[i] ?? o.key, text: o.text }));
+  return { options: mapped, answer: mapped.find((o) => o.text === rightText)?.key ?? answer };
+}
+
 function fillGap(sentence: string, options: Array<{ key: string; text: string }>, answer: string): string {
   const ansText = options.find((o) => o.key === answer)?.text ?? "";
   if (!ansText || !sentence.includes("___")) return sentence;
@@ -120,7 +143,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         topic: tMap.get(e.topicId)?.shortLabel ?? "B1",
         wrong: e.words.join(" "),
         badWord: e.words[e.wrongIndex],
-        right: fixed.filter(Boolean).join(" ").replace(/\s+([.,?!])/g, "$1"),
+        right: e.correctedSentence ?? fixed.filter(Boolean).join(" ").replace(/\s+([.,?!])/g, "$1"),
         note: e.explain[lang],
         enNote: e.explain.en,
         tip: e.tip,
@@ -164,13 +187,14 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     }));
     const quizzes: TvSlide[] = ALL_MC_QUESTIONS.filter((q) => q.sentence).map((q) => {
       const sentence = (q.sentence ?? "").replace(/\n/g, " ");
+      const balanced = balanceOptions(q.id, q.options, q.answer);
       return {
         kind: "quiz",
         topic: tMap.get(q.topicId)?.shortLabel ?? "B1",
         sentence,
         filledDe: fillGap(sentence, q.options, q.answer),
-        options: q.options,
-        answer: q.answer,
+        options: balanced.options,
+        answer: balanced.answer,
         note: q.explain[lang],
         enNote: q.explain.en,
         tip: q.tip,
@@ -497,7 +521,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         : slide.kind === "quiz"
           ? slide.filledDe
           : slide.kind === "verb"
-            ? `${slide.inf}, ${slide.pres}, ${slide.prat}, ${slide.aux === "sein" ? "ist" : "hat"} ${slide.p2}. ${slide.de}`
+            ? `${slide.inf}, ${slide.pres}, ${slide.prat}, ${getVerbAuxWord(slide.aux, slide.de)} ${slide.p2}. ${slide.de}`
             : slide.de;
     speakGerman(text);
   };
@@ -630,7 +654,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                     <span>→</span>
                     <span>{slide.prat}</span>
                     <span>→</span>
-                    <span>{slide.aux} {slide.p2}</span>
+                    <span>{getVerbAuxWord(slide.aux, slide.de)} {slide.p2}</span>
                   </div>
                   <p className="cs-tv-hero" lang="de">{slide.de}</p>
                 </>

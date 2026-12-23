@@ -53,6 +53,26 @@ interface McQuizRunnerProps {
   onExit?: () => void;
 }
 
+const OPTION_KEYS = ["a", "b", "c", "d"] as const;
+
+function balanceQuestionOptions(q: McQuestion): McQuestion {
+  let hash = 0;
+  for (let i = 0; i < q.id.length; i += 1) {
+    hash = (hash * 31 + q.id.charCodeAt(i)) >>> 0;
+  }
+  const orig = [...q.options];
+  const rightText = orig.find((o) => o.key === q.answer)?.text;
+  const order = [...orig];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    hash = (hash * 1664525 + 1013904223) >>> 0;
+    const j = hash % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const mapped = order.map((o, i) => ({ key: OPTION_KEYS[i] ?? o.key, text: o.text }));
+  const newAnswer = mapped.find((o) => o.text === rightText)?.key ?? q.answer;
+  return { ...q, options: mapped, answer: newAnswer };
+}
+
 export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
   questions,
   title,
@@ -64,13 +84,18 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
 
+  const balancedQuestions = useMemo(
+    () => questions.map(balanceQuestionOptions),
+    [questions],
+  );
+
   useEffect(() => {
     setIdx(0);
     setSelected({});
     setDone(false);
   }, [questions, title]);
 
-  const q = questions[idx];
+  const q = balancedQuestions[idx];
   const userAns = q ? selected[q.id] : undefined;
   const isAnswered = Boolean(userAns);
   const isCorrect = q && userAns ? userAns === q.answer : false;
@@ -78,14 +103,14 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
   const score = useMemo(() => {
     let correct = 0;
     let answered = 0;
-    for (const item of questions) {
+    for (const item of balancedQuestions) {
       if (selected[item.id]) {
         answered += 1;
         if (selected[item.id] === item.answer) correct += 1;
       }
     }
     return { correct, answered };
-  }, [questions, selected]);
+  }, [balancedQuestions, selected]);
 
   if (questions.length === 0) {
     return (
@@ -489,9 +514,11 @@ export const PairMatcherGame: React.FC<PairMatcherProps> = ({ decks, lang, onCom
 
   const handleRightClick = (id: string) => {
     if (!selectedLeft || matchedIds.has(id)) return;
-    if (selectedLeft === id) {
+    const leftItem = deck.pairs.find((p) => p.id === selectedLeft);
+    const rightItem = deck.pairs.find((p) => p.id === id);
+    if (leftItem && rightItem && leftItem.right === rightItem.right) {
       const next = new Set(matchedIds);
-      next.add(id);
+      next.add(selectedLeft);
       setMatchedIds(next);
       setSelectedLeft(null);
       if (next.size === deck.pairs.length) {
@@ -636,22 +663,28 @@ export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lan
         </span>
       </div>
 
-      <div className="cs-error-sentence" lang="de">
-        {q.words.map((word, wi) => {
-          const isWrongTap = pickedWord === wi && wi !== q.wrongIndex;
-          const isFound = foundWrong && wi === q.wrongIndex;
-          return (
-            <button
-              key={`${q.id}-${wi}`}
-              type="button"
-              className={`cs-err-word ${isFound ? "is-found" : isWrongTap ? "is-miss" : ""}`}
-              onClick={() => handleWordClick(wi)}
-            >
-              {isFound && pickedFix === q.correctedWord ? q.correctedWord : word}
-            </button>
-          );
-        })}
-      </div>
+      {pickedFix && q.correctedSentence ? (
+        <div className="cs-quiz-sentence" lang="de" style={{ borderColor: "var(--success)", background: "var(--success-soft)" }}>
+          <span>✓ {q.correctedSentence}</span>
+        </div>
+      ) : (
+        <div className="cs-error-sentence" lang="de">
+          {q.words.map((word, wi) => {
+            const isWrongTap = pickedWord === wi && wi !== q.wrongIndex;
+            const isFound = foundWrong && wi === q.wrongIndex;
+            return (
+              <button
+                key={`${q.id}-${wi}`}
+                type="button"
+                className={`cs-err-word ${isFound ? "is-found" : isWrongTap ? "is-miss" : ""}`}
+                onClick={() => handleWordClick(wi)}
+              >
+                {isFound && pickedFix === q.correctedWord ? q.correctedWord : word}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {pickedWord !== null && !foundWrong && (
         <p style={{ color: "var(--danger)", fontSize: "var(--text-sm)", fontWeight: 600 }}>

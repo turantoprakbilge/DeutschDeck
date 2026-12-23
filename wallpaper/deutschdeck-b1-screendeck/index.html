@@ -1106,9 +1106,10 @@
             /natural|neural|online|florian|seraphina|conrad|katja|google deutsch/i.test(v.name)
           );
           if (!neural) return;
+          const auxWord = slide.aux === "sein" || (slide.aux === "h/s" && /\bist\b/.test(slide.exampleDe || "")) ? "ist" : "hat";
           const text =
             slide.kind === "trap" ? slide.rightSentence :
-            slide.kind === "verb" ? `${slide.infinitiv}, ${slide.praesens}, ${slide.praeteritum}, ${slide.aux === "sein" ? "ist" : "hat"} ${slide.partizipII}. ${slide.exampleDe}` :
+            slide.kind === "verb" ? `${slide.infinitiv}, ${slide.praesens}, ${slide.praeteritum}, ${auxWord} ${slide.partizipII}. ${slide.exampleDe}` :
             slide.kind === "quiz" ? (slide.filledDe || slide.sentence).replace(/___+/g, " ") :
             slide.exampleDe || slide.front || "";
           const u = new SpeechSynthesisUtterance(text);
@@ -1333,7 +1334,7 @@
                 <div class="verb-cell is-main"><span class="verb-lbl">Infinitiv</span><span class="verb-val">${esc(slide.infinitiv)}</span></div>
                 <div class="verb-cell"><span class="verb-lbl">er / sie</span><span class="verb-val">${esc(slide.praesens)}</span></div>
                 <div class="verb-cell"><span class="verb-lbl">Präteritum</span><span class="verb-val">${esc(slide.praeteritum)}</span></div>
-                <div class="verb-cell is-main"><span class="verb-lbl">Partizip II</span><span class="verb-val">${esc(slide.aux === "sein" ? "ist " : "hat ")}${esc(slide.partizipII)}</span></div>
+                <div class="verb-cell is-main"><span class="verb-lbl">Partizip II</span><span class="verb-val">${esc(slide.aux === "sein" || (slide.aux === "h/s" && /\bist\b/.test(slide.exampleDe || "")) ? "ist " : "hat ")}${esc(slide.partizipII)}</span></div>
               </div>
               <div class="hero-german" lang="de">${esc(slide.exampleDe)}</div>
               ${slide.exampleEn ? `<p class="en-note">EN: ${esc(slide.exampleEn)}</p>` : ""}

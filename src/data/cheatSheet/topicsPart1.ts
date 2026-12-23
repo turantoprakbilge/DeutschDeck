@@ -24,7 +24,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
     wallpaperLines: [
       { label: "POS 0 · ADUSO", value: "aber · denn · und · sondern · oder", tag: "pos0" },
       { label: "POS 1 · ADVERB", value: "deshalb · trotzdem · dann · sonst + VERB", tag: "pos1" },
-      { label: "ENDE · NEBENSATZ", value: "weil · obwohl · dass · wenn ... , VERB", tag: "ende" },
+      { label: "ENDE · NEBENSATZ", value: "weil · obwohl · dass · wenn ... VERB (Ende)", tag: "ende" },
       { label: "TeKaMoLo", value: "Temporal → Kausal → Modal → Lokal", tag: "tekamolo" },
     ],
     rules: [
@@ -390,9 +390,9 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
         badge: "Temporal",
         priority: "critical",
         summary: {
-          tr: "'nachdem'de zaman uyumu ZORUNLUDUR! Ana cümle Präteritum ise → nachdem + Plusquamperfekt! Ana cümle Präsens/Perfekt ise → nachdem + Perfekt!",
-          en: "'nachdem' requires tense shifting (anteriority): Präteritum → Plusquamperfekt; Präsens/Perfekt → Perfekt!",
-          de: "Zeitenfolge bei 'nachdem': Hauptsatz Präteritum → nachdem + Plusquamperfekt; Hauptsatz Präsens → nachdem + Perfekt.",
+          tr: "'nachdem'de zaman uyumu ZORUNLUDUR! Ana cümle Präteritum/Perfekt ise → nachdem + Plusquamperfekt! Ana cümle Präsens/Futur ise → nachdem + Perfekt!",
+          en: "'nachdem' requires tense shifting (anteriority): Präteritum/Perfekt → Plusquamperfekt; Präsens/Futur → Perfekt!",
+          de: "Zeitenfolge bei 'nachdem': Hauptsatz Präteritum/Perfekt → nachdem + Plusquamperfekt; Hauptsatz Präsens → nachdem + Perfekt.",
         },
         examples: [
           { de: "Nachdem er gegessen hat, trinkt er einen Espresso.", tr: "Yedikten sonra bir espresso içer. (Perfekt → Präsens)", en: "After he has eaten, he drinks an espresso.", highlight: "gegessen hat, trinkt" },
@@ -400,7 +400,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
           { de: "Seitdem ich in Deutschland wohne, koche ich öfter.", tr: "Almanya'da yaşadığımdan beri daha sık yemek yapıyorum.", en: "Since living in Germany, I cook more often.", highlight: "Seitdem" },
         ],
         pitfall: {
-          tr: "ASLA 'nachdem' ile 'als'ta aynı zamanı kullanma! 'Nachdem ich ankam, schlief ich' → YANLIŞ! 'Nachdem ich angekommen war, schlief ich.'",
+          tr: "ASLA 'nachdem'de iki tarafta aynı geçmiş zamanı kullanma! 'Nachdem ich ankam, schlief ich' → YANLIŞ! 'Nachdem ich angekommen war, schlief ich.'",
           en: "Never pair identical past tenses with 'nachdem': shift the 'nachdem' clause one step earlier!",
           de: "Nie Präteritum + Präteritum bei 'nachdem'! Immer eine Zeitstufe zurückgehen.",
         },
@@ -418,7 +418,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
         },
         examples: [
           { de: "Ich weiß, dass du kommst. / Ich weiß nicht, ob du kommst.", tr: "Geldiğini biliyorum. / Gelip gelmediğini bilmiyorum.", en: "I know that you're coming. / I don't know if you're coming.", highlight: "dass / ob" },
-          { de: "Ich lerne jeden Tag, damit ich die B1-Prüfung bestehe.", tr: "B1 sınavını geçeyim diye her gün çalışıyorum. (amaç)", en: "I study daily so that I pass the B1 exam.", highlight: "damit" },
+          { de: "Ich erkläre es langsam, damit meine Eltern es verstehen.", tr: "Ailem anlasın diye yavaş açıklıyorum. (amaç — farklı özne)", en: "I explain slowly so that my parents understand.", highlight: "damit" },
           { de: "Er sprach so leise, dass niemand ihn verstehen konnte.", tr: "O kadar kısık konuştu ki kimse onu anlayamadı. (sonuç)", en: "He spoke so quietly that nobody could understand him.", highlight: "so leise, dass" },
           { de: "Du sparst Geld, indem du selbst kochst.", tr: "Kendi yemeğini yaparak para biriktirirsin. (yöntem)", en: "You save money by cooking yourself.", highlight: "indem" },
         ],
@@ -488,7 +488,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
           { de: "Sie hat vergessen, früh aufzustehen.", tr: "Erken kalkmayı unuttu. (AYRILABİLİR: auf-zu-stehen!)", en: "She forgot to get up early.", highlight: "aufzustehen" },
         ],
         pitfall: {
-          tr: "İki fiil varsa 'zu' SONDAN BİR ÖNCE, yani mastardan önce gelir: '... um das Buch lesen zu können' / '... sich zu freuen'.",
+          tr: "İki mastar varsa 'zu' sondan bir önce gelir: '... um das Buch lesen zu können'. Ayrılabilir fiillerde ortadadır: 'einzukaufen'!",
           en: "With separable verbs, 'zu' goes INSIDE (einzukaufen). With reflexive verbs, 'sich' stays at the start of the infinitive phrase.",
           de: "Trennbare Verben: 'einzukaufen'! Zweiteilig: 'bezahlen zu müssen'!",
         },
@@ -518,9 +518,9 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
         badge: "Exception",
         priority: "high",
         summary: {
-          tr: "Modalverben, gehen/fahren/kommen, sehen/hören/fühlen, lassen, bleiben, helfen ve lernen fiilleriyle doğrudan yalın mastar gelir — 'zu' YASAK!",
-          en: "Never use 'zu' with modal verbs, motion verbs (gehen/kommen/fahren), perception verbs (sehen/hören), lassen, bleiben, helfen, lernen.",
-          de: "Kein 'zu' nach Modalverben, gehen/fahren/kommen, sehen/hören, lassen, bleiben, helfen und lernen!",
+          tr: "Modalverben, gehen/fahren/kommen, sehen/hören/fühlen, lassen ve bleiben fiilleriyle 'zu' YASAK! (helfen/lernen: kısa ifadede zu yok, uzun cümlede opsiyonel.)",
+          en: "No 'zu' with modal verbs, motion verbs (gehen/kommen/fahren), perception verbs (sehen/hören), lassen, bleiben. (helfen/lernen: bare in short phrases, optional 'zu' in longer ones.)",
+          de: "Kein 'zu' nach Modalverben, gehen/fahren/kommen, sehen/hören, lassen und bleiben (helfen/lernen: kurz ohne 'zu', erweitert oft mit 'zu').",
         },
         examples: [
           { de: "Ich gehe heute einkaufen. (NOT: zu einkaufen!)", tr: "Bugün alışverişe gidiyorum.", en: "I'm going shopping today.", highlight: "gehe ... einkaufen" },
@@ -657,7 +657,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
     },
     wallpaperLines: [
       { label: "FORMÜL", value: "Genus/Numerus (önden) + Kasus (fiilden)", tag: "nom" },
-      { label: "ÖZEL 5 HÂL", value: "Dat.Pl: denen | Gen: dessen / deren / deren", tag: "gen" },
+      { label: "ÖZEL 5 HÂL", value: "Dat.Pl: denen | Gen: dessen (m/n) · deren (f/Pl)", tag: "gen" },
       { label: "PRÄPOSITION", value: "der Freund, mit DEM ich arbeite", tag: "prep" },
       { label: "WAS / WO", value: "alles/nichts/etwas → was | Şehir/Ülke → wo", tag: "conj" },
     ],
@@ -883,8 +883,8 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
     },
     wallpaperLines: [
       { label: "BELİRLİ (der)", value: "Nom.Sg + Akk.f/n → -e | DİĞER HEPSİ → -en!", tag: "adj" },
-      { label: "BELİRSİZ (ein)", value: "Nom/Akk: -er / -e / -es | Dat/Gen/Pl → -en!", tag: "adj" },
-      { label: "NULLARTIKEL", value: "Artikel sonu sıfatı taklit eder (Gen.m/n → -en)", tag: "adj" },
+      { label: "BELİRSİZ (ein)", value: "Nom.Sg: -er/-e/-es · Akk.f/n: -e/-es | Akk.m/Dat/Gen/Pl → -en!", tag: "adj" },
+      { label: "NULLARTIKEL", value: "Sıfat, artikel sonunu taklit eder (Gen.m/n → -en)", tag: "adj" },
       { label: "KOMPARATION", value: "schneller ALS ≠ so schnell WIE | gut-besser-am besten", tag: "conj" },
     ],
     rules: [
@@ -971,7 +971,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
         ],
         footnote: {
           tr: "★ Nullartikel Genitiv m/n'de '-s' zaten isimde olduğu için sıfat '-en' alır: 'trotz starken Regens'!",
-          en: "In Ø Genitive masc/neut, the noun shows '-s', so the adjective takes '-en' (e.g. 'kaltes' → 'kalten Wassers').",
+          en: "In Ø Genitive masc/neut, the noun shows '-s', so the adjective takes '-en' (e.g. 'kaltes Wasser' → 'kalten Wassers').",
           de: "Im Nullartikel-Genitiv m/n trägt das Nomen schon '-s/-es', daher bekommt das Adjektiv '-en'!",
         },
       },

@@ -158,6 +158,7 @@ export interface ErrorSpotQuestion {
   words: string[];
   wrongIndex: number;
   correctedWord: string;
+  correctedSentence?: string;
   options: string[];
   explain: LocalizedText;
   tip: string;

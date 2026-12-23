@@ -83,6 +83,9 @@
     }
 
     body.show-ui { cursor: default; }
+    body.is-wallpaper { cursor: default; }
+    body.is-wallpaper .deck-shell { padding-bottom: var(--wp-safe-bottom, 108px); }
+    body.is-wallpaper .ctrl-btn.is-exit { display: none; }
 
     /* Ambient topic-tinted breathing glow */
     .aura {
@@ -756,7 +759,7 @@
       function updateClock() {
         const now = new Date();
         els.clock.textContent = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-        const target = new Date(examDateStr + "T00:00:00");
+        const target = new Date((window.__ddExamDateOverride || examDateStr) + "T00:00:00");
         const days = Number.isNaN(target.getTime()) ? 30 : Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 86400000));
         els.countdown.textContent = `⏳ B1’e ${days} gün`;
       }
@@ -912,11 +915,12 @@
         document.body.classList.add("show-ui");
         if (uiTimer) clearTimeout(uiTimer);
         uiTimer = setTimeout(() => {
-          if (!state.paused) document.body.classList.remove("show-ui");
+          if (!state.paused && !isWallpaperMode) document.body.classList.remove("show-ui");
         }, 3800);
       }
 
       function exitDeck() {
+        if (isWallpaperMode) return;
         document.title = "DEUTSCHDECK_EXIT";
         try { window.close(); } catch {}
       }
@@ -924,6 +928,7 @@
       window.addEventListener("mousemove", wakeUi);
       window.addEventListener("mousedown", wakeUi);
       window.addEventListener("dblclick", (e) => {
+        if (isWallpaperMode) return;
         if (e.target.closest(".controls") || e.target.closest(".quiz-opt")) return;
         exitDeck();
       });
@@ -955,6 +960,29 @@
         applyUiPrefs();
       });
       els.exitBtn.addEventListener("click", exitDeck);
+
+      // Lively Wallpaper mode integration (called automatically when loaded as desktop wallpaper)
+      let isWallpaperMode = false;
+      function enterWallpaperMode() {
+        if (isWallpaperMode) return;
+        isWallpaperMode = true;
+        document.body.classList.add("is-wallpaper");
+        document.body.classList.add("show-ui");
+      }
+
+      window.livelyPropertyListener = function (name, val) {
+        enterWallpaperMode();
+        if (name === "theme") state.theme = THEMES[val] || "obsidian";
+        else if (name === "lang") state.lang = LANGS[val] || "tr";
+        else if (name === "safeBottomPx") document.documentElement.style.setProperty("--wp-safe-bottom", `${Number(val) || 108}px`);
+        else if (name === "paused") state.paused = Boolean(val);
+        else if (name === "examDate" && typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+          window.__ddExamDateOverride = val.trim();
+        }
+        applyUiPrefs();
+        updateClock();
+        renderSlide();
+      };
 
       // Smooth RAF loop for countdown progress + auto-reveal + slide change
       let last = performance.now();

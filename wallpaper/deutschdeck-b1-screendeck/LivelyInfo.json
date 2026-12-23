@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.2.1.0",
+  "Title": "DeutschDeck · B1 Ambient Screen-Deck (363 Giant Slides)",
+  "Thumbnail": "thumbnail.png",
+  "Preview": "thumbnail.png",
+  "Desc": "Giant couch-readable telc Deutsch B1 passive learning slide deck (363 slides): exam traps (✗ vs ✓), bite-sized rule nuggets, auto-revealing quick quizzes, Doppelkonnektoren pairs, irregular verb triples, flashcards, soft OLED pixel-shift, live clock & exam countdown.",
+  "Author": "DeutschDeck",
+  "License": "MIT",
+  "Contact": "https://github.com/turantoprakbilge/DeutschDeck",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "",
+  "IsAbsolutePath": false
+}

@@ -1,0 +1,32 @@
+{
+  "theme": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Theme",
+    "items": ["Obsidian (OLED Dark)", "Mordor Ember", "Paper (Light)"]
+  },
+  "lang": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Explanation Language",
+    "items": ["Türkçe (TR)", "English (EN)", "Deutsch (DE)"]
+  },
+  "paused": {
+    "type": "checkbox",
+    "value": false,
+    "text": "Pause Auto-Slide"
+  },
+  "safeBottomPx": {
+    "type": "slider",
+    "min": 32,
+    "max": 160,
+    "step": 8,
+    "value": 108,
+    "text": "Taskbar Bottom Margin (px)"
+  },
+  "examDate": {
+    "type": "textbox",
+    "value": "2027-01-23",
+    "text": "Exam Date (YYYY-MM-DD)"
+  }
+}

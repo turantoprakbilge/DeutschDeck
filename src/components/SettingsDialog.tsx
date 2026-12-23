@@ -193,7 +193,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const handlePreviewVoice = async () => {
     setPreviewingVoice(true);
     const sampleText =
-      "Guten Tag! Willkommen bei Mellon B1. Heute üben wir gemeinsam für deine telc Deutsch B1-Prüfung!";
+      "Guten Tag! Willkommen bei DeutschDeck. Heute üben wir gemeinsam für deine telc Deutsch B1-Prüfung!";
     try {
       if (IS_STATIC_MODE) {
         const started = speakGermanInBrowser(sampleText, {
@@ -254,7 +254,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `mellon-b1-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `deutschdeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       onToast("Backup JSON exported", "success");
@@ -376,7 +376,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   className="input"
                   value={aiProxyUrl}
                   onChange={(e) => setAiProxyUrl(e.target.value)}
-                  placeholder="https://mellon-b1-ai.<account>.workers.dev"
+                  placeholder="https://deutschdeck-ai.<account>.workers.dev"
                 />
                 <span style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
                   Connect your deployed Cloudflare Worker / Render proxy holding your GEMINI_API_KEY so visitors get AI out of the box.

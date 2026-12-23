@@ -140,7 +140,10 @@ function parseJson<T>(raw: SQLOutputValue, fallback: T): T {
 }
 
 export function openDatabase(dbPath?: string): DatabaseSync {
-  const resolved = dbPath ?? path.resolve(process.cwd(), "data", "mellon-b1.sqlite");
+  const defaultPath = path.resolve(process.cwd(), "data", "deutschdeck.sqlite");
+  const legacyPath = path.resolve(process.cwd(), "data", "mellon-b1.sqlite");
+  const resolved =
+    dbPath ?? (!fs.existsSync(defaultPath) && fs.existsSync(legacyPath) ? legacyPath : defaultPath);
   if (resolved !== ":memory:") {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
   }

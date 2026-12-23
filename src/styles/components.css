@@ -1,4 +1,4 @@
-/* Mellon B1 v3 — Full-Width Tactile Storybook System (Rivendell & Mordor) */
+/* DeutschDeck — Full-Width Layout & Component System (Broadsheet & Carbon + optional Storybook) */
 
 /* App Shell & Sticky Header */
 .app-shell {
@@ -2152,6 +2152,14 @@ details.scriptorium-details[open] > summary {
    Standard Mode (Broadsheet × Hardware Instrument — SignalDeck / SchnappDeck)
    Activated when LOTR theme is disabled (html[data-style="standard"])
    ========================================================================= */
+
+.brand-logo-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: block;
+}
 
 .brand-standard-mark {
   width: 34px;

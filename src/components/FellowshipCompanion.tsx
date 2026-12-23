@@ -85,10 +85,10 @@ export const CHARACTER_META: Record<
     scale: 1.2,
   },
   crest: {
-    src: assetUrl("art/shire-crest.jpg"),
-    name: "Mellon B1",
-    role: "Fellowship Crest",
-    scale: 1.14,
+    src: assetUrl("logo.svg"),
+    name: "DeutschDeck",
+    role: "DeutschDeck Crest",
+    scale: 1.0,
   },
   "elven-queen": {
     src: assetUrl("art/elven-queen.jpg"),

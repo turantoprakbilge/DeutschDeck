@@ -8,14 +8,14 @@ if (!(Test-Path $csc)) {
     throw "csc.exe not found at $csc"
 }
 
-$ico = Join-Path $desktopDir 'mellon.ico'
-$png = Join-Path $desktopDir 'mellon-256.png'
-$manifest = Join-Path $desktopDir 'mellon.manifest'
-$src = Join-Path $desktopDir 'MellonB1.cs'
-$out = Join-Path $repoDir 'MellonB1.exe'
+$ico = Join-Path $desktopDir 'deutschdeck.ico'
+$png = Join-Path $desktopDir 'deutschdeck-256.png'
+$manifest = Join-Path $desktopDir 'deutschdeck.manifest'
+$src = Join-Path $desktopDir 'DeutschDeck.cs'
+$out = Join-Path $repoDir 'DeutschDeck.exe'
 
 if (!(Test-Path $ico) -or !(Test-Path $png)) {
-    Write-Host "Generating Mellon B1 icon assets..." -ForegroundColor Cyan
+    Write-Host "Generating DeutschDeck icon assets..." -ForegroundColor Cyan
     & (Join-Path $desktopDir 'generate-icon.ps1')
 }
 
@@ -25,10 +25,10 @@ if (Test-Path $manifest) {
 }
 if (Test-Path $ico) {
     $extraArgs += "/win32icon:$ico"
-    $extraArgs += "/resource:$ico,MellonB1.mellon.ico"
+    $extraArgs += "/resource:$ico,DeutschDeck.deutschdeck.ico"
 }
 if (Test-Path $png) {
-    $extraArgs += "/resource:$png,MellonB1.mellon-256.png"
+    $extraArgs += "/resource:$png,DeutschDeck.deutschdeck-256.png"
 }
 
 & $csc /target:winexe /optimize+ /platform:anycpu /out:$out @extraArgs `

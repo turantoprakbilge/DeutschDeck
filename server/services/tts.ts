@@ -41,7 +41,9 @@ const DEFAULT_AUDIO_CACHE_DIR = path.resolve(process.cwd(), "data", "audio-cache
 const CACHE_KEY_PREFIX = "v2-96k";
 
 function getAudioCacheDir(): string {
-  const envDir = process.env.MELLON_AUDIO_CACHE_DIR?.trim();
+  const envDir =
+    process.env.DEUTSCHDECK_AUDIO_CACHE_DIR?.trim() ||
+    process.env.MELLON_AUDIO_CACHE_DIR?.trim();
   return envDir ? path.resolve(envDir) : DEFAULT_AUDIO_CACHE_DIR;
 }
 

@@ -6,7 +6,7 @@ const PORT = Number.parseInt(process.env.PORT ?? "3847", 10);
 const { app, db } = createApp();
 
 const server = app.listen(PORT, HOST, () => {
-  console.log(`Mellon B1 server listening on http://${HOST}:${PORT}`);
+  console.log(`DeutschDeck server listening on http://${HOST}:${PORT}`);
 });
 
 function shutdown(): void {

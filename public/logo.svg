@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="DeutschDeck Logo">
+  <defs>
+    <linearGradient id="dd-chassis" x1="20" y1="12" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1D1A" />
+      <stop offset="55%" stop-color="#141412" />
+      <stop offset="100%" stop-color="#0B0B0A" />
+    </linearGradient>
+    <linearGradient id="dd-rim" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4A463F" />
+      <stop offset="100%" stop-color="#22201C" />
+    </linearGradient>
+    <pattern id="dd-dots" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.4" fill="#F4F1EA" fill-opacity="0.06" />
+    </pattern>
+  </defs>
+
+  <!-- Matte Carbon Hardware Chassis -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#dd-chassis)" stroke="url(#dd-rim)" stroke-width="4" />
+  <!-- Subtle Broadsheet Dot Grid -->
+  <rect x="20" y="20" width="216" height="216" rx="34" fill="url(#dd-dots)" />
+  <!-- Recessed Inner Hairline Frame -->
+  <rect x="24" y="24" width="208" height="208" rx="30" stroke="#F4F1EA" stroke-opacity="0.09" stroke-width="2" />
+
+  <!-- Top Telemetry Bar: International Orange Signal LED + Hairline -->
+  <rect x="46" y="48" width="22" height="10" rx="2" fill="#FF4D1C" />
+  <rect x="78" y="52" width="132" height="2" fill="#F4F1EA" fill-opacity="0.22" />
+  <circle cx="204" cy="53" r="4" fill="#F4F1EA" fill-opacity="0.35" />
+
+  <!-- Bold Geometric B1 Mark -->
+  <text
+    x="116"
+    y="156"
+    text-anchor="middle"
+    font-family="'Space Grotesk', 'Segoe UI', system-ui, sans-serif"
+    font-size="112"
+    font-weight="700"
+    letter-spacing="-5"
+    fill="#F4F1EA"
+  >B1</text>
+
+  <!-- Precision International Orange Cursor / Signal Block -->
+  <rect x="184" y="136" width="24" height="20" rx="2" fill="#FF4D1C" />
+
+  <!-- Recessed Lower Instrument Tray: Subtle D/DE Hardware Accent Stripes -->
+  <rect x="46" y="190" width="164" height="12" rx="2" fill="#080807" stroke="#F4F1EA" stroke-opacity="0.1" stroke-width="1" />
+  <rect x="48" y="192" width="52" height="8" rx="1" fill="#2A2825" />
+  <rect x="102" y="192" width="52" height="8" rx="1" fill="#FF4D1C" />
+  <rect x="156" y="192" width="52" height="8" rx="1" fill="#F59E0B" />
+</svg>

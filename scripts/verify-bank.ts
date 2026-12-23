@@ -384,7 +384,7 @@ checkUniqueIds("writing", ALL_WRITING_PROMPTS.map((w) => w.id));
 checkUniqueIds("speaking", ALL_SPEAKING_SCENARIOS.map((s) => s.id));
 
 // Print summary table
-console.log("\n=== Mellon B1 Content Bank Verification ===");
+console.log("\n=== DeutschDeck Content Bank Verification ===");
 console.table([
   { Metric: "Mock Exams", Count: MOCK_EXAMS.length, Target: "6" },
   { Metric: "Exam Objective Items", Count: examObjectiveTotal, Target: "360 (60 each)" },

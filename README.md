@@ -1,20 +1,26 @@
-# Mellon B1
+<p align="center">
+  <img src="public/logo.svg" width="96" height="96" alt="DeutschDeck Logo" />
+</p>
 
-Mellon B1 is an independent practice app for the telc Deutsch B1 exam, built with Google Antigravity.
+<h1 align="center">DeutschDeck</h1>
 
-[Open the live app](https://turantoprakbilge.github.io/mellon-b1/)
+<p align="center">
+  Independent practice studio for the <strong>telc Deutsch B1</strong> exam — built with Google Antigravity.<br/>
+  <a href="https://turantoprakbilge.github.io/DeutschDeck/">Open the live app</a>
+</p>
+
+---
 
 ## Practice
 
-- Work through reading, listening, writing, speaking, and language-elements exercises.
-- Take mock exams and revisit mistakes in the review ledger.
-- Listen to prerecorded German audio in the listening exercises.
-
-The app uses React, TypeScript, and Vite. Its public practice site runs on GitHub Pages.
+- Work through reading (`Lesen`), listening (`Hören`), writing (`Schreiben`), speaking (`Sprechen`), and language-elements (`Sprachbausteine`) exercises.
+- Take full 300-point mock exams and revisit mistakes in the spaced-repetition review ledger.
+- Listen to prerecorded D-A-CH German neural audio in listening exercises.
+- Matches the **Broadsheet & Carbon** design language of `SignalDeck` and `SchnappDeck` by default, with an optional **`LOTR` / `STUDIO`** toggle in the header and Settings.
 
 ## Run as a Windows desktop app
 
-Double-click `MellonB1.exe` in the repository root to launch Mellon B1 in its own desktop window with a system tray icon (matching the portable pattern used in `Pulse`).
+Double-click `DeutschDeck.exe` in the repository root to launch DeutschDeck in its own desktop window with a system tray icon (matching the portable pattern used in `Pulse`).
 
 - **With Node.js 22.5+ in this repo:** Launches the full local studio (`Express` + `node:sqlite` + local `agy` AI + live Edge Neural German voices) bound to `127.0.0.1` and opens a dedicated borderless app window. If dependencies or `dist/` are missing, a first-time setup dialog offers to install and build automatically.
 - **Standalone / without Node.js:** If run next to a static `web/` bundle, serves it from a built-in local HTTP server with MP3 range support; if copied by itself, opens the live hosted app inside a dedicated desktop app window.
@@ -26,7 +32,7 @@ Create a Desktop shortcut (add `-StartMenu` to also pin it to the Start Menu):
 powershell -ExecutionPolicy Bypass -File .\create-shortcut.ps1 -StartMenu
 ```
 
-Rebuild `MellonB1.exe` (and regenerate `desktop/mellon.ico` if missing) with the built-in Windows .NET Framework compiler:
+Rebuild `DeutschDeck.exe` (and regenerate `desktop/deutschdeck.ico` if missing) with the built-in Windows .NET Framework compiler:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\desktop\build.ps1

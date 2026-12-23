@@ -1,10 +1,10 @@
 @echo off
-title Mellon B1 — telc Deutsch B1 Scriptorium
+title DeutschDeck — telc Deutsch B1 Studio
 cd /d "%~dp0"
 if not exist "dist\index.html" (
-  echo Building Mellon B1...
+  echo Building DeutschDeck...
   call npm.cmd run build
 )
-echo Starting Mellon B1 at http://127.0.0.1:3847 ...
+echo Starting DeutschDeck at http://127.0.0.1:3847 ...
 start "" "http://127.0.0.1:3847"
 call npm.cmd start

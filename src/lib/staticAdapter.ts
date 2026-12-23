@@ -97,7 +97,8 @@ export class ApiError extends Error {
   }
 }
 
-export const STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
+export const STATIC_STORAGE_KEY = "deutschdeck-static-state-v1";
+const LEGACY_STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
 
 export const CLOUD_AI_MODELS: Array<{ id: string; label: string }> = [
   { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Cloud Default)" },
@@ -300,7 +301,9 @@ function loadState(): StaticState {
     return memoryFallbackState ?? defaults;
   }
   try {
-    const raw = window.localStorage.getItem(STATIC_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STATIC_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STATIC_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<StaticState>;
     if (!parsed || typeof parsed !== "object") return defaults;

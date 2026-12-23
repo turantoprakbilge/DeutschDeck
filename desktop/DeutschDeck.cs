@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,7 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace MellonB1Desktop
+namespace DeutschDeckDesktop
 {
     internal enum LaunchMode
     {
@@ -22,8 +22,8 @@ namespace MellonB1Desktop
 
     internal static class Program
     {
-        private const string HostedUrl = "https://turantoprakbilge.github.io/mellon-b1/";
-        private const string MutexName = "Global\\MellonB1Studio_SingleInstance";
+        private const string HostedUrl = "https://turantoprakbilge.github.io/DeutschDeck/";
+        private const string MutexName = "Global\\DeutschDeck_SingleInstance";
         private static readonly int[] PreferredPorts = new int[] { 3847, 3857, 3867, 3877 };
 
         private static volatile bool _running = true;
@@ -100,8 +100,8 @@ namespace MellonB1Desktop
         [STAThread]
         static int Main(string[] args)
         {
-            _logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MellonB1");
-            _appLogFile = Path.Combine(_logDir, "mellon-b1.log");
+            _logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeutschDeck");
+            _appLogFile = Path.Combine(_logDir, "deutschdeck.log");
             _serverLogFile = Path.Combine(_logDir, "server.log");
             _sessionFile = Path.Combine(_logDir, "session.txt");
 
@@ -196,7 +196,7 @@ namespace MellonB1Desktop
                         }
                     }
                     catch { }
-                    MessageBox.Show("Mellon B1 is already running. Check your system tray.", "Mellon B1", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("DeutschDeck is already running. Check your system tray.", "DeutschDeck", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
 
@@ -231,10 +231,10 @@ namespace MellonB1Desktop
                             return 1;
                         }
                         string msg = _nodePath == null
-                            ? "Node.js 22.5 or newer was not found on this PC.\n\nYou can still open the full Mellon B1 web app in a dedicated desktop window, or install Node.js for the local Express/SQLite/agy backend."
-                            : "Your installed Node.js version is older than 22.5 (required for built-in node:sqlite).\n\nYou can open the hosted Mellon B1 desktop window instead, or update Node.js.";
+                            ? "Node.js 22.5 or newer was not found on this PC.\n\nYou can still open the full DeutschDeck web app in a dedicated desktop window, or install Node.js for the local Express/SQLite/agy backend."
+                            : "Your installed Node.js version is older than 22.5 (required for built-in node:sqlite).\n\nYou can open the hosted DeutschDeck desktop window instead, or update Node.js.";
                         DialogResult dr = ShowChoiceDialog(
-                            "Mellon B1 — Node.js Runtime",
+                            "DeutschDeck — Node.js Runtime",
                             msg,
                             "Open Live Web App Window",
                             "Download Node.js",
@@ -266,8 +266,8 @@ namespace MellonB1Desktop
                         if (!hasTsx)
                         {
                             DialogResult dr = ShowChoiceDialog(
-                                "Mellon B1 — First-Time Setup",
-                                "This Mellon B1 folder has not been initialized yet (missing node_modules).\n\nInstall dependencies and build the local studio now, or open the live web app in a dedicated desktop window?",
+                                "DeutschDeck — First-Time Setup",
+                                "This DeutschDeck folder has not been initialized yet (missing node_modules).\n\nInstall dependencies and build the local studio now, or open the live web app in a dedicated desktop window?",
                                 "Install & Build Local Studio",
                                 "Open Live Web App Window",
                                 "Cancel"
@@ -394,7 +394,7 @@ namespace MellonB1Desktop
                     LaunchAppWindow(_appUrl);
                 }
 
-                ShowTrayBalloon("Mellon B1 is running in the system tray. Right-click the icon for options or to quit.");
+                ShowTrayBalloon("DeutschDeck is running in the system tray. Right-click the icon for options or to quit.");
 
                 Application.Run();
                 StopBackends();
@@ -604,12 +604,12 @@ namespace MellonB1Desktop
             string tsxCli = Path.Combine(repoDir, "node_modules", "tsx", "dist", "cli.mjs");
             if (!File.Exists(tsxCli))
             {
-                ReportError("Could not find tsx CLI at:\n" + tsxCli + "\n\nPlease run 'npm ci' inside the Mellon B1 folder.");
+                ReportError("Could not find tsx CLI at:\n" + tsxCli + "\n\nPlease run 'npm ci' inside the DeutschDeck folder.");
                 return false;
             }
 
             RotateLogIfLarge(_serverLogFile);
-            AppendServerLog("=== Starting Mellon B1 local server on http://127.0.0.1:" + port + " (" + DateTime.Now.ToString("s") + ") ===");
+            AppendServerLog("=== Starting DeutschDeck local server on http://127.0.0.1:" + port + " (" + DateTime.Now.ToString("s") + ") ===");
 
             ProcessStartInfo psi = new ProcessStartInfo(nodePath, "\"" + tsxCli + "\" server/index.ts");
             psi.WorkingDirectory = repoDir;
@@ -641,7 +641,7 @@ namespace MellonB1Desktop
             }
             catch (Exception ex)
             {
-                ReportError("Failed to start Mellon B1 server:\n" + ex.Message);
+                ReportError("Failed to start DeutschDeck server:\n" + ex.Message);
                 return false;
             }
 
@@ -656,7 +656,7 @@ namespace MellonB1Desktop
             {
                 if (proc.HasExited)
                 {
-                    ReportError("Mellon B1 server exited early (code " + proc.ExitCode + ").\n\nRecent log:\n" + ReadTail(_serverLogFile, 12));
+                    ReportError("DeutschDeck server exited early (code " + proc.ExitCode + ").\n\nRecent log:\n" + ReadTail(_serverLogFile, 12));
                     return false;
                 }
                 if (CheckHealth(healthUrl))
@@ -667,7 +667,7 @@ namespace MellonB1Desktop
             }
 
             StopNodeServer();
-            ReportError("Timed out waiting for Mellon B1 server at " + healthUrl + ".\n\nRecent log:\n" + ReadTail(_serverLogFile, 12));
+            ReportError("Timed out waiting for DeutschDeck server at " + healthUrl + ".\n\nRecent log:\n" + ReadTail(_serverLogFile, 12));
             return false;
         }
 
@@ -1025,7 +1025,7 @@ namespace MellonB1Desktop
         {
             ContextMenuStrip menu = new ContextMenuStrip();
 
-            ToolStripMenuItem openItem = new ToolStripMenuItem("Open Mellon B1");
+            ToolStripMenuItem openItem = new ToolStripMenuItem("Open DeutschDeck");
             openItem.Font = new Font(openItem.Font, FontStyle.Bold);
             openItem.Click += delegate { LaunchAppWindow(_appUrl); };
 
@@ -1090,7 +1090,7 @@ namespace MellonB1Desktop
                     if (ok)
                     {
                         WriteSessionFile();
-                        ShowTrayBalloon("Mellon B1 local server restarted on port " + _port + ".");
+                        ShowTrayBalloon("DeutschDeck local server restarted on port " + _port + ".");
                     }
                     if (_trayIcon != null && _trayIcon.ContextMenuStrip != null)
                     {
@@ -1107,7 +1107,7 @@ namespace MellonB1Desktop
                 });
             };
 
-            ToolStripMenuItem quitItem = new ToolStripMenuItem("Quit Mellon B1");
+            ToolStripMenuItem quitItem = new ToolStripMenuItem("Quit DeutschDeck");
             quitItem.Click += delegate { Shutdown(); };
 
             menu.Items.Add(openItem);
@@ -1127,7 +1127,7 @@ namespace MellonB1Desktop
 
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = BuildTrayIcon();
-            _trayIcon.Text = "Mellon B1 — telc Deutsch B1 Studio";
+            _trayIcon.Text = "DeutschDeck — telc Deutsch B1 Studio";
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.Visible = true;
             _trayIcon.DoubleClick += delegate { LaunchAppWindow(_appUrl); };
@@ -1152,7 +1152,7 @@ namespace MellonB1Desktop
             {
                 if (_trayIcon != null && _trayIcon.Visible)
                 {
-                    _trayIcon.ShowBalloonTip(2500, "Mellon B1", message, ToolTipIcon.Info);
+                    _trayIcon.ShowBalloonTip(2500, "DeutschDeck", message, ToolTipIcon.Info);
                 }
             }
             catch { }
@@ -1208,9 +1208,9 @@ namespace MellonB1Desktop
             try
             {
                 string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
-                string diskIco = Path.Combine(exeDir, "desktop", "mellon.ico");
+                string diskIco = Path.Combine(exeDir, "desktop", "deutschdeck.ico");
                 if (File.Exists(diskIco)) return File.ReadAllBytes(diskIco);
-                using (Stream rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("MellonB1.mellon.ico"))
+                using (Stream rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("DeutschDeck.deutschdeck.ico"))
                 {
                     if (rs != null)
                     {
@@ -1233,7 +1233,7 @@ namespace MellonB1Desktop
             {
                 try
                 {
-                    string icoFile = Path.Combine(_logDir, "mellon.ico");
+                    string icoFile = Path.Combine(_logDir, "deutschdeck.ico");
                     byte[] icoBytes = GetEmbeddedIcoBytes();
                     if (icoBytes != null)
                     {
@@ -1258,7 +1258,7 @@ namespace MellonB1Desktop
                             StringBuilder sb = new StringBuilder(128);
                             GetWindowText(hWnd, sb, sb.Capacity);
                             string title = sb.ToString();
-                            if (title.StartsWith("Mellon B1", StringComparison.OrdinalIgnoreCase))
+                            if (title.StartsWith("DeutschDeck", StringComparison.OrdinalIgnoreCase))
                             {
                                 if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
                                 if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
@@ -1325,7 +1325,7 @@ namespace MellonB1Desktop
             }
             catch (Exception ex)
             {
-                ReportError("Could not launch Mellon B1 window:\n" + ex.Message);
+                ReportError("Could not launch DeutschDeck window:\n" + ex.Message);
             }
         }
 
@@ -1400,7 +1400,7 @@ namespace MellonB1Desktop
         private static bool RunSetupDialog(string repoDir, bool runInstall, bool runBuild)
         {
             Form form = new Form();
-            form.Text = "Mellon B1 — First-Time Setup";
+            form.Text = "DeutschDeck — First-Time Setup";
             form.Size = new Size(640, 400);
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
             form.MaximizeBox = false;
@@ -1411,8 +1411,8 @@ namespace MellonB1Desktop
 
             Label header = new Label();
             header.Text = runInstall
-                ? "Installing dependencies and building Mellon B1..."
-                : "Building Mellon B1 web interface...";
+                ? "Installing dependencies and building DeutschDeck..."
+                : "Building DeutschDeck web interface...";
             header.Location = new Point(20, 16);
             header.Size = new Size(585, 26);
             header.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
@@ -1486,7 +1486,7 @@ namespace MellonB1Desktop
                             bar.Value = ok ? 100 : 0;
                             if (ok)
                             {
-                                header.Text = "Setup complete. Launching Mellon B1...";
+                                header.Text = "Setup complete. Launching DeutschDeck...";
                                 form.DialogResult = DialogResult.OK;
                                 form.Close();
                             }
@@ -1548,7 +1548,7 @@ namespace MellonB1Desktop
             }
             else
             {
-                MessageBox.Show(message, "Mellon B1", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(message, "DeutschDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

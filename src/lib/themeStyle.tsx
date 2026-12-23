@@ -2,15 +2,18 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 
 export type ThemeStyle = "standard" | "lotr";
 
-export const THEME_STYLE_STORAGE_KEY = "mellon-theme-style";
+export const THEME_STYLE_STORAGE_KEY = "deutschdeck-theme-style";
+const LEGACY_THEME_STYLE_STORAGE_KEY = "mellon-theme-style";
 
 export function loadStoredThemeStyle(): ThemeStyle {
-  if (typeof window === "undefined") return "lotr";
+  if (typeof window === "undefined") return "standard";
   try {
-    const stored = window.localStorage.getItem(THEME_STYLE_STORAGE_KEY);
-    return stored === "standard" ? "standard" : "lotr";
+    const stored =
+      window.localStorage.getItem(THEME_STYLE_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_THEME_STYLE_STORAGE_KEY);
+    return stored === "lotr" ? "lotr" : "standard";
   } catch {
-    return "lotr";
+    return "standard";
   }
 }
 
@@ -80,8 +83,8 @@ interface ThemeStyleContextValue {
 }
 
 const ThemeStyleContext = createContext<ThemeStyleContextValue>({
-  themeStyle: "lotr",
-  isStandard: false,
+  themeStyle: "standard",
+  isStandard: true,
   setThemeStyle: () => {},
   toggleThemeStyle: () => {},
 });
@@ -107,8 +110,8 @@ export const ThemeStyleProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     document.documentElement.dataset.style = themeStyle;
     document.title =
       themeStyle === "standard"
-        ? "Mellon B1 — telc Deutsch B1 Studio"
-        : "Mellon B1 — Rivendell & Mordor telc Deutsch B1 Studio";
+        ? "DeutschDeck — telc Deutsch B1 Studio"
+        : "DeutschDeck — Storybook telc Deutsch B1 Studio";
   }, [themeStyle]);
 
   return (

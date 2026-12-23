@@ -60,7 +60,9 @@ export const App: React.FC = () => {
   const [view, setView] = useState<ViewId>(getInitialView);
   const [studioTab, setStudioTab] = useState<StudioTab>("lesen");
   const [theme, setTheme] = useState<ThemeId>(() => {
-    const stored = window.localStorage.getItem("mellon-theme");
+    const stored =
+      window.localStorage.getItem("deutschdeck-theme") ??
+      window.localStorage.getItem("mellon-theme");
     return stored === "moria" ? "moria" : "parchment";
   });
 
@@ -98,7 +100,7 @@ export const App: React.FC = () => {
   const applyTheme = useCallback((next: ThemeId) => {
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    window.localStorage.setItem("mellon-theme", next);
+    window.localStorage.setItem("deutschdeck-theme", next);
   }, []);
 
   useEffect(() => {
@@ -129,7 +131,7 @@ export const App: React.FC = () => {
       setLoadError(
         err instanceof Error
           ? err.message
-          : "Cannot reach the Mellon B1 local server (expected at http://127.0.0.1:3847).",
+          : "Cannot reach the DeutschDeck local server (expected at http://127.0.0.1:3847).",
       );
     } finally {
       setLoading(false);
@@ -249,20 +251,17 @@ export const App: React.FC = () => {
             type="button"
             className="brand-button"
             onClick={() => navigate("map")}
-            aria-label="Mellon B1 Home"
+            aria-label="DeutschDeck Home"
           >
-            {isStandard ? (
-              <span className="brand-standard-mark" aria-hidden="true">
-                B1
-              </span>
-            ) : (
-              <span className="brand-crest-ring">
-                <img src={assetUrl("art/shire-crest.jpg")} alt="" aria-hidden="true" />
-              </span>
-            )}
+            <img
+              src={assetUrl("logo.svg")}
+              alt=""
+              aria-hidden="true"
+              className="brand-logo-badge"
+            />
             <span className="brand-wordmark">
-              <span className="brand-title">Mellon B1</span>
-              <span className="brand-sub">{isStandard ? "telc Deutsch B1" : "telc Storybook"}</span>
+              <span className="brand-title">DeutschDeck</span>
+              <span className="brand-sub">{isStandard ? "telc Deutsch B1" : "Storybook Mode"}</span>
             </span>
           </button>
 
@@ -389,7 +388,7 @@ export const App: React.FC = () => {
           <section className="card stack" style={{ maxWidth: 640, margin: "var(--space-10) auto" }}>
             <div className="row" style={{ color: "var(--danger)" }}>
               <AlertCircle size={22} aria-hidden="true" />
-              <h1 className="card-title">Mellon B1 Server Unreachable</h1>
+              <h1 className="card-title">DeutschDeck Server Unreachable</h1>
             </div>
             <p style={{ color: "var(--ink-muted)" }}>{loadError}</p>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-subtle)" }}>
@@ -472,11 +471,11 @@ export const App: React.FC = () => {
       <footer className="app-footer">
         {isStandard
           ? IS_STATIC_MODE
-            ? `Mellon B1 · Broadsheet & Carbon Edition · telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
-            : `Mellon B1 · Broadsheet & Carbon Edition · Local telc Deutsch B1 Studio powered by agy (${modelShort})`
+            ? `DeutschDeck · Broadsheet & Carbon Edition · telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
+            : `DeutschDeck · Broadsheet & Carbon Edition · Local telc Deutsch B1 Studio powered by agy (${modelShort})`
           : IS_STATIC_MODE
-            ? `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
-            : `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`}
+            ? `DeutschDeck · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
+            : `DeutschDeck · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`}
       </footer>
 
       {/* Floating Meister Gandor AI Mentor Dock */}

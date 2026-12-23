@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: mellon-b1
+    name: deutschdeck
     runtime: node
     plan: free
     buildCommand: npm install && npm run build

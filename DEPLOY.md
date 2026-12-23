@@ -1,10 +1,10 @@
-# Deploying Mellon B1
+# Deploying DeutschDeck
 
-Mellon B1 runs statically on GitHub Pages with prebuilt neural German audio, and can connect to a hosted Gemini API backend so AI grading, mentoring, speaking evaluation, and custom drills work for every visitor without pasting an API key in Settings.
+DeutschDeck runs statically on GitHub Pages with prebuilt neural German audio, and can connect to a hosted Gemini API backend so AI grading, mentoring, speaking evaluation, and custom drills work for every visitor without pasting an API key in Settings.
 
 ## Live Site
 
-- **GitHub Pages:** https://turantoprakbilge.github.io/mellon-b1/
+- **GitHub Pages:** https://turantoprakbilge.github.io/DeutschDeck/
 
 ---
 
@@ -18,12 +18,12 @@ npx.cmd wrangler secret put GEMINI_API_KEY
 npx.cmd wrangler deploy
 ```
 
-Copy the deployed Worker URL (for example, `https://mellon-b1-ai.<your-subdomain>.workers.dev`).
+Copy the deployed Worker URL (for example, `https://deutschdeck-ai.<your-subdomain>.workers.dev`).
 
 Verify health:
 
 ```powershell
-curl.exe https://mellon-b1-ai.<your-subdomain>.workers.dev/api/health
+curl.exe https://deutschdeck-ai.<your-subdomain>.workers.dev/api/health
 ```
 
 > Allowed origins are configured in `ai-proxy/wrangler.toml` under `[vars].ALLOWED_ORIGINS`.
@@ -35,14 +35,14 @@ curl.exe https://mellon-b1-ai.<your-subdomain>.workers.dev/api/health
 The root `render.yaml` Blueprint deploys the full Node/Express backend using server-side `GEMINI_API_KEY` (`AI_PROVIDER=gemini`):
 
 1. Push this repo to GitHub.
-2. In Render, click **New → Blueprint** and select the `mellon-b1` repository.
+2. In Render, click **New → Blueprint** and select the `DeutschDeck` repository.
 3. Enter your `GEMINI_API_KEY` when prompted (`sync: false`).
-4. Deploy and copy your Render service URL (for example, `https://mellon-b1.onrender.com`).
+4. Deploy and copy your Render service URL (for example, `https://deutschdeck.onrender.com`).
 
 Check health:
 
 ```powershell
-curl.exe https://mellon-b1.onrender.com/api/health
+curl.exe https://deutschdeck.onrender.com/api/health
 ```
 
 ---
@@ -52,7 +52,9 @@ curl.exe https://mellon-b1.onrender.com/api/health
 Bake your deployed backend URL into the static build via `VITE_AI_BACKEND_URL` so visitors get AI features automatically without configuring anything in Settings:
 
 ```powershell
-$env:VITE_AI_BACKEND_URL = "https://mellon-b1-ai.<your-subdomain>.workers.dev"
+$env:VITE_AI_BACKEND_URL = "https://deutschdeck-ai.<your-subdomain>.workers.dev"
+$env:VITE_BASE_PATH = "/DeutschDeck/"
+$env:VITE_STATIC_MODE = "true"
 npm.cmd run build
 ```
 
@@ -69,7 +71,9 @@ npm.cmd run build
 npm.cmd run build:static-audio
 
 # 2. Build the static frontend (with VITE_AI_BACKEND_URL set if desired)
-$env:VITE_AI_BACKEND_URL = "https://mellon-b1-ai.<your-subdomain>.workers.dev"
+$env:VITE_AI_BACKEND_URL = "https://deutschdeck-ai.<your-subdomain>.workers.dev"
+$env:VITE_BASE_PATH = "/DeutschDeck/"
+$env:VITE_STATIC_MODE = "true"
 npm.cmd run build
 
 # 3. Publish dist/ to the gh-pages branch

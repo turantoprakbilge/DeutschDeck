@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.2.1.0",
+  "Title": "DeutschDeck · B1 Grammatik-Kodex (Interactive Cheat Sheet)",
+  "Thumbnail": "thumbnail.png",
+  "Preview": "thumbnail.png",
+  "Desc": "Interactive animated telc Deutsch B1 grammar cheat sheet live wallpaper: 4x4 panorama of all 16 grammar pillars (connectors, Doppelkonnektoren, declensions, adjectives, prepositions, Passive, Konjunktiv II, Redemittel), click-to-inspect cards, live clock & exam countdown, ambient canvas animation, and 192 clickable desktop mini-quiz questions!",
+  "Author": "DeutschDeck",
+  "License": "MIT",
+  "Contact": "https://github.com/turantoprakbilge/DeutschDeck",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "",
+  "IsAbsolutePath": false
+}

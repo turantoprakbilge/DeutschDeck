@@ -1,0 +1,942 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  Calendar,
+  Compass,
+  Flame,
+  Layers,
+  Monitor,
+  Play,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Table2,
+  Volume2,
+  X,
+  Zap,
+} from "lucide-react";
+import type { GrammarTag } from "../../../shared/types.ts";
+import {
+  ALL_FLASHCARDS,
+  ALL_MC_QUESTIONS,
+  CHEAT_TOPICS,
+  ERROR_SPOT_QUESTIONS,
+  GRID_DRILLS,
+  MATCH_DECKS,
+  WORD_ORDER_CHALLENGES,
+  getCheatSheetStats,
+  getRulesByIds,
+  searchCheatSheet,
+  type CheatTopicId,
+  type ExplainLang,
+  type FormulaToken,
+  type RuleCard,
+} from "../../data/cheatSheet/index.ts";
+import {
+  computeDaysUntil,
+  loadCheatSheetProgress,
+  markFlashcard,
+  recordExerciseResult,
+  recordGridScore,
+  recordMatchTime,
+  saveCheatSheetProgress,
+  speakGerman,
+  toggleBookmark,
+  type CheatSheetProgress,
+} from "../../lib/cheatSheetProgress.ts";
+import {
+  ErrorSpotterRunner,
+  FlashcardDeck,
+  GridSprintDrill,
+  McQuizRunner,
+  PairMatcherGame,
+  WordOrderBuilder,
+} from "./CheatSheetExercises.tsx";
+import { TopicLabRenderer } from "./InteractiveLabs.tsx";
+import "./cheatSheet.css";
+
+interface CheatSheetViewProps {
+  examDate?: string | null;
+  weakGrammarTags?: GrammarTag[];
+  onOpenStudioGrammar?: () => void;
+  onToast?: (msg: string, tone?: "info" | "success" | "error") => void;
+}
+
+type TopicPanelTab = "guide" | "practice" | "labs" | "flashcards";
+type PracticeKind = "mc" | "order" | "match" | "error" | "grid";
+
+export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
+  examDate,
+  weakGrammarTags = [],
+  onOpenStudioGrammar,
+  onToast,
+}) => {
+  const stats = useMemo(() => getCheatSheetStats(), []);
+  const [progress, setProgress] = useState<CheatSheetProgress>(loadCheatSheetProgress);
+  const [activeTopicId, setActiveTopicId] = useState<CheatTopicId>("konnektoren");
+  const [panelTab, setPanelTab] = useState<TopicPanelTab>("guide");
+  const [practiceKind, setPracticeKind] = useState<PracticeKind>("mc");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedToken, setSelectedToken] = useState<FormulaToken | null>(null);
+  const [mixedModal, setMixedModal] = useState<{
+    open: boolean;
+    title: string;
+    questions: typeof ALL_MC_QUESTIONS;
+  }>({ open: false, title: "", questions: [] });
+  const [wallpaperInfoOpen, setWallpaperInfoOpen] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const mixedDialogRef = useRef<HTMLDialogElement | null>(null);
+  const wallDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    saveCheatSheetProgress(progress);
+  }, [progress]);
+
+  // Global "/" shortcut to jump to cheat sheet search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const d = mixedDialogRef.current;
+    if (!d) return;
+    if (mixedModal.open && !d.open) d.showModal();
+    if (!mixedModal.open && d.open) d.close();
+  }, [mixedModal.open]);
+
+  useEffect(() => {
+    const d = wallDialogRef.current;
+    if (!d) return;
+    if (wallpaperInfoOpen && !d.open) d.showModal();
+    if (!wallpaperInfoOpen && d.open) d.close();
+  }, [wallpaperInfoOpen]);
+
+  const lang = progress.lang;
+  const activeTopic = useMemo(
+    () => CHEAT_TOPICS.find((t) => t.id === activeTopicId) ?? CHEAT_TOPICS[0],
+    [activeTopicId],
+  );
+
+  const searchHits = useMemo(() => searchCheatSheet(searchQuery), [searchQuery]);
+  const daysLeft = computeDaysUntil(examDate ?? progress.customExamDate, 30);
+
+  const topicMc = useMemo(
+    () => ALL_MC_QUESTIONS.filter((q) => q.topicId === activeTopicId),
+    [activeTopicId],
+  );
+  const topicWordOrder = useMemo(
+    () => WORD_ORDER_CHALLENGES.filter((w) => w.topicId === activeTopicId),
+    [activeTopicId],
+  );
+  const topicErrorSpot = useMemo(
+    () => ERROR_SPOT_QUESTIONS.filter((e) => e.topicId === activeTopicId),
+    [activeTopicId],
+  );
+  const topicFlashcards = useMemo(
+    () => ALL_FLASHCARDS.filter((f) => f.topicId === activeTopicId),
+    [activeTopicId],
+  );
+
+  const weakTopicIds = useMemo(() => {
+    const set = new Set<CheatTopicId>();
+    for (const tag of weakGrammarTags) {
+      for (const topic of CHEAT_TOPICS) {
+        if (topic.relatedGrammarTags.includes(tag)) set.add(topic.id);
+      }
+    }
+    return Array.from(set);
+  }, [weakGrammarTags]);
+
+  const bookmarkedRules = useMemo(
+    () => getRulesByIds(progress.bookmarkedRuleIds),
+    [progress.bookmarkedRuleIds],
+  );
+
+  const solvedPct = Math.round(
+    (progress.solvedIds.length /
+      Math.max(1, ALL_MC_QUESTIONS.length + WORD_ORDER_CHALLENGES.length + ERROR_SPOT_QUESTIONS.length)) *
+      100,
+  );
+
+  const selectTopic = (id: CheatTopicId, nextTab: TopicPanelTab = "guide") => {
+    setActiveTopicId(id);
+    setPanelTab(nextTab);
+    setSelectedToken(null);
+    const btn = railRef.current?.querySelector(`[data-topic="${id}"]`);
+    btn?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
+  const handleExerciseResult = (id: string, topicId: CheatTopicId, isCorrect: boolean) => {
+    setProgress((prev) => recordExerciseResult(prev, id, topicId, isCorrect, 10));
+  };
+
+  const launchMixedExam = (mode: "all20" | "all40" | "wrong" | "weak" | "doppel") => {
+    let pool = ALL_MC_QUESTIONS;
+    let title = "Karışık B1 Gramer Testi";
+    if (mode === "wrong") {
+      const wrongSet = new Set(progress.wrongIds);
+      pool = ALL_MC_QUESTIONS.filter((q) => wrongSet.has(q.id));
+      title = `Yanlışlarım (${pool.length} Soru)`;
+      if (pool.length === 0) {
+        onToast?.("Harika! Şu an bekleyen yanlış sorun yok.", "success");
+        return;
+      }
+    } else if (mode === "weak") {
+      pool = ALL_MC_QUESTIONS.filter((q) => weakTopicIds.includes(q.topicId));
+      title = "Zayıf Konular Sprinti";
+      if (pool.length === 0) pool = ALL_MC_QUESTIONS;
+    } else if (mode === "doppel") {
+      pool = ALL_MC_QUESTIONS.filter(
+        (q) => q.topicId === "doppelkonnektoren" || q.topicId === "konnektoren" || q.topicId === "nebensaetze",
+      );
+      title = "Bağlaçlar & Doppelkonnektoren Master Test";
+    } else if (mode === "all20") {
+      title = "B1 Sınav Provası (20 Rastgele Soru)";
+    } else {
+      title = "B1 Tam Maraton (40 Rastgele Soru)";
+    }
+
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    const sliced =
+      mode === "all20" ? shuffled.slice(0, 20) : mode === "all40" ? shuffled.slice(0, 40) : shuffled;
+    setMixedModal({ open: true, title, questions: sliced });
+  };
+
+  const setLang = (next: ExplainLang) => {
+    setProgress((prev) => ({ ...prev, lang: next }));
+  };
+
+  const renderRuleCard = (rule: RuleCard) => {
+    const isBookmarked = progress.bookmarkedRuleIds.includes(rule.id);
+    return (
+      <article key={rule.id} className="cs-rule-card" data-priority={rule.priority}>
+        <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)" }}>
+          <div className="stack-sm" style={{ gap: "0.3rem", flex: 1 }}>
+            <div className="row" style={{ gap: "0.35rem" }}>
+              <span className={`badge ${rule.priority === "critical" ? "badge-primary" : "badge-gold"}`}>
+                {rule.badge}
+              </span>
+              {rule.priority === "critical" && (
+                <span className="badge badge-danger" style={{ fontSize: "0.66rem" }}>
+                  Sınav Kritik
+                </span>
+              )}
+            </div>
+            <h3 className="cs-rule-title" lang="de">
+              {rule.title}
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            className={`btn btn-ghost btn-icon ${isBookmarked ? "cs-bookmarked" : ""}`}
+            onClick={() => setProgress((prev) => toggleBookmark(prev, rule.id))}
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark rule for exam"}
+            title={isBookmarked ? "Kayıtlı (Sınavda Bak)" : "Sınavda Kesin Bak olarak kaydet"}
+          >
+            {isBookmarked ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+          </button>
+        </div>
+
+        <p className="cs-rule-summary">{rule.summary[lang]}</p>
+
+        {rule.formula && (
+          <div className="cs-formula-strip" role="group" aria-label="Grammar formula tokens">
+            {rule.formula.map((tok, ti) => (
+              <button
+                key={`${rule.id}-f-${ti}`}
+                type="button"
+                className={`cs-tok cs-tok-${tok.role} ${tok.note ? "is-clickable" : ""}`}
+                onClick={() => tok.note && setSelectedToken(tok)}
+                title={tok.note ? tok.note[lang] : undefined}
+              >
+                {tok.text}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {rule.quickList && rule.quickList.length > 0 && (
+          <div className="cs-quicklist">
+            {rule.quickList.map((ql) => (
+              <div key={ql.key} className="cs-quick-row">
+                <strong className="mono" lang="de">{ql.key}</strong>
+                <span>{ql.value}</span>
+                {ql.note && <small>{ql.note}</small>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="cs-examples">
+          {rule.examples.map((ex, ei) => (
+            <div key={ei} className="cs-example-row">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p lang="de" className="cs-example-de">
+                  {ex.de}
+                </p>
+                <p className="cs-example-tr">
+                  {lang === "en" ? ex.en : ex.tr}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: "0.28rem 0.45rem", flexShrink: 0 }}
+                aria-label={`Listen to ${ex.de}`}
+                onClick={() => speakGerman(ex.de)}
+              >
+                <Volume2 size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {rule.pitfall && (
+          <div className="cs-pitfall-box">
+            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+            <span>{rule.pitfall[lang]}</span>
+          </div>
+        )}
+
+        <div className="cs-rule-footer">
+          <span className="cs-merktipp">★ {rule.tip}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setPanelTab("practice");
+              setPracticeKind("mc");
+            }}
+          >
+            <Play size={13} /> Pratik Yap
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="cs-root stack">
+      {/* HERO DASHBOARD */}
+      <section className="card card-elevated cs-hero">
+        <div className="cs-hero-top">
+          <div className="stack-sm" style={{ gap: "0.35rem", maxWidth: "68ch" }}>
+            <div className="row" style={{ gap: "0.45rem" }}>
+              <span className="badge badge-primary">
+                <Sparkles size={12} /> Grammatik-Kodex · B1 Master
+              </span>
+              <span className="badge badge-sky mono">
+                <Calendar size={12} /> Sınava {daysLeft} gün
+              </span>
+              {progress.streak > 0 && (
+                <span className="badge badge-gold mono">
+                  <Flame size={12} /> {progress.streak} seri
+                </span>
+              )}
+            </div>
+            <h1 className="display-title cs-hero-title">
+              İnteraktif telc Deutsch B1 Cheat Sheet
+            </h1>
+            <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>
+              Tüm bağlaçlar, Doppelkonnektoren, çekimler, n-Deklination, sıfat ekleri, edatlar,
+              fiil zamanları, Passiv, Konjunktiv II, Redemittel — dokun, keşfet, 6 farklı oyunla test et!
+            </p>
+          </div>
+
+          <div className="cs-hero-controls">
+            <div className="cs-lang-toggle" role="group" aria-label="Explanation language">
+              {(["tr", "en", "de"] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={lang === code ? "is-active" : undefined}
+                  onClick={() => setLang(code)}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setWallpaperInfoOpen(true)}
+            >
+              <Monitor size={14} /> Live Wallpaper
+            </button>
+          </div>
+        </div>
+
+        {/* STATS STRIP */}
+        <div className="cs-stats-strip">
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.topics}</span>
+            <span className="cs-stat-lbl">Gramer Konusu</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.mcQuestions}</span>
+            <span className="cs-stat-lbl">Sınav Sorusu</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.wordOrder}</span>
+            <span className="cs-stat-lbl">Satzbau-Magnet</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.errorSpot}</span>
+            <span className="cs-stat-lbl">Fehlersuche</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.matchPairs}</span>
+            <span className="cs-stat-lbl">Eşleştirme Çifti</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.gridDrills}</span>
+            <span className="cs-stat-lbl">Tabellen-Sprint</span>
+          </div>
+          <div className="cs-stat-tile">
+            <span className="cs-stat-num mono">{stats.flashcards}</span>
+            <span className="cs-stat-lbl">Flash-Karten</span>
+          </div>
+          <div className="cs-stat-tile is-highlight">
+            <span className="cs-stat-num mono">{solvedPct}%</span>
+            <span className="cs-stat-lbl">Çözülen · {progress.xp} XP</span>
+          </div>
+        </div>
+
+        {/* SEARCH + QUICK LAUNCH ACTIONS */}
+        <div className="cs-hero-actions">
+          <div className="cs-search-wrap">
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ara: obwohl, weder, dessen, worden, nemen... (/)"
+              aria-label="Search cheat sheet rules and verbs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                style={{ padding: "0.2rem" }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="row" style={{ gap: "0.45rem" }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => launchMixedExam("all20")}>
+              <Zap size={14} /> Karışık 20 Soru
+            </button>
+            <button type="button" className="btn btn-gold btn-sm" onClick={() => launchMixedExam("doppel")}>
+              <Compass size={14} /> Bağlaç Master Test
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => launchMixedExam("all40")}>
+              40 Soru Maraton
+            </button>
+            {progress.wrongIds.length > 0 && (
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => launchMixedExam("wrong")}>
+                <RotateCcw size={14} /> Yanlışlarım ({progress.wrongIds.length})
+              </button>
+            )}
+            {onOpenStudioGrammar && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenStudioGrammar}>
+                Sprachbausteine →
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* LIVE SEARCH RESULTS */}
+        {searchQuery.trim().length > 0 && (
+          <div className="cs-search-results">
+            <p className="field-label">{searchHits.length} sonuç bulundu</p>
+            {searchHits.length === 0 ? (
+              <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-subtle)" }}>
+                Eşleşme yok. Örn: &quot;je&quot;, &quot;worden&quot;, &quot;Dativ&quot;, &quot;aufzustehen&quot; dene!
+              </p>
+            ) : (
+              <div className="cs-hit-grid">
+                {searchHits.map((hit, hi) => (
+                  <button
+                    key={`${hit.kind}-${hit.topicId}-${hi}`}
+                    type="button"
+                    className="cs-hit-card"
+                    onClick={() => {
+                      selectTopic(hit.topicId, hit.kind === "verb" ? "labs" : "guide");
+                      setSearchQuery("");
+                    }}
+                  >
+                    <span className="badge badge-gold">{hit.badge}</span>
+                    <strong lang="de">{hit.title}</strong>
+                    <small>{hit.subtitle}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* WEAK TOPICS SYNC BANNER */}
+        {weakTopicIds.length > 0 && (
+          <div className="cs-weak-banner">
+            <div className="row" style={{ gap: "0.45rem" }}>
+              <AlertTriangle size={16} style={{ color: "var(--accent-gold)" }} />
+              <span style={{ fontSize: "var(--text-sm)" }}>
+                <strong>Fehlerbuch Senkronu:</strong> Hata yaptığın{" "}
+                {weakTopicIds
+                  .slice(0, 3)
+                  .map((id) => CHEAT_TOPICS.find((t) => t.id === id)?.shortLabel)
+                  .join(", ")}{" "}
+                konularında ekstra pratik öneriliyor.
+              </span>
+            </div>
+            <button type="button" className="btn btn-gold btn-sm" onClick={() => launchMixedExam("weak")}>
+              Zayıf Konuları Çalış
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* 16-TOPIC SCROLLABLE NAVIGATION RAIL */}
+      <nav
+        ref={railRef}
+        className="cs-topic-rail"
+        aria-label="B1 Grammar Cheat Sheet Topics"
+      >
+        {CHEAT_TOPICS.map((topic) => {
+          const stat = progress.topicStats[topic.id];
+          const pct = stat && stat.attempted > 0 ? Math.round((stat.correct / stat.attempted) * 100) : null;
+          const isWeak = weakTopicIds.includes(topic.id);
+          const isActive = topic.id === activeTopicId;
+          return (
+            <button
+              key={topic.id}
+              type="button"
+              data-topic={topic.id}
+              aria-current={isActive ? "true" : undefined}
+              className={`cs-topic-pill ${isActive ? "is-active" : ""} ${isWeak ? "is-weak" : ""}`}
+              onClick={() => selectTopic(topic.id, panelTab)}
+            >
+              <span className="cs-topic-icon" aria-hidden="true">{topic.icon}</span>
+              <span className="cs-topic-meta">
+                <span className="cs-topic-name">{topic.shortLabel}</span>
+                <span className="cs-topic-sub mono">
+                  {pct !== null ? `${pct}%` : `0${topic.order}`.slice(-2)}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* BOOKMARKED "MUST CHECK" STRIP */}
+      {bookmarkedRules.length > 0 && (
+        <details className="scriptorium-details cs-bookmark-drawer">
+          <summary>
+            <BookmarkCheck size={15} style={{ display: "inline", marginRight: 6 }} />
+            Sınavda Kesin Bak ({bookmarkedRules.length} Kayıtlı Kural)
+          </summary>
+          <div className="details-body row" style={{ gap: "0.45rem" }}>
+            {bookmarkedRules.map(({ topic, rule }) => (
+              <button
+                key={rule.id}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => selectTopic(topic.id, "guide")}
+              >
+                <span className="badge badge-gold">{topic.shortLabel}</span>
+                <span>{rule.title}</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {/* SELECTED TOPIC HEADER + PANEL MODE TABS */}
+      <section className="card cs-topic-stage">
+        <div className="cs-stage-header">
+          <div>
+            <div className="row" style={{ gap: "0.4rem" }}>
+              <span className="badge badge-primary mono">MODUL {String(activeTopic.order).padStart(2, "0")} / 16</span>
+              <span className="badge badge-gold">
+                Sınav Ağırlığı: {lang === "en" ? activeTopic.examWeightEn : activeTopic.examWeight}
+              </span>
+              <span className="badge mono">{topicMc.length} Soru</span>
+            </div>
+            <h2 className="display-title cs-stage-title" lang="de">
+              {activeTopic.titleDe}
+            </h2>
+            <p className="cs-stage-subtitle">
+              {lang === "en" ? activeTopic.titleEn : activeTopic.titleTr} — {activeTopic.overview[lang]}
+            </p>
+          </div>
+
+          <div className="cs-panel-tabs" role="tablist" aria-label="Cheat sheet view mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelTab === "guide"}
+              className="tab-btn"
+              onClick={() => setPanelTab("guide")}
+            >
+              <BookOpen size={15} /> Rehber
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelTab === "practice"}
+              className="tab-btn"
+              onClick={() => setPanelTab("practice")}
+            >
+              <Zap size={15} /> Pratik &amp; Oyunlar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelTab === "labs"}
+              className="tab-btn"
+              onClick={() => setPanelTab("labs")}
+            >
+              <Table2 size={15} /> Tablolar &amp; Lab
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelTab === "flashcards"}
+              className="tab-btn"
+              onClick={() => setPanelTab("flashcards")}
+            >
+              <Layers size={15} /> Flashcards ({topicFlashcards.length})
+            </button>
+          </div>
+        </div>
+
+        {/* TOKEN INSPECTOR POPOVER CALLOUT */}
+        {selectedToken && selectedToken.note && (
+          <div className="cs-token-inspector" role="status">
+            <div>
+              <span className={`cs-tok cs-tok-${selectedToken.role}`}>{selectedToken.text}</span>{" "}
+              <span style={{ fontSize: "var(--text-sm)", marginLeft: 8 }}>
+                {selectedToken.note[lang]}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setSelectedToken(null)}
+              aria-label="Close token note"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* PANEL 1: INTERACTIVE GUIDE */}
+        {panelTab === "guide" && (
+          <div className="stack">
+            <div className="cs-rules-grid">
+              {activeTopic.rules.map(renderRuleCard)}
+            </div>
+
+            {activeTopic.labId && (
+              <TopicLabRenderer
+                labId={activeTopic.labId}
+                lang={lang}
+                onQuickQuiz={() => {
+                  setPanelTab("practice");
+                  setPracticeKind("mc");
+                }}
+              />
+            )}
+
+            {activeTopic.tables.map((tbl) => (
+              <div key={tbl.id} className="cs-table-card">
+                <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+                  {tbl.title}
+                </h3>
+                <div className="table-wrapper cs-table-wrap" tabIndex={0} role="region" aria-label={tbl.title}>
+                  <table className="cs-table">
+                    <thead>
+                      <tr>
+                        {tbl.headers.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tbl.rows.map((row, ri) => (
+                        <tr key={`${tbl.id}-r-${ri}`}>
+                          {row.map((cell, ci) =>
+                            ci === 0 ? (
+                              <th key={`${ri}-${ci}`} scope="row" lang="de">
+                                {cell}
+                              </th>
+                            ) : (
+                              <td key={`${ri}-${ci}`} lang="de">
+                                {cell}
+                              </td>
+                            ),
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {tbl.footnote && (
+                  <p className="cs-table-note">{tbl.footnote[lang]}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* PANEL 2: 5 CREATIVE PRACTICE MODES */}
+        {panelTab === "practice" && (
+          <div className="stack">
+            <div className="cs-practice-modes">
+              <button
+                type="button"
+                className={`btn btn-sm ${practiceKind === "mc" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setPracticeKind("mc")}
+              >
+                Çoktan Seçmeli ({topicMc.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${practiceKind === "order" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setPracticeKind("order")}
+              >
+                Satzbau-Magnet ({topicWordOrder.length || WORD_ORDER_CHALLENGES.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${practiceKind === "error" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setPracticeKind("error")}
+              >
+                Fehlersuche ({topicErrorSpot.length || ERROR_SPOT_QUESTIONS.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${practiceKind === "match" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setPracticeKind("match")}
+              >
+                Paar-Matcher ({MATCH_DECKS.length} deste)
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${practiceKind === "grid" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setPracticeKind("grid")}
+              >
+                Tabellen-Sprint ({GRID_DRILLS.length} tablo)
+              </button>
+            </div>
+
+            {practiceKind === "mc" && (
+              <McQuizRunner
+                questions={topicMc}
+                title={`${activeTopic.shortLabel} Quiz`}
+                lang={lang}
+                onResult={handleExerciseResult}
+              />
+            )}
+            {practiceKind === "order" && (
+              <WordOrderBuilder
+                challenges={topicWordOrder.length > 0 ? topicWordOrder : WORD_ORDER_CHALLENGES}
+                lang={lang}
+                onResult={handleExerciseResult}
+              />
+            )}
+            {practiceKind === "error" && (
+              <ErrorSpotterRunner
+                questions={topicErrorSpot.length > 0 ? topicErrorSpot : ERROR_SPOT_QUESTIONS}
+                lang={lang}
+                onResult={handleExerciseResult}
+              />
+            )}
+            {practiceKind === "match" && (
+              <PairMatcherGame
+                decks={MATCH_DECKS}
+                lang={lang}
+                onComplete={(deckId, _, ms) =>
+                  setProgress((prev) => recordMatchTime(prev, deckId, ms))
+                }
+              />
+            )}
+            {practiceKind === "grid" && (
+              <GridSprintDrill
+                drills={GRID_DRILLS}
+                lang={lang}
+                bestScores={progress.gridBest}
+                onFinish={(gridId, pct) =>
+                  setProgress((prev) => recordGridScore(prev, gridId, pct))
+                }
+              />
+            )}
+          </div>
+        )}
+
+        {/* PANEL 3: ALL LABS & TABLES */}
+        {panelTab === "labs" && (
+          <div className="stack">
+            <TopicLabRenderer
+              labId={activeTopic.labId ?? "cases"}
+              lang={lang}
+              onQuickQuiz={() => {
+                setPanelTab("practice");
+                setPracticeKind("mc");
+              }}
+            />
+            {activeTopic.labId !== "verbs" && (
+              <TopicLabRenderer labId="verbs" lang={lang} onQuickQuiz={() => {}} />
+            )}
+            {activeTopic.tables.map((tbl) => (
+              <div key={`lab-${tbl.id}`} className="cs-table-card">
+                <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+                  {tbl.title}
+                </h3>
+                <div className="table-wrapper cs-table-wrap" tabIndex={0} role="region" aria-label={tbl.title}>
+                  <table className="cs-table">
+                    <thead>
+                      <tr>
+                        {tbl.headers.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tbl.rows.map((row, ri) => (
+                        <tr key={`l-${tbl.id}-r-${ri}`}>
+                          {row.map((cell, ci) =>
+                            ci === 0 ? (
+                              <th key={`${ri}-${ci}`} scope="row" lang="de">{cell}</th>
+                            ) : (
+                              <td key={`${ri}-${ci}`} lang="de">{cell}</td>
+                            ),
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* PANEL 4: FLASHCARDS */}
+        {panelTab === "flashcards" && (
+          <FlashcardDeck
+            cards={topicFlashcards.length > 0 ? topicFlashcards : ALL_FLASHCARDS}
+            masteredIds={progress.masteredFlashcardIds}
+            lang={lang}
+            onRate={(cardId, mastered) =>
+              setProgress((prev) => markFlashcard(prev, cardId, mastered))
+            }
+          />
+        )}
+      </section>
+
+      {/* MIXED EXAM SIMULATOR MODAL */}
+      <dialog
+        ref={mixedDialogRef}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setMixedModal((m) => ({ ...m, open: false }));
+        }}
+        style={{ maxWidth: "min(860px, calc(100vw - 2rem))" }}
+        aria-labelledby="cs-mixed-title"
+      >
+        <div className="dialog-header">
+          <div>
+            <p className="card-kicker" style={{ marginBottom: 0 }}>telc B1 Grammatik-Test</p>
+            <h2 id="cs-mixed-title" className="card-title">{mixedModal.title}</h2>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={() => setMixedModal((m) => ({ ...m, open: false }))}
+            aria-label="Close exam modal"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="dialog-body">
+          {mixedModal.open && (
+            <McQuizRunner
+              questions={mixedModal.questions}
+              title={mixedModal.title}
+              lang={lang}
+              onResult={handleExerciseResult}
+              onExit={() => setMixedModal((m) => ({ ...m, open: false }))}
+            />
+          )}
+        </div>
+      </dialog>
+
+      {/* LIVELY WALLPAPER GUIDE MODAL */}
+      <dialog
+        ref={wallDialogRef}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setWallpaperInfoOpen(false);
+        }}
+        style={{ maxWidth: "min(620px, calc(100vw - 2rem))" }}
+        aria-labelledby="cs-wall-title"
+      >
+        <div className="dialog-header">
+          <div>
+            <p className="card-kicker" style={{ marginBottom: 0 }}>Windows Live Wallpaper</p>
+            <h2 id="cs-wall-title" className="card-title">B1 Grammatik-Kodex Masaüstü Modu</h2>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={() => setWallpaperInfoOpen(false)}
+            aria-label="Close wallpaper guide"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="dialog-body stack-sm">
+          <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+            Bu Cheat Sheet&apos;in animasyonlu ve interaktif <strong>Lively Wallpaper</strong> paketi{" "}
+            <code className="mono">wallpaper/deutschdeck-b1-cheatsheet/</code> klasöründedir!
+          </p>
+          <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)", display: "grid", gap: "0.4rem" }}>
+            <li>3120×2080 (3:2) ve 4K (16:9) için optimize, Glassmorphic bento kartlar</li>
+            <li>Masaüstünde doğrudan 16 konu arasında gezin, kurala tıkla &amp; alttan Mini-Quiz çöz!</li>
+            <li>Lively özelliklerinden tema (Carbon Obsidian / Mordor / Rivendell), dil (TR/EN/DE), animasyon hızı ve yazı boyutu ayarlanır.</li>
+            <li>&quot;Sakin Masaüstü&quot; düğmesi simgeleri göstermek için gridi tek tıkla yumuşatır.</li>
+          </ul>
+          <div className="card-recessed mono" style={{ fontSize: "var(--text-xs)" }}>
+            npm run build:wallpaper
+          </div>
+        </div>
+      </dialog>
+    </div>
+  );
+};
+export default CheatSheetView;

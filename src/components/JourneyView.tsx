@@ -33,7 +33,7 @@ interface JourneyViewProps {
   dashboard: DashboardResponse;
   content: ContentSummary | null;
   theme?: ThemeId;
-  onNavigate: (view: "daily" | "exams" | "studio" | "mistakes", opts?: { studioTab?: string }) => void;
+  onNavigate: (view: "daily" | "exams" | "studio" | "cheatsheet" | "mistakes", opts?: { studioTab?: string }) => void;
   onLaunchDrill: (drillId: string) => void;
 }
 
@@ -388,6 +388,13 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               onClick={() => onNavigate("studio", { studioTab: "sprechen" })}
             >
               Sprechen
+            </button>
+            <button
+              type="button"
+              className="btn btn-gold btn-sm"
+              onClick={() => onNavigate("cheatsheet")}
+            >
+              B1 Cheat Sheet
             </button>
           </div>
         </section>

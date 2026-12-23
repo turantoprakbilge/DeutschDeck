@@ -11,6 +11,7 @@
     "verify:bank": "tsx scripts/verify-bank.ts",
     "prefetch:audio": "tsx scripts/prefetch-audio.ts",
     "build:static-audio": "tsx scripts/build-static-audio.ts",
+    "build:wallpaper": "tsx scripts/build-wallpaper.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

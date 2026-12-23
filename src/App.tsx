@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   Compass,
@@ -43,6 +44,9 @@ const SkillStudioView = lazy(() =>
 const MistakeLedgerView = lazy(() =>
   import("./components/MistakeLedgerView.tsx").then((m) => ({ default: m.MistakeLedgerView })),
 );
+const CheatSheetView = lazy(() =>
+  import("./components/cheatSheet/CheatSheetView.tsx").then((m) => ({ default: m.CheatSheetView })),
+);
 const SettingsDialog = lazy(() =>
   import("./components/SettingsDialog.tsx").then((m) => ({ default: m.SettingsDialog })),
 );
@@ -57,7 +61,7 @@ const ViewLoadingFallback: React.FC = () => (
   </div>
 );
 
-type ViewId = "map" | "daily" | "exams" | "studio" | "mistakes";
+type ViewId = "map" | "daily" | "exams" | "studio" | "cheatsheet" | "mistakes";
 
 interface ToastItem {
   id: number;
@@ -67,7 +71,7 @@ interface ToastItem {
 
 function getInitialView(): ViewId {
   const hash = window.location.hash.replace("#", "").trim().toLowerCase();
-  if (hash === "daily" || hash === "exams" || hash === "studio" || hash === "mistakes") {
+  if (hash === "daily" || hash === "exams" || hash === "studio" || hash === "cheatsheet" || hash === "mistakes") {
     return hash;
   }
   return "map";
@@ -265,6 +269,7 @@ export const App: React.FC = () => {
         { id: "daily", label: "Daily", icon: <Compass size={15} aria-hidden="true" /> },
         { id: "exams", label: "Mock Exams", icon: <ScrollText size={15} aria-hidden="true" /> },
         { id: "studio", label: "Practice", icon: <BookOpen size={15} aria-hidden="true" /> },
+        { id: "cheatsheet", label: "Cheat Sheet", icon: <BookMarked size={15} aria-hidden="true" /> },
         { id: "mistakes", label: "Mistakes", icon: <ShieldAlert size={15} aria-hidden="true" /> },
       ]
     : [
@@ -272,6 +277,7 @@ export const App: React.FC = () => {
         { id: "daily", label: "Tagesmarsch", icon: <Compass size={16} aria-hidden="true" /> },
         { id: "exams", label: "Prüfungshalle", icon: <ScrollText size={16} aria-hidden="true" /> },
         { id: "studio", label: "Übungskammern", icon: <BookOpen size={16} aria-hidden="true" /> },
+        { id: "cheatsheet", label: "Grammatik-Kodex", icon: <BookMarked size={16} aria-hidden="true" /> },
         { id: "mistakes", label: "Fehlerbuch", icon: <ShieldAlert size={16} aria-hidden="true" /> },
       ];
 
@@ -504,8 +510,20 @@ export const App: React.FC = () => {
                   ttsProvider={activeTtsProvider}
                   edgeVoiceTier={activeEdgeTier}
                   onLaunchDrill={handleLaunchDrill}
+                  onOpenCheatSheet={() => navigate("cheatsheet")}
                   onToast={addToast}
                   onRefreshDashboard={refreshDashboard}
+                />
+              </Suspense>
+            )}
+
+            {view === "cheatsheet" && (
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <CheatSheetView
+                  examDate={dashboard.profile.examDate}
+                  weakGrammarTags={dashboard.weakestGrammarTags.map((w) => w.tag)}
+                  onOpenStudioGrammar={() => navigate("studio", { studioTab: "sprachbausteine" })}
+                  onToast={addToast}
                 />
               </Suspense>
             )}

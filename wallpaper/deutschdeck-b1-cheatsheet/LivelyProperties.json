@@ -1,0 +1,61 @@
+{
+  "theme": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Theme",
+    "items": ["Carbon Obsidian", "Mordor Ember", "Rivendell Parchment"]
+  },
+  "lang": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Explanation Language",
+    "items": ["Türkçe (TR)", "English (EN)", "Deutsch (DE)"]
+  },
+  "fontScale": {
+    "type": "slider",
+    "min": 80,
+    "max": 135,
+    "step": 5,
+    "value": 100,
+    "text": "Font Scale (%)"
+  },
+  "rotateSeconds": {
+    "type": "slider",
+    "min": 0,
+    "max": 60,
+    "step": 5,
+    "value": 12,
+    "text": "Spotlight Rotate (sec, 0=Off)"
+  },
+  "ambientIntensity": {
+    "type": "slider",
+    "min": 0,
+    "max": 100,
+    "step": 5,
+    "value": 70,
+    "text": "Ambient Particles"
+  },
+  "calmMode": {
+    "type": "checkbox",
+    "value": false,
+    "text": "Calm Desktop Mode"
+  },
+  "showQuizBar": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Show Bottom Mini-Quiz Bar"
+  },
+  "safeBottomPx": {
+    "type": "slider",
+    "min": 24,
+    "max": 160,
+    "step": 8,
+    "value": 104,
+    "text": "Taskbar Bottom Margin (px)"
+  },
+  "examDate": {
+    "type": "textbox",
+    "value": "2027-01-23",
+    "text": "Exam Date (YYYY-MM-DD)"
+  }
+}

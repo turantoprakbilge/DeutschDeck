@@ -31,6 +31,7 @@ interface SkillStudioViewProps {
   ttsProvider?: TtsProvider;
   edgeVoiceTier?: EdgeVoiceTier;
   onLaunchDrill: (drillId: string) => void;
+  onOpenCheatSheet?: () => void;
   onToast: (msg: string, tone?: "info" | "success" | "error") => void;
   onRefreshDashboard: () => void;
 }
@@ -57,6 +58,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
   ttsProvider = "edge",
   edgeVoiceTier = "multilingual_hd",
   onLaunchDrill,
+  onOpenCheatSheet,
   onToast,
   onRefreshDashboard,
 }) => {
@@ -248,7 +250,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
           {/* 12 Core B1 Grammar Filter Chips */}
           <div className="card stack-sm">
-            <span className="field-label">Filter by B1 Grammar Domain</span>
+            <div className="row-between">
+              <span className="field-label">Filter by B1 Grammar Domain</span>
+              {onOpenCheatSheet && (
+                <button
+                  type="button"
+                  className="btn btn-gold btn-sm"
+                  onClick={onOpenCheatSheet}
+                >
+                  Open Interactive B1 Cheat Sheet →
+                </button>
+              )}
+            </div>
             <div className="row" style={{ gap: "0.4rem" }}>
               <button
                 type="button"

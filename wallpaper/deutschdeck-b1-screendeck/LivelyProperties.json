@@ -1,4 +1,15 @@
 {
+  "perfProfile": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Performance Mode (4K 120Hz)",
+    "items": ["Sweet Spot · 120Hz Optimized", "Ultra-Eco · Max Battery", "Full Living · Rich Motion"]
+  },
+  "autoBatteryEco": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Auto Eco on Battery"
+  },
   "theme": {
     "type": "dropdown",
     "value": 0,

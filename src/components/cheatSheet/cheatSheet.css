@@ -1262,7 +1262,7 @@
 }
 
 /* =========================================================================
-   Ambient TV / Screen-Deck Fullscreen Overlay
+   Ambient TV / Screen-Deck Fullscreen Overlay (4K 120Hz Compositor-Only)
    ========================================================================= */
 .cs-tv-dialog {
   max-width: 100vw !important;
@@ -1272,10 +1272,8 @@
   margin: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
-  background:
-    radial-gradient(ellipse 55% 48% at 18% 20%, rgba(255, 87, 34, 0.16), transparent 65%),
-    radial-gradient(ellipse 50% 48% at 85% 82%, rgba(245, 158, 11, 0.12), transparent 68%),
-    #070709 !important;
+  overflow: hidden !important;
+  background: #070709 !important;
   color: #f6f3ec !important;
 }
 
@@ -1284,8 +1282,22 @@
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  padding: clamp(20px, 3vh, 48px) clamp(24px, 4.5vw, 88px);
+  padding: clamp(20px, 3vh, 52px) clamp(24px, 4.5vw, 96px);
   gap: 1rem;
+  contain: layout style;
+}
+
+.cs-tv-shell.is-oled-shift {
+  transition: transform 2.2s var(--ease-calm);
+}
+
+.cs-tv-dim-scrim {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  pointer-events: none;
+  z-index: 40;
+  transition: opacity 1.2s ease;
 }
 
 .cs-tv-top {
@@ -1293,15 +1305,16 @@
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  contain: layout style;
 }
 
 .cs-tv-badge {
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
   font-weight: 800;
-  font-size: clamp(0.8rem, 1.1vw, 1.2rem);
-  background: rgba(255, 87, 34, 0.2);
-  border: 1.5px solid rgba(255, 87, 34, 0.55);
+  font-size: clamp(0.8rem, 1.1vw, 1.35rem);
+  background: rgba(255, 87, 34, 0.16);
+  border: 1.5px solid rgba(255, 87, 34, 0.52);
   color: #ff7a4d;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1310,18 +1323,20 @@
 .cs-tv-topic {
   color: #c2bcb0;
   font-weight: 700;
-  font-size: clamp(0.9rem, 1.2vw, 1.35rem);
+  font-size: clamp(0.9rem, 1.2vw, 1.45rem);
 }
 
 .cs-tv-days {
   color: #fbbf24;
   font-weight: 800;
-  font-size: clamp(0.9rem, 1.2vw, 1.3rem);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(0.9rem, 1.2vw, 1.4rem);
 }
 
 .cs-tv-clock {
-  font-size: clamp(1.8rem, 2.8vw, 3.4rem);
+  font-size: clamp(1.8rem, 2.8vw, 3.8rem);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
@@ -1331,18 +1346,24 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: clamp(16px, 2.4vh, 36px);
-  animation: csTvIn 0.55s var(--ease-calm) both;
+  gap: clamp(16px, 2.4vh, 38px);
+  contain: layout style;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-tv-stage {
+    animation: csTvIn 0.52s var(--ease-calm) both;
+  }
 }
 
 @keyframes csTvIn {
-  from { opacity: 0; transform: translateY(18px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.986); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .cs-tv-kicker {
   color: #ff7a4d;
-  font-size: clamp(1rem, 1.45vw, 1.8rem);
+  font-size: clamp(1rem, 1.45vw, 1.95rem);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -1351,63 +1372,70 @@
 .cs-tv-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.8rem, 3.5vw, 4.2rem);
+  font-size: clamp(1.8rem, 3.5vw, 4.6rem);
   color: #f6f3ec;
   max-width: 24ch;
+  text-wrap: balance;
 }
 
 .cs-tv-hero {
-  font-size: clamp(1.6rem, 3.2vw, 4rem);
+  margin: 0;
+  font-size: clamp(1.6rem, 3.2vw, 4.3rem);
   font-weight: 800;
   line-height: 1.26;
   max-width: 28ch;
-  padding: clamp(18px, 2.6vh, 40px) clamp(22px, 3vw, 56px);
+  text-wrap: balance;
+  padding: clamp(18px, 2.6vh, 42px) clamp(22px, 3vw, 60px);
   border-radius: 22px;
-  background: rgba(22, 22, 27, 0.78);
-  border: 2px solid rgba(244, 241, 234, 0.14);
+  background: #101014;
+  border: 1.5px solid rgba(244, 241, 234, 0.14);
 }
 
 .cs-tv-note {
-  font-size: clamp(1.1rem, 1.8vw, 2.2rem);
+  margin: 0;
+  font-size: clamp(1.1rem, 1.8vw, 2.35rem);
   color: #c2bcb0;
   max-width: 40ch;
+  text-wrap: balance;
 }
 
 .cs-tv-en {
-  font-size: clamp(1rem, 1.55vw, 1.95rem);
-  color: rgba(147, 197, 253, 0.88);
+  margin: 0;
+  font-size: clamp(1rem, 1.55vw, 2.05rem);
+  color: rgba(147, 197, 253, 0.9);
   font-weight: 700;
   max-width: 44ch;
+  text-wrap: balance;
 }
 
 .cs-tv-tip {
   padding: 0.45em 1.15em;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.16);
-  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1.5px solid rgba(245, 158, 11, 0.44);
   color: #fbbf24;
   font-family: var(--font-mono);
-  font-size: clamp(0.95rem, 1.45vw, 1.8rem);
+  font-size: clamp(0.95rem, 1.45vw, 1.9rem);
   font-weight: 800;
 }
 
 .cs-tv-trap-bad,
 .cs-tv-trap-good {
-  width: min(1320px, 90vw);
-  padding: clamp(18px, 2.4vh, 36px) clamp(22px, 3vw, 50px);
+  width: min(1440px, 90vw);
+  padding: clamp(18px, 2.4vh, 38px) clamp(22px, 3vw, 52px);
   border-radius: 22px;
-  font-size: clamp(1.5rem, 2.8vw, 3.5rem);
+  font-size: clamp(1.5rem, 2.8vw, 3.8rem);
   font-weight: 800;
   text-align: left;
 }
 .cs-tv-trap-bad {
-  background: rgba(251, 113, 133, 0.14);
-  border: 2px solid rgba(251, 113, 133, 0.55);
+  background: rgba(251, 113, 133, 0.12);
+  border: 2px solid rgba(251, 113, 133, 0.52);
   color: #fecdd3;
 }
 .cs-tv-trap-good {
-  background: rgba(52, 211, 153, 0.16);
-  border: 2px solid rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.14);
+  border: 2px solid rgba(52, 211, 153, 0.6);
   color: #a7f3d0;
 }
 
@@ -1421,14 +1449,14 @@
 .cs-tv-pair-chip {
   padding: 0.6em 1.2em;
   border-radius: 20px;
-  background: rgba(255, 87, 34, 0.18);
-  border: 2.5px solid rgba(255, 87, 34, 0.6);
+  background: rgba(255, 87, 34, 0.16);
+  border: 2px solid rgba(255, 87, 34, 0.56);
   font-family: var(--font-mono);
-  font-size: clamp(1.6rem, 3.2vw, 3.8rem);
+  font-size: clamp(1.6rem, 3.2vw, 4.1rem);
   font-weight: 900;
 }
 .cs-tv-arrow {
-  font-size: clamp(1.8rem, 3.4vw, 4rem);
+  font-size: clamp(1.8rem, 3.4vw, 4.2rem);
   color: #fbbf24;
   font-weight: 900;
 }
@@ -1440,7 +1468,7 @@
   justify-content: center;
   gap: 0.7rem 1rem;
   font-family: var(--font-mono);
-  font-size: clamp(1.4rem, 2.6vw, 3.2rem);
+  font-size: clamp(1.4rem, 2.6vw, 3.4rem);
   font-weight: 900;
   color: #93c5fd;
 }
@@ -1448,32 +1476,32 @@
 .cs-tv-quiz-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(10px, 1.4vw, 22px);
-  width: min(1240px, 88vw);
+  gap: clamp(10px, 1.4vw, 24px);
+  width: min(1360px, 88vw);
 }
 
 .cs-tv-opt {
-  padding: clamp(14px, 1.8vh, 26px) clamp(16px, 2vw, 30px);
+  padding: clamp(14px, 1.8vh, 28px) clamp(16px, 2vw, 32px);
   border-radius: 16px;
-  border: 2px solid rgba(244, 241, 234, 0.18);
-  background: rgba(22, 22, 27, 0.8);
+  border: 2px solid rgba(244, 241, 234, 0.16);
+  background: #101014;
   color: #f6f3ec;
-  font-size: clamp(1.1rem, 1.9vw, 2.3rem);
+  font-size: clamp(1.1rem, 1.9vw, 2.45rem);
   font-weight: 800;
   display: flex;
   align-items: center;
   gap: 0.65em;
   text-align: left;
-  transition: all 0.35s ease;
+  transition: transform 0.32s var(--ease-calm), opacity 0.32s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease;
 }
 .cs-tv-opt.is-right {
-  background: rgba(52, 211, 153, 0.22);
+  background: rgba(52, 211, 153, 0.18);
   border-color: #34d399;
   color: #a7f3d0;
   transform: scale(1.02);
 }
 .cs-tv-opt.is-dim {
-  opacity: 0.35;
+  opacity: 0.34;
 }
 
 .cs-tv-bottom {
@@ -1481,25 +1509,45 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 1rem;
+  contain: layout style;
 }
 
 .cs-tv-count {
   font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
   color: #9ca3af;
 }
 
 .cs-tv-progress {
   grid-column: 1 / -1;
   width: 100%;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
 
+/* Pure CSS compositor progress bar — zero React re-renders per frame! */
 .cs-tv-progress-fill {
   height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
   background: linear-gradient(90deg, rgba(255, 87, 34, 0.72), rgba(245, 158, 11, 0.72));
+  animation-name: csTvBarSweep;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.cs-tv-progress-fill.is-static {
+  animation: none !important;
+  transform: scaleX(1);
+  opacity: 0.28;
+}
+
+@keyframes csTvBarSweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 /* OLED Burn-In Protection Layer */
@@ -1509,9 +1557,13 @@
 }
 
 .cs-tv-dialog.is-oled .cs-tv-hero {
-  background: rgba(10, 10, 12, 0.92);
-  border-color: rgba(200, 195, 184, 0.12);
+  background: #09090c;
+  border-color: rgba(200, 195, 184, 0.13);
   color: #d2cdc2;
+}
+
+.cs-tv-dialog.is-oled .cs-tv-opt {
+  background: #09090c;
 }
 
 .cs-tv-dialog.is-oled .cs-tv-title {
@@ -1523,25 +1575,12 @@
 }
 
 .cs-tv-dialog.is-oled .cs-tv-clock {
-  color: rgba(200, 195, 184, 0.68);
+  color: rgba(200, 195, 184, 0.72);
 }
 
 .cs-tv-dialog.is-oled .cs-tv-progress {
   height: 3px;
   background: rgba(255, 255, 255, 0.06);
-}
-
-.cs-tv-dialog.is-oled-drift,
-.cs-tv-shell.is-oled-drift {
-  animation: csOledOrbit 67s ease-in-out infinite alternate;
-}
-
-@keyframes csOledOrbit {
-  0% { transform: translate3d(-22px, -14px, 0); }
-  25% { transform: translate3d(20px, -18px, 0); }
-  50% { transform: translate3d(24px, 16px, 0); }
-  75% { transform: translate3d(-18px, 18px, 0); }
-  100% { transform: translate3d(12px, -8px, 0); }
 }
 
 .cs-tv-dialog:not(.is-ui) {
@@ -1566,24 +1605,57 @@
   flex-direction: row-reverse;
 }
 
+/* Zero-blur flashcard answer reveal (razor-sharp at 4K OLED!) */
 .cs-tv-flash-ans {
-  padding: clamp(18px, 2.4vh, 36px) clamp(24px, 3.2vw, 56px);
+  position: relative;
+  overflow: hidden;
+  min-width: min(520px, 80vw);
+  padding: clamp(18px, 2.4vh, 38px) clamp(24px, 3.2vw, 58px);
   border-radius: 20px;
   background: rgba(52, 211, 153, 0.14);
   border: 2px solid rgba(52, 211, 153, 0.5);
   color: #a7f3d0;
   font-family: var(--font-mono);
-  font-size: clamp(1.5rem, 2.8vw, 3.4rem);
+  font-size: clamp(1.5rem, 2.8vw, 3.6rem);
   font-weight: 800;
-  transition: filter 0.6s ease, opacity 0.6s ease;
+  transition: background-color 0.35s ease, border-color 0.35s ease;
 }
 
-.cs-tv-flash-ans.is-blurred {
-  filter: blur(18px);
-  opacity: 0.2;
+.cs-tv-flash-ans.is-concealed {
+  background: #0d0d11;
+  border-color: rgba(200, 195, 184, 0.2);
 }
 
-/* Deep OLED Sleep Curtain (#000000 void + 1 wandering low-luminance nugget) */
+.cs-tv-flash-val {
+  display: inline-block;
+  transition: opacity 0.42s var(--ease-calm), transform 0.42s var(--ease-calm);
+}
+
+.cs-tv-flash-ans.is-concealed .cs-tv-flash-val {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+}
+
+.cs-tv-flash-ans::before {
+  content: "⏳ Düşün — cevap birazdan açılıyor";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-sans);
+  font-size: clamp(1rem, 1.6vw, 2rem);
+  font-weight: 700;
+  color: #9e998f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.cs-tv-flash-ans.is-concealed::before {
+  opacity: 1;
+}
+
+/* Deep OLED Sleep Curtain (#000000 void + 1 wandering low-luminance nugget via translate3d!) */
 .cs-tv-dialog.is-curtain {
   background: #000000 !important;
 }
@@ -1597,36 +1669,49 @@
   color: #8f8a80;
   cursor: pointer;
   padding: 0;
+  overflow: hidden;
 }
 
 .cs-curtain-floater {
   position: absolute;
-  max-width: min(46vw, 680px);
+  left: 0;
+  top: 0;
+  max-width: min(46vw, 760px);
   text-align: left;
-  transition: left 4s ease-in-out, top 4s ease-in-out;
+  transition: transform 6s ease-in-out;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
 }
 
 .cs-curtain-clock {
-  font-size: clamp(2rem, 3.2vw, 3.6rem);
+  font-size: clamp(2rem, 3.2vw, 3.8rem);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: rgba(200, 195, 184, 0.42);
 }
 
 .cs-curtain-nugget {
   font-family: var(--font-reading);
-  font-size: clamp(1.35rem, 2.2vw, 2.4rem);
+  font-size: clamp(1.35rem, 2.2vw, 2.6rem);
   font-weight: 700;
   color: rgba(212, 207, 196, 0.62);
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .cs-curtain-tip {
   font-family: var(--font-mono);
-  font-size: clamp(0.88rem, 1.25vw, 1.3rem);
+  font-size: clamp(0.88rem, 1.25vw, 1.4rem);
   color: rgba(245, 158, 11, 0.52);
+}
+
+@media (min-width: 2400px) {
+  .cs-tv-hero, .cs-tv-trap-bad, .cs-tv-trap-good, .cs-tv-pair-chip, .cs-tv-opt, .cs-tv-flash-ans {
+    border-width: 2px;
+  }
+  .cs-tv-count { font-size: 1.05rem; }
+  .cs-tv-progress { height: 4px; }
 }
 
 @media (max-width: 760px) {
@@ -1636,5 +1721,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cs-tv-shell.is-oled-drift { animation: none; }
+  .cs-tv-shell.is-oled-shift { transition: none; transform: none !important; }
+  .cs-curtain-floater { transition: none; }
 }

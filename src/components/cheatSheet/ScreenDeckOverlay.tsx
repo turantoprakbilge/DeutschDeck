@@ -46,6 +46,32 @@ interface WakeLockSentinelLike {
   release: () => Promise<void>;
 }
 
+interface BatteryManagerLike {
+  charging: boolean;
+  addEventListener: (type: "chargingchange", listener: () => void) => void;
+  removeEventListener: (type: "chargingchange", listener: () => void) => void;
+}
+
+const OLED_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [-18, -12],
+  [16, -14],
+  [18, 12],
+  [-14, 14],
+  [8, -6],
+  [-8, 6],
+  [0, 0],
+];
+
+function getSlideDurationSec(slide: TvSlide | undefined, sleepCurtain: boolean): number {
+  if (sleepCurtain) return 16;
+  if (!slide) return 11;
+  if (slide.kind === "quiz") return 14;
+  if (slide.kind === "flash") return 12;
+  if (slide.kind === "verb") return 9;
+  if (slide.kind === "trap") return 12;
+  return 11;
+}
+
 export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   open,
   lang: initialLang = "tr",
@@ -150,7 +176,9 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [pct, setPct] = useState(0);
+  const [perf, setPerf] = useState<"balanced" | "eco">("balanced");
+  const [onBattery, setOnBattery] = useState(false);
+  const [docHidden, setDocHidden] = useState(false);
   const [sleepCurtain, setSleepCurtain] = useState(false);
   const [dimLevel, setDimLevel] = useState(1);
   const [wakeLockActive, setWakeLockActive] = useState(false);
@@ -159,15 +187,51 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
   );
   const [curtainPos, setCurtainPos] = useState({ x: 24, y: 30 });
+  const [shiftPos, setShiftPos] = useState<readonly [number, number]>([0, 0]);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const elapsedRef = useRef(0);
+  const elapsedMsRef = useRef(0);
+  const startedAtRef = useRef(0);
   const totalOpenSecRef = useRef(0);
+  const tickCountRef = useRef(0);
   const uiTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
   const oled = ambientConfig.oledProtection;
+  const effectivePerf = onBattery && perf === "balanced" ? "eco" : perf;
   const cornerIndex = Math.floor(idx / 3) % 4; // Wandering HUD corners for OLED safety
+  const currentSlide = slides[idx];
+  const slideDurSec = getSlideDurationSec(currentSlide, sleepCurtain);
+  const dimOpacity = sleepCurtain ? 0 : Math.max(0, Math.min(0.65, 1 - dimLevel));
+
+  // Battery-aware automatic Eco mode + tab visibility tracking
+  useEffect(() => {
+    if (!open) return;
+    const onVis = () => setDocHidden(document.hidden);
+    onVis();
+    document.addEventListener("visibilitychange", onVis);
+
+    let battery: BatteryManagerLike | null = null;
+    const syncBattery = () => {
+      if (battery) setOnBattery(!battery.charging);
+    };
+    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManagerLike> };
+    if (typeof nav.getBattery === "function") {
+      nav
+        .getBattery()
+        .then((bat) => {
+          battery = bat;
+          syncBattery();
+          bat.addEventListener("chargingchange", syncBattery);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (battery) battery.removeEventListener("chargingchange", syncBattery);
+    };
+  }, [open]);
 
   // Open / close native dialog
   useEffect(() => {
@@ -175,11 +239,13 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     if (!d) return;
     if (open) {
       if (!d.open) d.showModal();
-      elapsedRef.current = 0;
+      elapsedMsRef.current = 0;
+      startedAtRef.current = 0;
       totalOpenSecRef.current = 0;
+      tickCountRef.current = 0;
       setRevealed(false);
-      setPct(0);
       setDimLevel(1);
+      setShiftPos([0, 0]);
       setSleepCurtain(false);
       setShowUi(!autoTriggered);
     } else if (d.open) {
@@ -227,11 +293,16 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     };
   }, [open, ambientConfig.preventSleep]);
 
-  // Clock + progressive OLED dimming + Sleep Curtain timer
+  // Clock + progressive OLED dimming + discrete 45s integer-pixel shift + Sleep Curtain
   useEffect(() => {
-    if (!open) return;
+    if (!open || docHidden) return;
     const t = window.setInterval(() => {
       setClock(new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+      tickCountRef.current += 1;
+      if (oled && !sleepCurtain && tickCountRef.current % 3 === 0) {
+        const nextOffset = OLED_OFFSETS[(tickCountRef.current / 3) % OLED_OFFSETS.length];
+        setShiftPos(nextOffset);
+      }
       if (!paused) {
         totalOpenSecRef.current += 15;
         const mins = totalOpenSecRef.current / 60;
@@ -250,48 +321,64 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
           setSleepCurtain(true);
         }
       }
-      // Wander Sleep Curtain coordinates gently to prevent OLED burn-in
-      setCurtainPos({
-        x: 12 + Math.floor(Math.random() * 54),
-        y: 14 + Math.floor(Math.random() * 52),
-      });
+      if (sleepCurtain) {
+        // Wander Sleep Curtain coordinates gently via compositor translate3d
+        setCurtainPos({
+          x: 12 + Math.floor(Math.random() * 52),
+          y: 14 + Math.floor(Math.random() * 50),
+        });
+      }
     }, 15000);
     return () => window.clearInterval(t);
-  }, [open, paused, oled, ambientConfig.dimAfterMinutes, ambientConfig.sleepCurtainMinutes]);
+  }, [
+    open,
+    paused,
+    docHidden,
+    oled,
+    sleepCurtain,
+    ambientConfig.dimAfterMinutes,
+    ambientConfig.sleepCurtainMinutes,
+  ]);
 
-  // Smooth RAF loop for slide rotation + auto-reveal
+  // Zero-RAF exact timeout scheduler (0 React re-renders between reveal & slide change!)
   useEffect(() => {
-    if (!open || paused) return;
-    const slide = slides[idx];
-    const dur = sleepCurtain ? 16 : slide.kind === "quiz" ? 14 : slide.kind === "flash" ? 12 : 11;
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      if (!document.hidden) {
-        elapsedRef.current += dt;
-        if (slide.kind === "quiz" && elapsedRef.current >= 7) setRevealed(true);
-        if (slide.kind === "flash" && elapsedRef.current >= 5) setRevealed(true);
-        setPct(Math.min(100, (elapsedRef.current / dur) * 100));
-        if (elapsedRef.current >= dur) {
-          elapsedRef.current = 0;
-          setRevealed(false);
-          setIdx((i) => (i + 1) % slides.length);
-          if (sleepCurtain) {
-            setCurtainPos({
-              x: 10 + Math.floor(Math.random() * 58),
-              y: 14 + Math.floor(Math.random() * 54),
-            });
-          }
-          return;
-        }
+    if (!open || paused || docHidden || !currentSlide) return;
+    const durMs = slideDurSec * 1000;
+    const revealMs =
+      currentSlide.kind === "quiz" ? 7000 : currentSlide.kind === "flash" ? 5000 : null;
+    const alreadyMs = elapsedMsRef.current;
+    const remAdvance = Math.max(50, durMs - alreadyMs);
+    startedAtRef.current = performance.now();
+
+    let revealTimer: number | null = null;
+    if (revealMs !== null && !revealed && alreadyMs < revealMs) {
+      revealTimer = window.setTimeout(() => {
+        setRevealed(true);
+      }, Math.max(50, revealMs - alreadyMs));
+    }
+
+    const advanceTimer = window.setTimeout(() => {
+      elapsedMsRef.current = 0;
+      startedAtRef.current = 0;
+      setRevealed(false);
+      setIdx((i) => (i + 1) % slides.length);
+      if (sleepCurtain) {
+        setCurtainPos({
+          x: 10 + Math.floor(Math.random() * 54),
+          y: 14 + Math.floor(Math.random() * 50),
+        });
       }
-      raf = requestAnimationFrame(tick);
+    }, remAdvance);
+
+    return () => {
+      if (revealTimer !== null) window.clearTimeout(revealTimer);
+      window.clearTimeout(advanceTimer);
+      if (startedAtRef.current > 0) {
+        elapsedMsRef.current += performance.now() - startedAtRef.current;
+        startedAtRef.current = 0;
+      }
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [open, paused, idx, slides, sleepCurtain]);
+  }, [open, paused, docHidden, idx, revealed, slides.length, currentSlide, slideDurSec, sleepCurtain]);
 
   // Show hover controls on pointer activity
   const wakeUi = () => {
@@ -313,11 +400,13 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     const onKey = (e: KeyboardEvent) => {
       wakeUi();
       if (e.key === "ArrowRight") {
-        elapsedRef.current = 0;
+        elapsedMsRef.current = 0;
+        startedAtRef.current = 0;
         setRevealed(false);
         setIdx((i) => (i + 1) % slides.length);
       } else if (e.key === "ArrowLeft") {
-        elapsedRef.current = 0;
+        elapsedMsRef.current = 0;
+        startedAtRef.current = 0;
         setRevealed(false);
         setIdx((i) => (i - 1 + slides.length) % slides.length);
       } else if (e.key === " ") {
@@ -325,6 +414,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         setPaused((p) => !p);
       } else if (e.key.toLowerCase() === "s") {
         setSleepCurtain((c) => !c);
+      } else if (e.key.toLowerCase() === "p") {
+        setPerf((p) => (p === "balanced" ? "eco" : "balanced"));
       } else if (e.key.toLowerCase() === "r") {
         setRevealed(true);
       }
@@ -333,9 +424,10 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const slide = slides[idx];
+  const slide = currentSlide;
   const jump = (delta: number) => {
-    elapsedRef.current = 0;
+    elapsedMsRef.current = 0;
+    startedAtRef.current = 0;
     setRevealed(false);
     setIdx((i) => (i + delta + slides.length) % slides.length);
   };
@@ -356,7 +448,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   return (
     <dialog
       ref={dialogRef}
-      className={`cs-tv-dialog ${oled ? "is-oled" : ""} ${sleepCurtain ? "is-curtain" : ""} ${showUi ? "is-ui" : ""}`}
+      className={`cs-tv-dialog ${oled ? "is-oled" : ""} ${effectivePerf === "eco" ? "is-eco" : ""} ${sleepCurtain ? "is-curtain" : ""} ${showUi ? "is-ui" : ""}`}
       onPointerMove={wakeUi}
       onPointerDown={wakeUi}
       onCancel={(e) => {
@@ -367,8 +459,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     >
       {open && slide && (
         <div
-          className={`cs-tv-shell ${oled ? "is-oled-drift" : ""}`}
-          style={{ filter: `brightness(${sleepCurtain ? 0.52 : dimLevel})` }}
+          className={`cs-tv-shell ${oled && !sleepCurtain ? "is-oled-shift" : ""}`}
+          style={{ transform: oled && !sleepCurtain ? `translate3d(${shiftPos[0]}px, ${shiftPos[1]}px, 0)` : undefined }}
         >
           {/* Wandering OLED-safe Top HUD */}
           {!sleepCurtain && (
@@ -406,7 +498,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
             >
               <div
                 className="cs-curtain-floater"
-                style={{ left: `${curtainPos.x}%`, top: `${curtainPos.y}%` }}
+                style={{ transform: `translate3d(${curtainPos.x}vw, ${curtainPos.y}vh, 0)` }}
               >
                 <div className="cs-curtain-clock mono">{clock}</div>
                 <div className="cs-curtain-nugget" lang="de">
@@ -486,8 +578,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                   <span className="cs-tv-kicker">{slide.topic}</span>
                   <h2 className="cs-tv-title" lang="de">{slide.front}</h2>
                   <p className="cs-tv-note">{slide.prompt}</p>
-                  <div className={`cs-tv-flash-ans ${revealed ? "" : "is-blurred"}`} lang="de">
-                    {slide.answer}
+                  <div className={`cs-tv-flash-ans ${revealed ? "" : "is-concealed"}`} lang="de">
+                    <span className="cs-tv-flash-val">{slide.answer}</span>
                   </div>
                   {revealed && <p className="cs-tv-note" lang="de">{slide.de}</p>}
                   {revealed && slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
@@ -552,6 +644,14 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
               </button>
               <button
                 type="button"
+                className={`btn btn-sm ${effectivePerf === "eco" ? "btn-gold" : "btn-secondary"}`}
+                onClick={() => setPerf((p) => (p === "balanced" ? "eco" : "balanced"))}
+                title="Performans / Pil Modu (P)"
+              >
+                {onBattery && perf === "balanced" ? "🌿 Eco·Pil" : perf === "eco" ? "🌿 Eco" : "⚡ 120Hz"}
+              </button>
+              <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setLang((l) => (l === "tr" ? "en" : l === "en" ? "de" : "tr"))}
               >
@@ -572,11 +672,29 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
 
             {!sleepCurtain && (
               <div className="cs-tv-progress">
-                <div className="cs-tv-progress-fill" style={{ width: `${pct}%` }} />
+                <div
+                  key={`${idx}-${effectivePerf}`}
+                  className={`cs-tv-progress-fill ${effectivePerf === "eco" ? "is-static" : ""}`}
+                  style={
+                    effectivePerf === "eco"
+                      ? undefined
+                      : {
+                          animationDuration: `${slideDurSec}s`,
+                          animationPlayState: paused || docHidden ? "paused" : "running",
+                        }
+                  }
+                />
               </div>
             )}
           </div>
         </div>
+      )}
+      {open && dimOpacity > 0 && (
+        <div
+          className="cs-tv-dim-scrim"
+          aria-hidden="true"
+          style={{ opacity: dimOpacity }}
+        />
       )}
     </dialog>
   );

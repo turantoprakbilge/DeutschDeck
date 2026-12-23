@@ -917,7 +917,8 @@
     <header class="hud-top">
       <div class="topic-strip">
         <span id="kindBadge" class="badge badge-accent">💡 KURAL</span>
-        <span id="topicBadge" class="badge">01 / 16 · Konnektoren</span>
+        <span id="itemCountBadge" class="badge">KART 001 / 428</span>
+        <span id="topicBadge" class="badge">KONU 01 / 16 · Konnektoren</span>
       </div>
 
       <div class="clock-hud">
@@ -1034,6 +1035,7 @@
         stage: document.getElementById("stage"),
         floatLayer: document.getElementById("floatLayer"),
         kindBadge: document.getElementById("kindBadge"),
+        itemCountBadge: document.getElementById("itemCountBadge"),
         topicBadge: document.getElementById("topicBadge"),
         clock: document.getElementById("clock"),
         countdown: document.getElementById("countdown"),
@@ -1153,6 +1155,11 @@
         }).catch(() => {});
       }
 
+      // Precompute quiz ordinal & total quiz count so HUD never confuses 16 topics with question count!
+      let quizSeq = 0;
+      const quizOrdinalByIdx = DATA.slides.map((s) => (s.kind === "quiz" ? ++quizSeq : 0));
+      const TOTAL_QUIZZES = quizSeq;
+
       function updateClock() {
         const now = new Date();
         els.clock.textContent = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -1267,8 +1274,14 @@
           flash: "✦ AKIL KARTI",
         };
         els.kindBadge.textContent = kindMeta[slide.kind] || "B1";
-        els.topicBadge.textContent = `${String(slide.topicOrder).padStart(2, "0")} / 16 · ${slide.topicLabel}`;
-        els.counter.textContent = `${String(state.idx + 1).padStart(3, "0")} / ${DATA.slides.length}`;
+        if (els.itemCountBadge) {
+          els.itemCountBadge.textContent =
+            slide.kind === "quiz"
+              ? `SORU ${quizOrdinalByIdx[state.idx]} / ${TOTAL_QUIZZES}`
+              : `KART ${String(state.idx + 1).padStart(3, "0")} / ${DATA.slides.length}`;
+        }
+        els.topicBadge.textContent = `KONU ${String(slide.topicOrder).padStart(2, "0")} / 16 · ${slide.topicLabel}`;
+        els.counter.textContent = `${String(state.idx + 1).padStart(3, "0")} / ${DATA.slides.length} kart · ${TOTAL_QUIZZES} soru · 16 konu`;
         if (els.hudTop) els.hudTop.classList.toggle("swap-corner", Math.floor(state.idx / 3) % 2 === 1);
 
         let html = "";

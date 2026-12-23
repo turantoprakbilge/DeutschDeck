@@ -150,7 +150,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       enNote: `${p.en} — ${p.verbRule.en}`,
       tip: p.trap[lang],
     }));
-    const verbs: TvSlide[] = IRREGULAR_VERBS.slice(0, 32).map((v) => ({
+    const verbs: TvSlide[] = IRREGULAR_VERBS.map((v) => ({
       kind: "verb",
       topic: "Düzensiz Fiil",
       inf: v.infinitiv,
@@ -176,7 +176,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         tip: q.tip,
       };
     });
-    const flashes: TvSlide[] = ALL_FLASHCARDS.slice(0, 36).map((f) => ({
+    const flashes: TvSlide[] = ALL_FLASHCARDS.map((f) => ({
       kind: "flash",
       topic: tMap.get(f.topicId)?.shortLabel ?? "B1",
       front: f.frontDe,
@@ -197,6 +197,12 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     }
     return out;
   }, [lang]);
+
+  const quizMeta = useMemo(() => {
+    let q = 0;
+    const ord = slides.map((s) => (s.kind === "quiz" ? ++q : 0));
+    return { ord, total: q };
+  }, [slides]);
 
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -530,7 +536,12 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                             ? "✦ AKIL KARTI"
                             : "🧠 HIZLI SORU"}
                 </span>
-                <span className="cs-tv-topic">{slide.topic}</span>
+                <span className="cs-tv-topic">
+                  {slide.kind === "quiz"
+                    ? `SORU ${quizMeta.ord[idx]} / ${quizMeta.total}`
+                    : `KART ${idx + 1} / ${slides.length}`}
+                </span>
+                <span className="cs-tv-topic">KONU · {slide.topic}</span>
               </div>
               <div className="row" style={{ gap: "1.2rem", alignItems: "baseline" }}>
                 <span className="cs-tv-days">⏳ B1’e {daysLeft} gün</span>
@@ -681,7 +692,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
           {/* Hover-only OLED-safe bottom bar */}
           <div className="cs-tv-bottom">
             <span className="mono cs-tv-count">
-              {idx + 1}/{slides.length}
+              {idx + 1}/{slides.length} kart · {quizMeta.total} soru · 16 konu
               {oled && (
                 <>
                   {" · "}

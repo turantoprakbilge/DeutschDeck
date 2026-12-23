@@ -269,7 +269,7 @@ if (konnDeck) {
   }
 }
 
-for (const v of IRREGULAR_VERBS.slice(0, 32)) {
+for (const v of IRREGULAR_VERBS) {
   verbs.push({
     kind: "verb",
     id: `nug-verb-${v.infinitiv}`,
@@ -287,7 +287,7 @@ for (const v of IRREGULAR_VERBS.slice(0, 32)) {
   });
 }
 
-for (const fc of ALL_FLASHCARDS.slice(0, 36)) {
+for (const fc of ALL_FLASHCARDS) {
   const t = topicMap.get(fc.topicId);
   flashes.push({
     kind: "flash",

@@ -296,6 +296,11 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 <p className="cs-example-tr">
                   {lang === "en" ? ex.en : ex.tr}
                 </p>
+                {lang !== "en" && ex.en && (
+                  <p className="cs-example-tr" style={{ color: "var(--accent-sky)", fontWeight: 600 }}>
+                    EN: {ex.en}
+                  </p>
+                )}
               </div>
               <button
                 type="button"

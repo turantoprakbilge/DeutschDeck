@@ -296,6 +296,15 @@
       line-height: 1.38;
     }
 
+    .en-note {
+      font-size: clamp(1.05rem, 1.72vw, 2.2rem);
+      font-weight: 700;
+      color: rgba(147, 197, 253, 0.85);
+      max-width: 42ch;
+      line-height: 1.35;
+    }
+    html[data-theme="paper"] .en-note { color: #1d4ed8; }
+
     .merktipp {
       display: inline-flex;
       align-items: center;
@@ -725,19 +734,53 @@
         return safe.replace(n, `<span class="hl">${n}</span>`);
       }
 
+      let activeAudio = null;
+      function stopAudio() {
+        if (activeAudio) {
+          try { activeAudio.pause(); activeAudio.currentTime = 0; } catch {}
+          activeAudio = null;
+        }
+        try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch {}
+      }
+
       function speakCurrent() {
+        stopAudio();
+        const slide = DATA.slides[state.idx];
+        if (!slide) return;
+        const safeId = String(slide.id || "").replace(/[^a-zA-Z0-9_-]/g, "");
+        if (safeId) {
+          const audio = new Audio(`./audio/${safeId}.mp3`);
+          audio.playbackRate = 0.96;
+          activeAudio = audio;
+          audio.onended = () => { if (activeAudio === audio) activeAudio = null; };
+          audio.onerror = () => {
+            if (activeAudio === audio) activeAudio = null;
+            fallbackNaturalBrowserSpeak(slide);
+          };
+          audio.play().catch(() => {
+            if (activeAudio === audio) activeAudio = null;
+            fallbackNaturalBrowserSpeak(slide);
+          });
+          return;
+        }
+        fallbackNaturalBrowserSpeak(slide);
+      }
+
+      function fallbackNaturalBrowserSpeak(slide) {
         try {
           if (!("speechSynthesis" in window)) return;
-          const slide = DATA.slides[state.idx];
+          const vs = window.speechSynthesis.getVoices();
+          const neural = vs.find((v) => v.lang.toLowerCase().startsWith("de") && /natural|neural|online|florian|seraphina|conrad|katja|google deutsch/i.test(v.name));
+          if (!neural) return; // Never play ancient robotic SAPI5 voice!
           const text =
             slide.kind === "trap" ? slide.rightSentence :
-            slide.kind === "verb" ? `${slide.infinitiv}, ${slide.praesens}, ${slide.praeteritum}, ${slide.aux} ${slide.partizipII}. ${slide.exampleDe}` :
-            slide.kind === "quiz" ? slide.sentence.replace(/___+/g, " ... ") :
+            slide.kind === "verb" ? `${slide.infinitiv}, ${slide.praesens}, ${slide.praeteritum}, ${slide.aux === "sein" ? "ist" : "hat"} ${slide.partizipII}. ${slide.exampleDe}` :
+            slide.kind === "quiz" ? (slide.filledDe || slide.sentence).replace(/___+/g, " ") :
             slide.exampleDe || slide.front || "";
-          window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(text);
-          u.lang = "de-DE";
-          u.rate = 0.88;
+          u.voice = neural;
+          u.lang = neural.lang || "de-DE";
+          u.rate = 0.92;
           window.speechSynthesis.speak(u);
         } catch {}
       }
@@ -810,6 +853,7 @@
               <h1 class="headline">${esc(slide.title)}</h1>
               <div class="hero-german" lang="de">${highlightText(slide.exampleDe, slide.highlight)}</div>
               <p class="note">${esc(slide.note[state.lang])}</p>
+              ${state.lang !== "en" && slide.exampleEn ? `<p class="en-note">EN: ${esc(slide.exampleEn)}</p>` : ""}
               <div class="merktipp">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "trap") {
@@ -825,12 +869,13 @@
                 <div class="trap-box trap-good"><span class="trap-mark">✓</span><span lang="de">${goodHtml}</span></div>
               </div>
               <p class="note">${esc(slide.note[state.lang])}</p>
+              ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
               <div class="merktipp">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "pair") {
           html = `
             <article class="slide">
-              <div class="kicker">${esc(slide.category)} · ${esc(state.lang === "en" ? slide.meaning.en : slide.meaning.tr)}</div>
+              <div class="kicker">${esc(slide.category)} · ${esc(state.lang === "en" ? slide.meaning.en : `${slide.meaning.tr} · EN: ${slide.meaning.en}`)}</div>
               <div class="pair-hero" lang="de">
                 <div class="pair-chip">${esc(slide.first)}</div>
                 <span class="pair-arrow">⟷</span>
@@ -838,12 +883,13 @@
               </div>
               <div class="hero-german" lang="de">${esc(slide.exampleDe)}</div>
               <p class="note">${esc(slide.note[state.lang])}</p>
+              ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
               <div class="merktipp">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "verb") {
           html = `
             <article class="slide">
-              <div class="kicker">${esc(state.lang === "en" ? slide.meaning.en : slide.meaning.tr)} · ${esc(slide.aux)}</div>
+              <div class="kicker">${esc(state.lang === "en" ? slide.meaning.en : `${slide.meaning.tr} · EN: ${slide.meaning.en}`)} · ${esc(slide.aux)}</div>
               <div class="verb-row" lang="de">
                 <div class="verb-cell is-main"><span class="verb-lbl">Infinitiv</span><span class="verb-val">${esc(slide.infinitiv)}</span></div>
                 <div class="verb-cell"><span class="verb-lbl">er / sie</span><span class="verb-val">${esc(slide.praesens)}</span></div>
@@ -851,6 +897,7 @@
                 <div class="verb-cell is-main"><span class="verb-lbl">Partizip II</span><span class="verb-val">${esc(slide.aux === "sein" ? "ist " : "hat ")}${esc(slide.partizipII)}</span></div>
               </div>
               <div class="hero-german" lang="de">${esc(slide.exampleDe)}</div>
+              ${slide.exampleEn ? `<p class="en-note">EN: ${esc(slide.exampleEn)}</p>` : ""}
             </article>`;
         } else if (slide.kind === "quiz") {
           const optsHtml = slide.options
@@ -861,9 +908,10 @@
           html = `
             <article class="slide">
               <div class="kicker">Düşün — Birazdan Cevap Parlayacak!</div>
-              <div class="hero-german" lang="de">${esc(slide.sentence)}</div>
+              <div id="quizHeroDe" class="hero-german" lang="de">${esc(slide.sentence)}</div>
               <div class="quiz-grid">${optsHtml}</div>
               <p id="quizRevealNote" class="note" style="opacity:0;transition:opacity 0.55s ease;">${esc(slide.note[state.lang])}</p>
+              ${state.lang !== "en" && slide.note.en ? `<p id="quizRevealEn" class="en-note" style="opacity:0;transition:opacity 0.55s ease;">EN: ${esc(slide.note.en)}</p>` : ""}
               <div id="quizRevealTip" class="merktipp" style="opacity:0;transition:opacity 0.55s ease;">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "flash") {
@@ -873,7 +921,7 @@
               <h1 class="headline" lang="de">${esc(slide.front)}</h1>
               <p class="note">${esc(slide.prompt)}</p>
               <div id="flashAns" class="flash-answer is-hidden" lang="de">${esc(slide.answer)}</div>
-              <div id="flashEx" class="merktipp" style="opacity:0;transition:opacity 0.55s ease;">${esc(slide.exampleDe)}</div>
+              <div id="flashEx" class="en-note" style="opacity:0;transition:opacity 0.55s ease;">${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}</div>
             </article>`;
         }
 
@@ -895,8 +943,12 @@
             else btn.classList.add("is-dimmed");
           });
           const rn = document.getElementById("quizRevealNote");
+          const re = document.getElementById("quizRevealEn");
           const rt = document.getElementById("quizRevealTip");
+          const qh = document.getElementById("quizHeroDe");
+          if (qh && slide.filledDe) qh.textContent = slide.filledDe;
           if (rn) rn.style.opacity = "1";
+          if (re) re.style.opacity = "1";
           if (rt) rt.style.opacity = "1";
         } else if (slide.kind === "flash") {
           const fa = document.getElementById("flashAns");
@@ -907,6 +959,7 @@
       }
 
       function go(delta) {
+        stopAudio();
         const cur = els.stage.querySelector(".slide");
         if (cur) cur.classList.add("is-leaving");
         window.setTimeout(() => {

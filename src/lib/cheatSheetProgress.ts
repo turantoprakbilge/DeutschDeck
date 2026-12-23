@@ -181,23 +181,146 @@ export function computeDaysUntil(examDateIso: string | null | undefined, fallbac
   return Math.ceil((target.getTime() - now.getTime()) / 86_400_000);
 }
 
-/** Instant client-side German TTS using browser speechSynthesis (works offline & in Lively). */
-export function speakGerman(text: string, rate = 0.92): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    const clean = text.replace(/___+\d*___+/g, " ... ").replace(/\s+/g, " ").trim();
-    if (!clean) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = "de-DE";
-    utter.rate = rate;
-    const voices = window.speechSynthesis.getVoices();
-    const deVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith("de-de")) ??
-      voices.find((v) => v.lang.toLowerCase().startsWith("de"));
-    if (deVoice) utter.voice = deVoice;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // Graceful silent fallback if speechSynthesis is restricted
+/* ---------------------------------------------------------------------- */
+/* Neural German TTS Player (replaces robotic Windows SAPI5 voices!)      */
+/* ---------------------------------------------------------------------- */
+const DEFAULT_NEURAL_VOICE = "de-DE-FlorianMultilingualNeural";
+const blobUrlCache = new Map<string, string>();
+let activeAudioEl: HTMLAudioElement | null = null;
+let activeAbort: AbortController | null = null;
+let speakSeq = 0;
+
+export function stopGermanAudio(): void {
+  speakSeq += 1;
+  if (activeAbort) {
+    activeAbort.abort();
+    activeAbort = null;
   }
+  if (activeAudioEl) {
+    activeAudioEl.pause();
+    activeAudioEl.currentTime = 0;
+    activeAudioEl = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function cleanGermanText(raw: string): string {
+  return raw
+    .replace(/___+\d*___+/g, " ")
+    .replace(/[✗✓★⚠⟷→↔]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function playBlobUrl(url: string, rate: number): Promise<void> {
+  return new Promise((resolve) => {
+    const audio = new Audio(url);
+    audio.playbackRate = Math.max(0.75, Math.min(1.25, rate));
+    activeAudioEl = audio;
+    audio.onended = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      resolve();
+    };
+    audio.onerror = () => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      resolve();
+    };
+    void audio.play().catch(() => {
+      if (activeAudioEl === audio) activeAudioEl = null;
+      resolve();
+    });
+  });
+}
+
+function pickNaturalBrowserVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const deVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("de"));
+  // STRICTLY prefer real Neural/Online/Natural voices — NEVER ancient robotic SAPI5!
+  const neural = deVoices.find((v) =>
+    /natural|neural|online|florian|seraphina|conrad|katja|google deutsch/i.test(v.name),
+  );
+  return neural ?? null;
+}
+
+/**
+ * Speaks German text using DeutschDeck's real Neural TTS backend (/api/audio/speak),
+ * caching generated MP3 blobs in memory for instant replay.
+ * Only falls back to browser speechSynthesis if a real Natural/Neural German voice is installed —
+ * never plays ancient robotic Windows SAPI5 voices!
+ */
+export function speakGerman(text: string, rate = 0.96, voice = DEFAULT_NEURAL_VOICE): void {
+  if (typeof window === "undefined") return;
+  const clean = cleanGermanText(text);
+  if (!clean) return;
+
+  stopGermanAudio();
+  const mySeq = speakSeq;
+  const cacheKey = `${voice}::${clean}`;
+
+  const cached = blobUrlCache.get(cacheKey);
+  if (cached) {
+    void playBlobUrl(cached, rate);
+    return;
+  }
+
+  const run = async () => {
+    const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+    if (isLocalHost) {
+      const controller = new AbortController();
+      activeAbort = controller;
+      try {
+        const res = await fetch("/api/audio/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean, voice }),
+          signal: controller.signal,
+        });
+        const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+        if (res.ok && ct.startsWith("audio/")) {
+          const blob = await res.blob();
+          if (mySeq !== speakSeq) return;
+          const url = URL.createObjectURL(blob);
+          if (blobUrlCache.size > 160) {
+            const oldestKey = blobUrlCache.keys().next().value;
+            if (oldestKey) {
+              const oldUrl = blobUrlCache.get(oldestKey);
+              if (oldUrl) URL.revokeObjectURL(oldUrl);
+              blobUrlCache.delete(oldestKey);
+            }
+          }
+          blobUrlCache.set(cacheKey, url);
+          await playBlobUrl(url, rate);
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted || mySeq !== speakSeq) return;
+      } finally {
+        if (activeAbort === controller) activeAbort = null;
+      }
+    }
+
+    // Strict natural-voice fallback (never falls back to robotic SAPI5 Hedda/Stefan)
+    if (mySeq !== speakSeq) return;
+    const naturalVoice = pickNaturalBrowserVoice();
+    if (naturalVoice && "speechSynthesis" in window) {
+      try {
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.voice = naturalVoice;
+        utter.lang = naturalVoice.lang || "de-DE";
+        utter.rate = Math.max(0.85, Math.min(1.05, rate));
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  void run();
 }

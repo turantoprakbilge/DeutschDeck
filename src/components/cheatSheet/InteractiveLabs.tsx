@@ -199,6 +199,11 @@ export const CaseMatrixLab: React.FC<LabProps> = ({ lang, onQuickQuiz }) => {
             </p>
             <p className="cs-lab-trans">
               {lang === "en" ? activeExample.en : activeExample.tr}
+              {lang !== "en" && (
+                <span style={{ display: "block", color: "var(--accent-sky)", fontWeight: 600 }}>
+                  EN: {activeExample.en}
+                </span>
+              )}
             </p>
           </div>
           <div className="row" style={{ gap: "0.4rem" }}>
@@ -281,6 +286,11 @@ export const DoppelKonnektorLab: React.FC<LabProps> = ({ lang, onQuickQuiz }) =>
             </p>
             <p className="cs-lab-trans">
               <strong>Kural:</strong> {pair.verbRule[lang]}
+              {lang !== "en" && (
+                <span style={{ display: "block", color: "var(--accent-sky)", fontWeight: 600 }}>
+                  EN: {pair.en} — {pair.verbRule.en}
+                </span>
+              )}
             </p>
             <p className="cs-pitfall-inline">
               <strong>Tuzak:</strong> {pair.trap[lang]}
@@ -403,7 +413,7 @@ export const WechselpraepLab: React.FC<LabProps> = ({ lang, onQuickQuiz }) => {
               {isWo ? vp.woEx : vp.wohinEx}
             </p>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-              {lang === "en" ? vp.en : vp.tr}
+              {lang === "en" ? vp.en : `${vp.tr} · EN: ${vp.en}`}
             </span>
           </div>
         ))}
@@ -766,7 +776,7 @@ export const IrregularVerbsLab: React.FC<LabProps> = ({ lang }) => {
                     <span className={`badge ${v.aux === "sein" ? "badge-sky" : ""}`}>{v.aux}</span>
                   </td>
                   <td style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                    {lang === "en" ? v.en : v.tr}
+                    {lang === "en" ? v.en : `${v.tr} · EN: ${v.en}`}
                   </td>
                   <td>
                     <button
@@ -891,7 +901,14 @@ export const PassivTransformerLab: React.FC<LabProps> = ({ lang, onQuickQuiz }) 
       </div>
 
       <div className="cs-lab-output">
-        <p className="cs-lab-trans" style={{ margin: 0 }}>{item.note[lang]}</p>
+        <p className="cs-lab-trans" style={{ margin: 0 }}>
+          {item.note[lang]}
+          {lang !== "en" && (
+            <span style={{ display: "block", color: "var(--accent-sky)", fontWeight: 600 }}>
+              EN: {item.note.en}
+            </span>
+          )}
+        </p>
         <div className="row" style={{ gap: "0.4rem" }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => speakGerman(item.passiv)}>
             <Volume2 size={14} /> Dinle

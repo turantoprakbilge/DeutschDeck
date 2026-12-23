@@ -1373,6 +1373,13 @@
   max-width: 40ch;
 }
 
+.cs-tv-en {
+  font-size: clamp(1rem, 1.55vw, 1.95rem);
+  color: rgba(147, 197, 253, 0.88);
+  font-weight: 700;
+  max-width: 44ch;
+}
+
 .cs-tv-tip {
   padding: 0.45em 1.15em;
   border-radius: 999px;

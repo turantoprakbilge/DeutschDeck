@@ -30,6 +30,18 @@ function shuffleArray<T>(arr: T[]): T[] {
   return out;
 }
 
+function fillGap(sentence: string, options: Array<{ key: string; text: string }>, answer: string): string {
+  const ansText = options.find((o) => o.key === answer)?.text ?? "";
+  if (!ansText || !sentence.includes("___")) return sentence;
+  const parts = ansText.split("...").map((p) => p.trim());
+  let out = sentence;
+  for (const part of parts) {
+    if (!out.includes("___")) break;
+    out = out.replace("___", part === "—" ? "" : part);
+  }
+  return out.replace(/\s+/g, " ").replace(/\s+([.,?!])/g, "$1").trim();
+}
+
 /* ---------------------------------------------------------------------- */
 /* 1. MULTIPLE CHOICE QUIZ RUNNER                                         */
 /* ---------------------------------------------------------------------- */
@@ -154,8 +166,15 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => speakGerman(q.sentence ?? "")}
-            aria-label="Listen to German sentence"
+            onClick={() =>
+              speakGerman(
+                isAnswered
+                  ? fillGap(q.sentence ?? "", q.options, q.answer)
+                  : (q.sentence ?? ""),
+              )
+            }
+            aria-label="Listen to German sentence (Neural HD)"
+            title="Stüdyo Nöral Almanca Ses"
             style={{ flexShrink: 0 }}
           >
             <Volume2 size={16} />
@@ -212,7 +231,17 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
               </>
             )}
           </div>
+          {q.sentence && q.sentence.includes("___") && (
+            <p lang="de" style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--ink)" }}>
+              ✓ {fillGap(q.sentence, q.options, q.answer)}
+            </p>
+          )}
           <p style={{ fontSize: "var(--text-sm)" }}>{q.explain[lang]}</p>
+          {lang !== "en" && q.explain.en && (
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
+              EN: {q.explain.en}
+            </p>
+          )}
           <p className="cs-merktipp">★ Merktipp: {q.tip}</p>
         </div>
       )}
@@ -366,6 +395,11 @@ export const WordOrderBuilder: React.FC<WordOrderBuilderProps> = ({
             )}
           </div>
           <p style={{ fontSize: "var(--text-sm)" }}>{item.explain[lang]}</p>
+          {lang !== "en" && (
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
+              EN: {item.hint.en} — {item.explain.en}
+            </p>
+          )}
           <p className="cs-merktipp">★ {item.tip}</p>
         </div>
       )}
@@ -665,6 +699,11 @@ export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lan
             <span>{fixCorrect ? "Tam isabet!" : `Doğru düzeltme: ${q.correctedWord}`}</span>
           </div>
           <p style={{ fontSize: "var(--text-sm)" }}>{q.explain[lang]}</p>
+          {lang !== "en" && q.explain.en && (
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
+              EN: {q.explain.en}
+            </p>
+          )}
           <p className="cs-merktipp">★ {q.tip}</p>
         </div>
       )}
@@ -917,6 +956,11 @@ export const FlashcardDeck: React.FC<FlashcardDeckProps> = ({
             <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
               {lang === "en" ? card.explainEn : card.explainTr}
             </p>
+            {lang !== "en" && card.explainEn && (
+              <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
+                EN: {card.explainEn}
+              </p>
+            )}
             <p className="cs-merktipp">★ {card.tip}</p>
           </div>
         </div>

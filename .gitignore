@@ -3,6 +3,7 @@ dist/
 data/audio-cache/
 data/*.sqlite*
 public/audio/
+wallpaper/*/audio/
 .env
 .env.*
 *.log

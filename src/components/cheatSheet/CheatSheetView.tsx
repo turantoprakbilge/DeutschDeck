@@ -56,6 +56,7 @@ import {
   WordOrderBuilder,
 } from "./CheatSheetExercises.tsx";
 import { TopicLabRenderer } from "./InteractiveLabs.tsx";
+import { ScreenDeckOverlay } from "./ScreenDeckOverlay.tsx";
 import "./cheatSheet.css";
 
 interface CheatSheetViewProps {
@@ -87,6 +88,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
     questions: typeof ALL_MC_QUESTIONS;
   }>({ open: false, title: "", questions: [] });
   const [wallpaperInfoOpen, setWallpaperInfoOpen] = useState(false);
+  const [tvModeOpen, setTvModeOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -375,10 +377,17 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
             </div>
             <button
               type="button"
+              className="btn btn-gold btn-sm"
+              onClick={() => setTvModeOpen(true)}
+            >
+              <Monitor size={14} /> TV / Ambient Modu
+            </button>
+            <button
+              type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => setWallpaperInfoOpen(true)}
             >
-              <Monitor size={14} /> Live Wallpaper
+              Ekran Koruyucu
             </button>
           </div>
         </div>
@@ -895,6 +904,14 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         </div>
       </dialog>
 
+      {/* AMBIENT TV / SCREEN-DECK OVERLAY */}
+      <ScreenDeckOverlay
+        open={tvModeOpen}
+        lang={lang}
+        daysLeft={daysLeft}
+        onClose={() => setTvModeOpen(false)}
+      />
+
       {/* LIVELY WALLPAPER GUIDE MODAL */}
       <dialog
         ref={wallDialogRef}
@@ -908,8 +925,8 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
       >
         <div className="dialog-header">
           <div>
-            <p className="card-kicker" style={{ marginBottom: 0 }}>Windows Live Wallpaper</p>
-            <h2 id="cs-wall-title" className="card-title">B1 Grammatik-Kodex Masaüstü Modu</h2>
+            <p className="card-kicker" style={{ marginBottom: 0 }}>Windows Ekran Koruyucu (Ambient TV)</p>
+            <h2 id="cs-wall-title" className="card-title">B1 Learning Nuggets Slide Deck</h2>
           </div>
           <button
             type="button"
@@ -922,18 +939,17 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         </div>
         <div className="dialog-body stack-sm">
           <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-            Bu Cheat Sheet&apos;in animasyonlu ve interaktif <strong>Lively Wallpaper</strong> paketi{" "}
-            <code className="mono">wallpaper/deutschdeck-b1-cheatsheet/</code> klasöründedir!
+            Bilgisayar boşa düştüğünde otomatik açılan, uzaktan (3–4 metreden) rahat okunan{" "}
+            <strong>B1 Learning Nuggets Ekran Koruyucusu</strong>{" "}
+            <code className="mono">wallpaper/deutschdeck-b1-screendeck/</code> ve{" "}
+            <code className="mono">desktop/DeutschDeckScreensaver.scr</code> içindedir.
           </p>
           <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)", display: "grid", gap: "0.4rem" }}>
-            <li>3120×2080 (3:2) ve 4K (16:9) için optimize, Glassmorphic bento kartlar</li>
-            <li>Masaüstünde doğrudan 16 konu arasında gezin, kurala tıkla &amp; alttan Mini-Quiz çöz!</li>
-            <li>Lively özelliklerinden tema (Carbon Obsidian / Mordor / Rivendell), dil (TR/EN/DE), animasyon hızı ve yazı boyutu ayarlanır.</li>
-            <li>&quot;Sakin Masaüstü&quot; düğmesi simgeleri göstermek için gridi tek tıkla yumuşatır.</li>
+            <li>Dev tipografiyle <strong>180+ dönen Learning Nugget</strong>: Kural kartları, ✗/✓ Sınav Tuzakları, otomatik cevap açılan Hızlı Sorular, Bağlaç Çiftleri, Düzensiz Fiil Üçlüleri ve Akıl Kartları.</li>
+            <li>Çoklu monitörde her ekranda farklı bir B1 slaytı gösterir.</li>
+            <li><code>Space</code> durdurur, <code>←/→</code> geçiş yapar, fareyi oynatınca kontroller görünür, <code>Esc</code> veya çift tıkla kapanır.</li>
+            <li>İçeriği güncellemek için: <code className="mono">npm run build:wallpaper</code></li>
           </ul>
-          <div className="card-recessed mono" style={{ fontSize: "var(--text-xs)" }}>
-            npm run build:wallpaper
-          </div>
         </div>
       </dialog>
     </div>

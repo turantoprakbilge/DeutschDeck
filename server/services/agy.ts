@@ -62,6 +62,197 @@ export const EXT_TO_MIME: Record<string, string> = {
 let activeChatChild: ReturnType<typeof spawn> | null = null;
 let chatCancelled = false;
 
+interface ChatWorker {
+  child: ReturnType<typeof spawn>;
+  stdoutBuf: string;
+  initDone: boolean;
+  initError: string | null;
+  convId: string;
+  model: string;
+  webEnabled: boolean;
+  mediaDir: string;
+  turnCount: number;
+  busy: boolean;
+  pendingLines: string[];
+  onLine: ((line: string | null, err?: Error) => void) | null;
+  waitInit: Promise<void>;
+  resolveInit: () => void;
+}
+let chatWorker: ChatWorker | null = null;
+
+function killProcessTree(child: ReturnType<typeof spawn>): void {
+  if (!child?.pid) return;
+  try {
+    const tk = spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], {
+      shell: false,
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    tk.on("error", () => {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+    });
+  } catch {
+    try { child.kill("SIGTERM"); } catch { /* ignore */ }
+  }
+}
+
+function formatToolPhase(toolName?: string): string {
+  const t = String(toolName || "").toLowerCase();
+  if (!t) return "Running tool…";
+  if (t.includes("search_web") || t.includes("firecrawl_search")) return "Searching the web…";
+  if (t.includes("firecrawl_scrape") || t.includes("read_url")) return "Reading web page…";
+  if (t.includes("read_file") || t.includes("view_file")) return "Reading file…";
+  if (t.includes("write_file") || t.includes("edit_file")) return "Writing file…";
+  if (t.includes("invoke_subagent") || t.includes("image")) return "Generating / delegating…";
+  if (t.includes("run_command")) return "Running command…";
+  return `Running ${toolName}…`;
+}
+
+function killChatWorker(): void {
+  if (!chatWorker) return;
+  const w = chatWorker;
+  chatWorker = null;
+  killProcessTree(w.child);
+  w.onLine = null;
+  w.resolveInit();
+}
+
+function isChatWorkerAlive(w: ChatWorker | null): w is ChatWorker {
+  return Boolean(w && w.child && !w.child.killed && w.child.exitCode === null);
+}
+
+function needsWorkerRestart(opts: {
+  model: string;
+  webEnabled: boolean;
+  conversationId: string;
+  mediaDir: string;
+}): boolean {
+  if (!isChatWorkerAlive(chatWorker)) return true;
+  if (chatWorker.model !== opts.model) return true;
+  if (chatWorker.webEnabled !== opts.webEnabled) return true;
+  if (chatWorker.mediaDir !== opts.mediaDir) return true;
+  if (!opts.conversationId) return chatWorker.turnCount > 0;
+  return chatWorker.convId !== opts.conversationId;
+}
+
+function startChatWorker(opts: {
+  model: string;
+  webEnabled: boolean;
+  conversationId: string;
+  mediaDir: string;
+}): ChatWorker {
+  killChatWorker();
+  const args: string[] = ["--model", opts.model];
+  if (opts.webEnabled) args.push("--mode", "auto");
+  args.push(
+    "--input-format", "stream-json",
+    "--output-format", "stream-json",
+    "--disable-slash-commands",
+    "--add-dir", opts.mediaDir,
+  );
+  if (opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId)) {
+    args.push("--conversation", opts.conversationId);
+  }
+  const child = spawn("agy", args, {
+    shell: false,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let resolveInit = () => {};
+  const waitInit = new Promise<void>((res) => { resolveInit = res; });
+  const w: ChatWorker = {
+    child,
+    stdoutBuf: "",
+    initDone: false,
+    initError: null,
+    convId: opts.conversationId,
+    model: opts.model,
+    webEnabled: opts.webEnabled,
+    mediaDir: opts.mediaDir,
+    turnCount: 0,
+    busy: false,
+    pendingLines: [],
+    onLine: null,
+    waitInit,
+    resolveInit,
+  };
+
+  const handleLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    if (!w.initDone) {
+      try {
+        const obj = JSON.parse(trimmed) as { event?: string; conversation_id?: string };
+        if (obj.event === "init") {
+          if (obj.conversation_id) w.convId = obj.conversation_id;
+          w.initDone = true;
+          w.resolveInit();
+          return;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (w.onLine) w.onLine(trimmed);
+    else w.pendingLines.push(trimmed);
+  };
+
+  child.stdout?.on("data", (chunk: Buffer) => {
+    w.stdoutBuf += chunk.toString("utf8");
+    let nl: number;
+    while ((nl = w.stdoutBuf.indexOf("\n")) >= 0) {
+      const line = w.stdoutBuf.slice(0, nl);
+      w.stdoutBuf = w.stdoutBuf.slice(nl + 1);
+      handleLine(line);
+    }
+  });
+  child.stderr?.on("data", () => { /* drain stderr */ });
+  child.on("error", (err: Error) => {
+    w.initError = err.message;
+    w.initDone = true;
+    w.resolveInit();
+    if (w.onLine) w.onLine(null, err);
+    if (chatWorker === w) chatWorker = null;
+  });
+  child.on("close", () => {
+    if (!w.initDone) {
+      w.initError = "agy exited before initializing.";
+      w.initDone = true;
+      w.resolveInit();
+    }
+    if (w.onLine) w.onLine(null);
+    if (chatWorker === w) chatWorker = null;
+  });
+  chatWorker = w;
+  return w;
+}
+
+export function warmChatWorker(opts: {
+  model?: string;
+  webEnabled?: boolean;
+  conversationId?: string;
+} = {}): { ok: boolean; status: string; conversationId?: string } {
+  const model = opts.model?.trim() || DEFAULT_AGY_MODEL;
+  const webEnabled = opts.webEnabled !== false;
+  const conversationId =
+    opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId) ? opts.conversationId : "";
+  const mediaDir = ensureChatMediaDir();
+  if (chatWorker?.busy) return { ok: true, status: "busy" };
+  if (!needsWorkerRestart({ model, webEnabled, conversationId, mediaDir })) {
+    return { ok: true, status: chatWorker?.initDone ? "warm" : "warming", conversationId: chatWorker?.convId };
+  }
+  startChatWorker({ model, webEnabled, conversationId, mediaDir });
+  return { ok: true, status: "warming" };
+}
+
+export function shutdownChatWorker(): void {
+  cancelActiveChat();
+  killChatWorker();
+}
+process.once("exit", () => {
+  try { shutdownChatWorker(); } catch { /* ignore */ }
+});
+
 export function ensureChatMediaDir(): string {
   if (!fs.existsSync(CHAT_MEDIA_DIR)) {
     fs.mkdirSync(CHAT_MEDIA_DIR, { recursive: true });
@@ -232,25 +423,19 @@ export function harvestMediaAndSources(text: string): {
 }
 
 export function cancelActiveChat(): boolean {
+  let cancelled = false;
+  if (chatWorker?.busy) {
+    chatCancelled = true;
+    killChatWorker();
+    cancelled = true;
+  }
   if (activeChatChild?.pid) {
     chatCancelled = true;
-    try {
-      spawn("taskkill", ["/T", "/F", "/PID", String(activeChatChild.pid)], {
-        shell: false,
-        windowsHide: true,
-        stdio: "ignore",
-      });
-    } catch {
-      try {
-        activeChatChild.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    }
+    killProcessTree(activeChatChild);
     activeChatChild = null;
-    return true;
+    cancelled = true;
   }
-  return false;
+  return cancelled;
 }
 
 export const AGY_MODELS: AgyModelOption[] = [
@@ -563,16 +748,20 @@ export async function runAgyStructured<T>(opts: {
 
 export async function runAgyChat(opts: {
   prompt: string;
+  followUpPrompt?: string;
   model?: string;
   conversationId?: string;
   webEnabled?: boolean;
   timeoutMs?: number;
+  onEvent?: (evt: { event: "status" | "delta"; phase?: string; tool?: string; text?: string; conversationId?: string }) => void;
 }): Promise<{
   text: string;
   images: Array<{ url: string; alt: string; filename?: string }>;
   sources: Array<{ title: string; url: string }>;
   conversationId: string;
   durationMs: number;
+  firstTokenMs: number | null;
+  warm: boolean;
   model: string;
 }> {
   await acquireSlot();
@@ -581,100 +770,155 @@ export async function runAgyChat(opts: {
   const timeoutMs = opts.timeoutMs ?? 180_000;
   const webEnabled = opts.webEnabled !== false;
   const mediaDir = ensureChatMediaDir();
+  const normConv =
+    opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId) ? opts.conversationId : "";
 
-  const args: string[] = ["--model", model];
-  if (webEnabled) args.push("--mode", "auto");
-  args.push(
-    "--output-format",
-    "json",
-    "--disable-slash-commands",
-    "--add-dir",
-    mediaDir,
-    "--print-timeout",
-    `${Math.max(30, Math.round(timeoutMs / 1000))}s`,
-  );
-  if (opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId)) {
-    args.push("--conversation", opts.conversationId);
+  if (chatWorker?.busy) {
+    releaseSlot();
+    throw new Error("Antigravity is already answering a request. Click Stop first.");
   }
-  // CRITICAL: Put -p and its prompt argument LAST!
-  args.push("-p", opts.prompt);
 
   chatCancelled = false;
+  let w: ChatWorker;
+  if (!chatWorker || needsWorkerRestart({ model, webEnabled, conversationId: normConv, mediaDir })) {
+    opts.onEvent?.({ event: "status", phase: "Starting local engine…" });
+    w = startChatWorker({ model, webEnabled, conversationId: normConv, mediaDir });
+  } else {
+    w = chatWorker;
+  }
+  const wasWarm = Boolean(w.initDone);
+  w.busy = true;
+  let firstTokenMs: number | null = null;
+  let textBuf = "";
+  let finalResponse = "";
+  let returnedConv = w.convId || normConv;
+
   try {
-    const stdout = await new Promise<string>((resolve, reject) => {
-      const child = spawn("agy", args, {
-        shell: false,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      activeChatChild = child;
-      const stdoutChunks: Buffer[] = [];
-      const stderrChunks: Buffer[] = [];
+    if (!w.initDone) {
+      opts.onEvent?.({ event: "status", phase: "Warming Antigravity engine…" });
+      await Promise.race([
+        w.waitInit,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Timed out initializing local agy worker.")), 20_000),
+        ),
+      ]);
+      if (w.initError) throw new Error(w.initError);
+      if (chatCancelled || !isChatWorkerAlive(w)) throw new Error("Request cancelled.");
+    }
+
+    const isWarmFollowUp = w.turnCount > 0 && Boolean(w.convId);
+    const chosenPrompt = isWarmFollowUp && opts.followUpPrompt ? opts.followUpPrompt : opts.prompt;
+    const payload = JSON.stringify({ event: "user", message: { role: "user", content: chosenPrompt } }) + "\n";
+
+    await new Promise<void>((resolve, reject) => {
       let settled = false;
-
+      const done = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        w!.onLine = null;
+        fn();
+      };
       const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        if (activeChatChild === child) activeChatChild = null;
-        try {
-          child.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-        reject(new Error(`agy CLI timed out after ${Math.round(timeoutMs / 1000)}s.`));
-      }, timeoutMs + 15_000);
+        killChatWorker();
+        done(() => reject(new Error(`agy CLI timed out after ${Math.round(timeoutMs / 1000)}s.`)));
+      }, timeoutMs);
 
-      child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-      child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-      child.on("error", (err: Error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (activeChatChild === child) activeChatChild = null;
-        reject(new Error(`Failed to launch agy CLI: ${err.message}`));
-      });
-      child.on("close", (code: number | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (activeChatChild === child) activeChatChild = null;
-        if (chatCancelled) {
-          reject(new Error("Request cancelled."));
+      const processLine = (line: string | null, err?: Error) => {
+        if (err) {
+          done(() => reject(err));
           return;
         }
-        const out = Buffer.concat(stdoutChunks).toString("utf8");
-        const errText = Buffer.concat(stderrChunks).toString("utf8").trim();
-        if (code !== 0 && !out.trim()) {
-          reject(new Error(`agy CLI exited with code ${code ?? "null"}: ${errText || out.slice(0, 240)}`));
+        if (line === null) {
+          if (chatCancelled) done(() => reject(new Error("Request cancelled.")));
+          else done(() => reject(new Error("Local agy worker stopped unexpectedly.")));
           return;
         }
-        resolve(out);
-      });
+        let obj: {
+          event?: string;
+          step_update?: {
+            conversation_id?: string;
+            step_type?: string;
+            state?: string;
+            tool_name?: string;
+            text_delta?: string;
+          };
+          result?: {
+            conversation_id?: string;
+            status?: string;
+            error?: string;
+            response?: string;
+          };
+        };
+        try {
+          obj = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (obj.event === "step_update" && obj.step_update) {
+          const su = obj.step_update;
+          if (su.conversation_id) returnedConv = su.conversation_id;
+          if (su.step_type === "tool" && su.state === "ACTIVE") {
+            opts.onEvent?.({
+              event: "status",
+              phase: formatToolPhase(su.tool_name),
+              tool: su.tool_name,
+              conversationId: returnedConv,
+            });
+          } else if (su.step_type === "agent_response" && su.text_delta) {
+            if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
+            textBuf += su.text_delta;
+            opts.onEvent?.({ event: "delta", text: su.text_delta });
+          }
+        } else if (obj.event === "result" && obj.result) {
+          const r = obj.result;
+          if (r.conversation_id) returnedConv = r.conversation_id;
+          if (String(r.status || "").toUpperCase() === "ERROR" || r.error) {
+            done(() => reject(new Error(r.error || "Local Antigravity returned an error.")));
+            return;
+          }
+          finalResponse = r.response || "";
+          done(() => resolve());
+        }
+      };
+
+      w!.onLine = processLine;
+      while (w!.pendingLines.length && !settled) {
+        processLine(w!.pendingLines.shift() ?? null);
+      }
+      if (!settled) {
+        try {
+          w!.child.stdin?.write(payload, "utf8");
+        } catch (writeErr) {
+          done(() => reject(writeErr instanceof Error ? writeErr : new Error(String(writeErr))));
+          return;
+        }
+        opts.onEvent?.({ event: "status", phase: "Thinking…", conversationId: returnedConv });
+      }
     });
 
-    let parsed: AgyRawJsonOutput;
-    try {
-      parsed = parseAgyStdout(stdout);
-    } catch {
-      parsed = { response: stdout.trim(), conversation_id: opts.conversationId ?? "" };
+    if (chatWorker === w) {
+      w.convId = returnedConv;
+      w.turnCount += 1;
     }
-    if (parsed.error) throw new Error(parsed.error);
 
-    const harvested = harvestMediaAndSources(typeof parsed.response === "string" ? parsed.response : "");
-    const durationMs =
-      typeof parsed.duration_seconds === "number"
-        ? Math.round(parsed.duration_seconds * 1000)
-        : Date.now() - startedAt;
-
+    const rawText = finalResponse && finalResponse.trim() ? finalResponse : textBuf;
+    const harvested = harvestMediaAndSources(rawText);
     return {
       text: harvested.text.trim(),
       images: harvested.images,
       sources: harvested.sources,
-      conversationId: parsed.conversation_id ?? opts.conversationId ?? "",
-      durationMs,
+      conversationId: returnedConv || opts.conversationId || "",
+      durationMs: Date.now() - startedAt,
+      firstTokenMs,
+      warm: wasWarm,
       model,
     };
+  } catch (err) {
+    if (chatWorker === w) killChatWorker();
+    throw err;
   } finally {
+    w.busy = false;
     releaseSlot();
   }
 }

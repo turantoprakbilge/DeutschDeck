@@ -122,6 +122,7 @@ import {
   runAgyChat,
   runAgyStructured,
   saveChatAttachment,
+  warmChatWorker,
 } from "./services/agy.ts";
 import { generateFollowupSet } from "./services/followup.ts";
 import {
@@ -2032,6 +2033,104 @@ function createCompressionMiddleware(): express.RequestHandler {
     res.setHeader("Content-Type", EXT_TO_MIME[ext] || "application/octet-stream");
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.sendFile(full);
+  });
+
+  app.post("/api/ai/warm", (req, res) => {
+    const body = (req.body || {}) as { model?: string; webEnabled?: boolean; conversationId?: string };
+    const settings = getAppSettings(db);
+    const model = body.model?.trim() || settings.agyModel || DEFAULT_AGY_MODEL;
+    if (process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim()) {
+      res.json({ ok: true, status: "cloud" });
+      return;
+    }
+    res.json(
+      warmChatWorker({
+        model,
+        webEnabled: body.webEnabled !== false,
+        conversationId: body.conversationId || "",
+      }),
+    );
+  });
+
+  app.post("/api/ai/ask-mentor-stream", async (req, res) => {
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+    const emit = (evt: string, payload: unknown) => {
+      if (res.writableEnded) return;
+      try { res.write(`event: ${evt}\ndata: ${JSON.stringify(payload)}\n\n`); } catch { /* ignore */ }
+    };
+    req.on("close", () => {
+      if (!res.writableEnded) cancelActiveChat();
+    });
+    try {
+      const body = AskMentorSchema.parse(req.body);
+      const settings = getAppSettings(db);
+      const model = body.model?.trim() || settings.agyModel || DEFAULT_AGY_MODEL;
+      const webEnabled = body.webEnabled !== false;
+      const validAttachments = (body.attachments ?? []).filter(
+        (a) => a.filename && getSafeMediaPath(a.filename),
+      );
+      if (!body.question.trim() && validAttachments.length === 0) {
+        emit("error", { message: "Question or attachment required." });
+        res.end();
+        return;
+      }
+      if (process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim()) {
+        emit("error", { message: "Streaming uses local agy; use /api/ai/ask-mentor for cloud." });
+        res.end();
+        return;
+      }
+      const contextBlock = body.context?.trim()
+        ? `\nContext: ${body.context.trim().slice(0, 1000)}\n`
+        : "";
+      const attachBlock = validAttachments.length
+        ? `\nATTACHED FILES (call read_file if needed):\n${validAttachments
+            .map((a) => `- ${a.name || a.filename} (${a.mimeType || "file"}): ${getSafeMediaPath(a.filename)}`)
+            .join("\n")}\n`
+        : "";
+      const mediaDir = ensureChatMediaDir();
+      const q = (body.question.trim() || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.").slice(0, 2200);
+      const toolBlock = webEnabled
+        ? `Tools enabled (web search, file reading, image-generator). Save generated images to \`${mediaDir}\` and embed \`![alt](/api/ai/media/<filename>)\`. Cite web sources as \`[Source](https://...)\`.`
+        : "Context-only mode: answer from your German B1 knowledge, context, and attached files.";
+      const chatPrompt = `Du bist "Meister Gandor", ein warmer, präziser telc Deutsch B1 Tutor.
+${toolBlock}
+${contextBlock}${attachBlock}
+Frage: "${q}"
+Antworte in sauberem Markdown (kein JSON): klare B1-Erklärung + kurze englische Zusammenfassung (oder Sprache des Lernenden), ggf. Tabellen/Beispiele, am Ende ein kurzer ★ **Prüfungstipp**.`;
+      const followUpPrompt = `${contextBlock}${attachBlock}${q}`.trim();
+
+      const chatRes = await runAgyChat({
+        prompt: chatPrompt,
+        followUpPrompt,
+        model,
+        conversationId: body.conversationId,
+        webEnabled,
+        timeoutMs: 180_000,
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+      const reply: MentorReply = {
+        answerDe: chatRes.text,
+        answerEn: "",
+        quickExamples: [],
+        tipDe: "",
+        markdown: chatRes.text,
+        images: chatRes.images,
+        sources: chatRes.sources,
+        webEnabled,
+        conversationId: chatRes.conversationId,
+        model: chatRes.model,
+        durationMs: chatRes.durationMs,
+        firstTokenMs: chatRes.firstTokenMs,
+      };
+      emit("done", reply);
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Mentor request failed." });
+    }
+    res.end();
   });
 
   app.post("/api/ai/ask-mentor", async (req, res, next) => {

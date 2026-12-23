@@ -64,79 +64,27 @@ function safeImg(u: string): string | null {
     : null;
 }
 
-function renderInline(
-  text: string,
-  onOpenImage: (img: { src: string; alt: string }) => void,
-): React.ReactNode[] {
-  const re =
-    /(!\[[^\]]*\]\([^)\s]+\)|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|https?:\/\/[^\s<>)"]+)/g;
-  return String(text || "")
-    .split(re)
+function formatLinkLabel(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    const out =
+      u.hostname.replace(/^www\./i, "") + (u.pathname && u.pathname !== "/" ? u.pathname : "");
+    return out.length > 44 ? `${out.slice(0, 41)}…` : out;
+  } catch {
+    const clean = String(rawUrl || "").replace(/^https?:\/\/(www\.)?/i, "");
+    return clean.length > 44 ? `${clean.slice(0, 41)}…` : clean;
+  }
+}
+
+function sanitizeFileName(name: string): string {
+  return String(name || "image.png").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "image.png";
+}
+
+function renderLabel(label: string): React.ReactNode[] {
+  return String(label || "")
+    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
     .map((p, i) => {
       if (!p) return null;
-      const im = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(p);
-      if (im) {
-        const src = safeImg(im[2]);
-        if (src) {
-          return (
-            <img
-              key={i}
-              src={src}
-              alt={im[1] || "Bild"}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onClick={() => onOpenImage({ src, alt: im[1] || "Bild" })}
-              style={{
-                maxWidth: "100%",
-                maxHeight: 240,
-                objectFit: "contain",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--border)",
-                cursor: "zoom-in",
-                display: "block",
-                margin: "0.35rem 0",
-              }}
-            />
-          );
-        }
-      }
-      const lk = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(p);
-      if (lk && safeHref(lk[2])) {
-        return (
-          <a
-            key={i}
-            href={lk[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              color: "var(--primary)",
-              textDecoration: "underline",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 2,
-            }}
-          >
-            {lk[1]}
-            <ExternalLink size={10} />
-          </a>
-        );
-      }
-      if (/^https?:\/\//i.test(p)) {
-        const clean = p.replace(/[.,;:!?)]+$/, "");
-        return (
-          <React.Fragment key={i}>
-            <a
-              href={clean}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: "var(--primary)", textDecoration: "underline", wordBreak: "break-all" }}
-            >
-              {clean.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 44)}
-            </a>
-            {p.slice(clean.length)}
-          </React.Fragment>
-        );
-      }
       if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
         return <strong key={i}>{p.slice(2, -2)}</strong>;
       }
@@ -145,22 +93,128 @@ function renderInline(
           <code
             key={i}
             className="mono"
-            style={{
-              background: "rgba(0,0,0,0.08)",
-              padding: "0.06rem 0.28rem",
-              borderRadius: 3,
-              fontSize: "0.88em",
-            }}
+            style={{ background: "rgba(0,0,0,0.08)", padding: "0.05rem 0.25rem", borderRadius: 3, fontSize: "0.88em" }}
           >
             {p.slice(1, -1)}
           </code>
         );
       }
-      if (p.startsWith("*") && p.endsWith("*") && p.length > 2) {
-        return <em key={i}>{p.slice(1, -1)}</em>;
-      }
       return <React.Fragment key={i}>{p}</React.Fragment>;
     });
+}
+
+function renderInline(
+  text: string,
+  onOpenImage: (img: { src: string; alt: string }) => void,
+): React.ReactNode[] {
+  const re =
+    /(!\[[^\]]*\]\((?:[^\s()]+|\([^\s()]*\))+\)|\[[^\]]+\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|https?:\/\/[^\s<>)"]+)/g;
+  const src = String(text || "");
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let k = 0;
+  while ((m = re.exec(src)) !== null) {
+    if (m.index > last) nodes.push(<React.Fragment key={`t-${k++}`}>{src.slice(last, m.index)}</React.Fragment>);
+    const p = m[0];
+    const im = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(p);
+    const lk = /^\[([^\]]+)\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)$/.exec(p);
+    if (im) {
+      const imgSrc = safeImg(im[2]);
+      if (imgSrc) {
+        nodes.push(
+          <img
+            key={`im-${k++}`}
+            src={imgSrc}
+            alt={im[1] || "Bild"}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onClick={() => onOpenImage({ src: imgSrc, alt: im[1] || "Bild" })}
+            style={{
+              maxWidth: "100%",
+              maxHeight: 240,
+              objectFit: "contain",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--border)",
+              cursor: "zoom-in",
+              display: "block",
+              margin: "0.35rem 0",
+            }}
+          />,
+        );
+      } else {
+        nodes.push(<React.Fragment key={`raw-${k++}`}>{p}</React.Fragment>);
+      }
+    } else if (lk && safeHref(lk[2])) {
+      nodes.push(
+        <a
+          key={`a-${k++}`}
+          href={lk[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={lk[2]}
+          style={{
+            color: "var(--primary)",
+            textDecoration: "underline",
+            overflowWrap: "anywhere",
+            wordBreak: "break-word",
+          }}
+        >
+          {renderLabel(lk[1])}
+          <ExternalLink size={10} style={{ display: "inline", marginLeft: 2, verticalAlign: "-1px" }} />
+        </a>,
+      );
+    } else if (/^https?:\/\//i.test(p)) {
+      const clean = p.replace(/[.,;:!?)]+$/, "");
+      nodes.push(
+        <React.Fragment key={`u-${k++}`}>
+          <a
+            href={clean}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={clean}
+            style={{
+              color: "var(--primary)",
+              textDecoration: "underline",
+              overflowWrap: "anywhere",
+              wordBreak: "break-word",
+            }}
+          >
+            {formatLinkLabel(clean)}
+          </a>
+          {p.slice(clean.length)}
+        </React.Fragment>,
+      );
+    } else if (
+      (p.startsWith("**") && p.endsWith("**") && p.length > 4) ||
+      (p.startsWith("__") && p.endsWith("__") && p.length > 4)
+    ) {
+      nodes.push(<strong key={`b-${k++}`}>{renderLabel(p.slice(2, -2))}</strong>);
+    } else if (p.startsWith("`") && p.endsWith("`") && p.length > 2) {
+      nodes.push(
+        <code
+          key={`c-${k++}`}
+          className="mono"
+          style={{
+            background: "rgba(0,0,0,0.08)",
+            padding: "0.06rem 0.28rem",
+            borderRadius: 3,
+            fontSize: "0.88em",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {p.slice(1, -1)}
+        </code>,
+      );
+    } else if (p.startsWith("*") && p.endsWith("*") && p.length > 2) {
+      nodes.push(<em key={`e-${k++}`}>{renderLabel(p.slice(1, -1))}</em>);
+    } else {
+      nodes.push(<React.Fragment key={`x-${k++}`}>{p}</React.Fragment>);
+    }
+    last = re.lastIndex;
+  }
+  if (last < src.length) nodes.push(<React.Fragment key={`tail-${k++}`}>{src.slice(last)}</React.Fragment>);
+  return nodes;
 }
 
 const CodeBlock: React.FC<{ lang: string; code: string }> = ({ lang, code }) => {
@@ -269,16 +323,21 @@ const MentorMarkdown: React.FC<{
         blocks.push(
           <div
             key={`tbl-${k}`}
+            tabIndex={0}
+            role="region"
+            aria-label="Response table"
             style={{
-              overflowX: "auto",
+              overflow: "auto",
+              maxWidth: "100%",
+              maxHeight: 320,
               margin: "0.35rem 0",
               border: "1px solid var(--border)",
               borderRadius: "var(--radius-sm)",
             }}
           >
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.74rem" }}>
-              <thead>
-                <tr style={{ background: "rgba(0,0,0,0.06)" }}>
+            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, fontSize: "0.74rem" }}>
+              <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
+                <tr style={{ background: "var(--bg-elevated)" }}>
                   {head.map((h, i) => (
                     <th
                       key={i}
@@ -286,6 +345,7 @@ const MentorMarkdown: React.FC<{
                         padding: "0.28rem 0.42rem",
                         textAlign: "left",
                         borderBottom: "1px solid var(--border)",
+                        whiteSpace: "nowrap",
                       }}
                     >
                       {renderInline(h, onOpenImage)}
@@ -296,15 +356,17 @@ const MentorMarkdown: React.FC<{
               <tbody>
                 {body.map((r, ri) => (
                   <tr key={ri}>
-                    {r.map((c, ci) => (
+                    {head.map((_, ci) => (
                       <td
                         key={ci}
                         style={{
                           padding: "0.26rem 0.42rem",
                           borderBottom: "1px solid rgba(0,0,0,0.08)",
+                          verticalAlign: "top",
+                          overflowWrap: "anywhere",
                         }}
                       >
-                        {renderInline(c, onOpenImage)}
+                        {renderInline(r[ci] || "", onOpenImage)}
                       </td>
                     ))}
                   </tr>
@@ -341,6 +403,11 @@ const MentorMarkdown: React.FC<{
       flush(idx);
       return;
     }
+    if (/^(?:---+|\*\*\*+|___+)$/.test(t)) {
+      flush(idx);
+      blocks.push(<hr key={`hr-${idx}`} style={{ border: "none", borderTop: "1px solid var(--border)", margin: "0.45rem 0" }} />);
+      return;
+    }
     if (t.includes("|") && /^\|?.+\|.+\|?$/.test(t)) {
       tableRows.push(t);
       return;
@@ -369,27 +436,26 @@ const MentorMarkdown: React.FC<{
           {renderInline(t.replace(/^>\s?/, ""), onOpenImage)}
         </blockquote>,
       );
-    } else if (/^#{1,4}\s+/.test(t)) {
+    } else if (/^#{1,6}\s+/.test(t)) {
       flush(idx);
       blocks.push(
         <div
           key={`h-${idx}`}
           style={{
             fontWeight: 800,
-            fontSize: "0.78rem",
-            textTransform: "uppercase",
-            letterSpacing: "0.04em",
+            fontSize: "0.84rem",
+            letterSpacing: "0.01em",
             color: "var(--primary)",
-            marginTop: "0.45rem",
+            marginTop: "0.48rem",
           }}
         >
-          {t.replace(/^#{1,4}\s+/, "")}
+          {renderInline(t.replace(/^#{1,6}\s+/, ""), onOpenImage)}
         </div>,
       );
     } else {
       flush(idx);
       blocks.push(
-        <p key={`p-${idx}`} style={{ margin: "0.24rem 0", fontSize: "0.84rem", lineHeight: 1.5 }}>
+        <p key={`p-${idx}`} style={{ margin: "0.24rem 0", fontSize: "0.84rem", lineHeight: 1.5, overflowWrap: "anywhere" }}>
           {renderInline(t, onOpenImage)}
         </p>,
       );
@@ -399,7 +465,7 @@ const MentorMarkdown: React.FC<{
     blocks.push(<CodeBlock key="c-end" lang={codeLang} code={codeBuf.join("\n")} />);
   }
   flush("end");
-  return <div>{blocks}</div>;
+  return <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>{blocks}</div>;
 };
 
 export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
@@ -423,26 +489,81 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [streamPhase, setStreamPhase] = useState("");
+  const [streamText, setStreamText] = useState("");
+  const [elapsedMs, setElapsedMs] = useState(0);
 
-  const scrollEndRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const lightRef = useRef<HTMLDialogElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const streamTextRef = useRef("");
+  const rafRef = useRef(0);
+  const cancelledRef = useRef(false);
 
   const { isStandard } = useThemeStyle();
   const effectiveModel = selectedModel || activeModel;
   const modelLabel = formatModelShortLabel(effectiveModel);
   const mentorName = isStandard ? "AI Tutor" : "Meister Gandor";
 
+  const scrollStickRef = useRef(true);
+  const isNearBottom = useCallback(() => {
+    const el = bodyRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+  }, []);
+
+  const warmEngine = useCallback(
+    (forceFresh = false) => {
+      if (IS_STATIC_MODE || loading) return;
+      void fetch("/api/ai/warm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: selectedModel || undefined,
+          webEnabled,
+          conversationId: forceFresh ? "" : conversationId || "",
+        }),
+      }).catch(() => {});
+    },
+    [loading, selectedModel, webEnabled, conversationId],
+  );
+
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
-  }, [open]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !lightbox) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, lightbox]);
 
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, loading]);
+    if (open && !IS_STATIC_MODE) warmEngine(false);
+  }, [open, selectedModel, webEnabled, warmEngine]);
+
+  useEffect(() => {
+    if (!loading) return;
+    const t0 = performance.now();
+    setElapsedMs(0);
+    const iv = window.setInterval(() => setElapsedMs(performance.now() - t0), 100);
+    return () => window.clearInterval(iv);
+  }, [loading]);
+
+  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
+
+  useEffect(() => {
+    if (bodyRef.current && scrollStickRef.current) {
+      requestAnimationFrame(() => {
+        if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+      });
+    }
+  }, [messages.length, loading, streamText]);
 
   useEffect(() => {
     const dlg = lightRef.current;
@@ -484,7 +605,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   }, []);
 
   const handlePaste = useCallback(
-    (e: React.ClipboardEvent<HTMLInputElement>) => {
+    (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
       if (IS_STATIC_MODE) return;
       const items = Array.from(e.clipboardData?.items || []);
       const files = items
@@ -499,6 +620,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     [uploadFiles],
   );
 
+  const stopQuestion = () => {
+    cancelledRef.current = true;
+    try { abortRef.current?.abort(); } catch { /* ignore */ }
+    void api.cancelAiChat().catch(() => {});
+  };
+
   const sendQuestion = async (questionText: string) => {
     const q = questionText.trim();
     const currentAtts = attachments;
@@ -507,6 +634,10 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     setInput("");
     setAttachments([]);
     setErrorMsg(null);
+    cancelledRef.current = false;
+    streamTextRef.current = "";
+    setStreamText("");
+    setStreamPhase(webEnabled && !IS_STATIC_MODE ? "Warming & thinking…" : "Thinking…");
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -515,38 +646,133 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     };
     setMessages((prev) => [...prev, userMsg]);
     setLoading(true);
+    const startedAt = performance.now();
+
+    const bodyPayload = {
+      question: q || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.",
+      conversationId,
+      context: contextHint,
+      model: selectedModel || undefined,
+      webEnabled,
+      attachments: currentAtts,
+    };
 
     try {
-      const reply = await api.askMentor({
-        question: q || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.",
-        conversationId,
-        context: contextHint,
-        model: selectedModel || undefined,
-        webEnabled,
-        attachments: currentAtts,
-      });
+      let reply: MentorReply | null = null;
+      if (IS_STATIC_MODE) {
+        reply = await api.askMentor(bodyPayload);
+      } else {
+        abortRef.current = new AbortController();
+        const res = await fetch("/api/ai/ask-mentor-stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyPayload),
+          signal: abortRef.current.signal,
+        });
+        if (!res.ok || !res.body?.getReader) {
+          reply = await api.askMentor(bodyPayload);
+        } else {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder("utf-8");
+          let buf = "";
+          let streamErr: Error | null = null;
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let sep: number;
+            while ((sep = buf.indexOf("\n\n")) >= 0) {
+              const chunk = buf.slice(0, sep);
+              buf = buf.slice(sep + 2);
+              let evt = "message";
+              const dataLines: string[] = [];
+              for (const line of chunk.split(/\r?\n/)) {
+                if (line.startsWith("event:")) evt = line.slice(6).trim();
+                else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+              }
+              if (!dataLines.length) continue;
+              let obj: Record<string, unknown>;
+              try { obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>; } catch { continue; }
+              if (evt === "status") {
+                if (typeof obj.conversationId === "string" && obj.conversationId) setConversationId(obj.conversationId);
+                if (typeof obj.phase === "string" && obj.phase) setStreamPhase(obj.phase);
+              } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
+                streamTextRef.current += obj.text;
+                if (!rafRef.current) {
+                  rafRef.current = requestAnimationFrame(() => {
+                    rafRef.current = 0;
+                    const stick = isNearBottom();
+                    setStreamText(streamTextRef.current);
+                    if (stick && bodyRef.current) {
+                      requestAnimationFrame(() => {
+                        if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+                      });
+                    }
+                  });
+                }
+              } else if (evt === "done") {
+                reply = obj as unknown as MentorReply;
+              } else if (evt === "error") {
+                streamErr = new Error(typeof obj.message === "string" ? obj.message : "Mentor request failed.");
+              }
+            }
+          }
+          if (streamErr) throw streamErr;
+        }
+      }
+      if (!reply) throw new Error("Empty mentor response.");
       if (reply.conversationId) {
         setConversationId(reply.conversationId);
       }
       setMessages((prev) => [...prev, { id: `m-${Date.now()}`, role: "mentor", reply }]);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : IS_STATIC_MODE
-            ? `${mentorName} could not reach Cloud AI right now. Check Settings.`
-            : `${mentorName} could not reach local agy right now. Check Settings.`,
-      );
+      if (cancelledRef.current || (err instanceof Error && err.name === "AbortError")) {
+        if (streamTextRef.current.trim()) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `m-${Date.now()}`,
+              role: "mentor",
+              reply: {
+                answerDe: `${streamTextRef.current.trim()}\n\n*(Stopped)*`,
+                answerEn: "",
+                quickExamples: [],
+                tipDe: "",
+                markdown: `${streamTextRef.current.trim()}\n\n*(Stopped)*`,
+                conversationId: conversationId || "",
+                model: effectiveModel || "local",
+                durationMs: Math.round(performance.now() - startedAt),
+                webEnabled,
+              },
+            },
+          ]);
+        }
+      } else {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : IS_STATIC_MODE
+              ? `${mentorName} could not reach Cloud AI right now. Check Settings.`
+              : `${mentorName} could not reach local agy right now. Check Settings.`,
+        );
+      }
     } finally {
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+      abortRef.current = null;
+      streamTextRef.current = "";
+      setStreamText("");
+      setStreamPhase("");
       setLoading(false);
     }
   };
 
   const resetChat = () => {
+    if (loading) stopQuestion();
     setMessages([]);
     setConversationId(undefined);
     setAttachments([]);
     setErrorMsg(null);
+    warmEngine(true);
   };
 
   return (
@@ -707,7 +933,13 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             </div>
           )}
 
-          <div className="mentor-drawer-body" role="log" aria-live="polite">
+          <div
+            ref={bodyRef}
+            className="mentor-drawer-body"
+            role="log"
+            aria-live="polite"
+            onScroll={() => { scrollStickRef.current = isNearBottom(); }}
+          >
             {messages.length === 0 && (
               <div className="stack-sm">
                 <div className="mentor-msg-bot">
@@ -923,7 +1155,15 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                           WEB
                         </span>
                       )}
-                      <span className="mono" style={{ fontSize: "0.63rem", color: "var(--ink-subtle)" }}>
+                      <span
+                        className="mono"
+                        style={{ fontSize: "0.63rem", color: "var(--ink-subtle)" }}
+                        title={
+                          m.reply.firstTokenMs
+                            ? `First token: ${(m.reply.firstTokenMs / 1000).toFixed(1)}s`
+                            : undefined
+                        }
+                      >
                         {(m.reply.durationMs / 1000).toFixed(1)}s
                       </span>
                     </div>
@@ -948,33 +1188,43 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             )}
 
             {loading && (
-              <div
-                className="mentor-msg-bot row"
-                style={{ justifyContent: "space-between", gap: "0.5rem", color: "var(--ink-muted)" }}
-              >
-                <div className="row" style={{ gap: "0.45rem" }}>
-                  <Loader2 size={15} className="spin" aria-hidden="true" />
-                  <span style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
-                    {webEnabled && !IS_STATIC_MODE
-                      ? `Researching & thinking (${modelLabel})…`
-                      : `Thinking (${modelLabel})…`}
+              <div className="mentor-msg-bot" style={{ borderColor: "var(--success)" }}>
+                <div className="row" style={{ justifyContent: "space-between", gap: "0.5rem" }}>
+                  <span className="mono" style={{ fontSize: "0.65rem", fontWeight: 700, color: "var(--primary)" }}>
+                    {mentorName} · {(elapsedMs / 1000).toFixed(1)}s
                   </span>
+                  {!IS_STATIC_MODE && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{
+                        minHeight: 24,
+                        padding: "0.1rem 0.45rem",
+                        fontSize: "0.68rem",
+                        color: "var(--danger)",
+                        borderColor: "var(--danger)",
+                      }}
+                      onClick={stopQuestion}
+                    >
+                      <Square size={10} fill="currentColor" /> Stop
+                    </button>
+                  )}
                 </div>
-                {!IS_STATIC_MODE && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{
-                      minHeight: 24,
-                      padding: "0.1rem 0.45rem",
-                      fontSize: "0.68rem",
-                      color: "var(--danger)",
-                      borderColor: "var(--danger)",
-                    }}
-                    onClick={() => void api.cancelAiChat().catch(() => {})}
-                  >
-                    <Square size={10} fill="currentColor" /> Stop
-                  </button>
+                {streamText ? (
+                  <div>
+                    <MentorMarkdown text={streamText} onOpenImage={setLightbox} />
+                    <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>
+                  </div>
+                ) : (
+                  <div className="row" style={{ gap: "0.45rem", color: "var(--ink-muted)" }}>
+                    <Loader2 size={15} className="spin" aria-hidden="true" />
+                    <span style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
+                      {streamPhase ||
+                        (webEnabled && !IS_STATIC_MODE
+                          ? `Researching & thinking (${modelLabel})…`
+                          : `Thinking (${modelLabel})…`)}
+                    </span>
+                  </div>
                 )}
               </div>
             )}
@@ -1014,7 +1264,6 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               </div>
             )}
 
-            <div ref={scrollEndRef} />
           </div>
 
           <form
@@ -1085,20 +1334,27 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   </button>
                 </>
               )}
-              <input
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={2}
                 className="input"
-                style={{ flex: 1, padding: "0.48rem 0.7rem" }}
+                style={{ flex: 1, padding: "0.45rem 0.65rem", resize: "none", minHeight: 38, maxHeight: 108, lineHeight: 1.4 }}
                 value={input}
                 onPaste={handlePaste}
                 onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void sendQuestion(input);
+                  }
+                }}
+                disabled={loading}
                 placeholder={
                   uploading
                     ? "Uploading…"
                     : isStandard
-                      ? "Ask, search web, or paste screenshot…"
-                      : "Frag Meister Gandor (Web / Bild / Ctrl+V)…"
+                      ? "Ask (Shift+Enter newline), search web, Ctrl+V…"
+                      : "Frag Meister Gandor (Shift+Enter / Ctrl+V)…"
                 }
                 aria-label={`Ask ${mentorName} a German B1 question`}
               />
@@ -1137,7 +1393,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               <div className="row" style={{ gap: 10 }}>
                 <a
                   href={lightbox.src}
-                  download={lightbox.alt || "image.png"}
+                  download={sanitizeFileName(lightbox.alt)}
                   className="mono"
                   style={{ fontSize: "0.72rem", color: "#f59e0b", display: "inline-flex", alignItems: "center", gap: 3 }}
                 >

@@ -1238,6 +1238,7 @@
 .mentor-drawer-body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0.9rem 1rem;
   display: flex;
   flex-direction: column;
@@ -1255,7 +1256,9 @@
 
 .mentor-msg-user {
   align-self: flex-end;
-  max-width: 86%;
+  max-width: 88%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0.55rem 0.85rem;
   border-radius: var(--radius-md);
   background: var(--primary);
@@ -1267,6 +1270,9 @@
 .mentor-msg-bot {
   align-self: flex-start;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius-lg);
   background: var(--bg-elevated);

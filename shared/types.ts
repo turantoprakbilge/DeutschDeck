@@ -676,6 +676,7 @@ export interface MentorReply {
   conversationId: string;
   model: string;
   durationMs: number;
+  firstTokenMs?: number | null;
 }
 
 export interface AgyHealthStatus {

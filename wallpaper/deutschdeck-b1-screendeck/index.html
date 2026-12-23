@@ -103,7 +103,7 @@
 
     body.show-ui,
     body.is-wallpaper { cursor: default; }
-    body.is-wallpaper .deck-shell { padding-bottom: min(var(--wp-safe-bottom, 108px), 12vh); }
+    body.is-wallpaper .deck-shell { padding-bottom: min(var(--wp-safe-bottom, 56px), 8vh); }
     body.is-wallpaper .ctrl-btn.is-exit { display: none; }
 
     /* =========================================================================
@@ -242,8 +242,9 @@
       width: 100vw;
       height: 100vh;
       display: grid;
-      grid-template-rows: auto 1fr auto;
-      padding: clamp(24px, 3.6vh, 64px) clamp(32px, 5vw, 112px) clamp(26px, 3.4vh, 56px);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      padding: clamp(18px, 2.6vh, 48px) clamp(28px, 4.5vw, 108px) clamp(18px, 2.6vh, 48px);
+      gap: clamp(6px, 1vh, 16px);
       transform: translate3d(var(--shift-x), var(--shift-y), 0);
       transition: transform 2.2s var(--ease);
     }
@@ -325,24 +326,34 @@
       white-space: nowrap;
     }
 
-    /* Center Hero Slide Stage */
+    /* Center Hero Slide Stage — margin:auto prevents overflow from shifting above top bar! */
     .stage {
       display: flex;
-      align-items: center;
-      justify-content: center;
+      flex-direction: column;
       min-height: 0;
-      padding: 1.5vh 0;
+      overflow: hidden;
+      padding: clamp(4px, 0.8vh, 14px) 0;
       contain: layout style;
     }
 
     .slide {
+      margin: auto;
       width: 100%;
       max-width: min(1920px, 92vw);
       display: flex;
       flex-direction: column;
       align-items: center;
+      justify-content: center;
       text-align: center;
-      gap: clamp(18px, 2.7vh, 46px);
+      gap: clamp(10px, 2vh, 34px);
+    }
+
+    .slide.is-dense {
+      gap: clamp(8px, 1.35vh, 22px);
+    }
+
+    .slide.is-ultra-dense {
+      gap: clamp(6px, 1vh, 14px);
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -355,18 +366,18 @@
     }
 
     @keyframes slideEnter {
-      from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.986); }
+      from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.988); }
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
 
     @keyframes slideLeave {
-      to { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.99); }
+      to { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.992); }
     }
 
     .kicker {
-      font-size: clamp(1.08rem, 1.55vw, 2.2rem);
+      font-size: clamp(0.9rem, min(1.32vw, 2vh), 1.95rem);
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.11em;
       text-transform: uppercase;
       color: var(--accent);
     }
@@ -374,26 +385,38 @@
     .headline {
       margin: 0;
       font-family: var(--font-serif);
-      font-size: clamp(2.1rem, 4vw, 5.5rem);
+      font-size: clamp(1.6rem, min(3.25vw, 4.7vh), 4.8rem);
       font-weight: 800;
       line-height: 1.12;
       letter-spacing: -0.02em;
-      max-width: 24ch;
+      max-width: min(30ch, 86vw);
       text-wrap: balance;
     }
 
     /* Crisp Zero-Blur Architectural Surfaces (Razor-sharp at 4K OLED!) */
     .hero-german {
-      font-size: clamp(1.9rem, 3.75vw, 5.2rem);
+      font-size: clamp(1.4rem, min(2.9vw, 4.25vh), 4.4rem);
       font-weight: 800;
       line-height: 1.24;
-      max-width: 26ch;
+      max-width: min(36ch, 86vw);
       text-wrap: balance;
-      padding: clamp(20px, 2.9vh, 48px) clamp(26px, 3.5vw, 68px);
-      border-radius: 26px;
+      padding: clamp(14px, 2.2vh, 38px) clamp(20px, 2.8vw, 58px);
+      border-radius: 24px;
       background: var(--surface);
       border: 1.5px solid var(--line);
       box-shadow: inset 0 1px 0 var(--rim);
+    }
+
+    .slide.is-dense .hero-german {
+      font-size: clamp(1.25rem, min(2.3vw, 3.35vh), 3.45rem);
+      padding: clamp(12px, 1.7vh, 28px) clamp(18px, 2.4vw, 46px);
+      max-width: min(44ch, 88vw);
+    }
+
+    .slide.is-ultra-dense .hero-german {
+      font-size: clamp(1.1rem, min(1.95vw, 2.8vh), 2.85rem);
+      padding: clamp(10px, 1.35vh, 22px) clamp(16px, 2vw, 38px);
+      max-width: min(50ch, 90vw);
     }
 
     .hl {
@@ -405,37 +428,58 @@
 
     .note {
       margin: 0;
-      font-size: clamp(1.25rem, 2.15vw, 2.9rem);
+      font-size: clamp(1.02rem, min(1.7vw, 2.45vh), 2.4rem);
       font-weight: 600;
       color: var(--muted);
-      max-width: 40ch;
-      line-height: 1.38;
+      max-width: min(60ch, 86vw);
+      line-height: 1.36;
       text-wrap: balance;
     }
 
     .en-note {
       margin: 0;
-      font-size: clamp(1.05rem, 1.68vw, 2.25rem);
+      font-size: clamp(0.92rem, min(1.38vw, 2vh), 1.95rem);
       font-weight: 700;
       color: var(--en-ink);
-      max-width: 44ch;
-      line-height: 1.35;
+      max-width: min(64ch, 86vw);
+      line-height: 1.34;
       text-wrap: balance;
+    }
+
+    .slide.is-dense .note,
+    .slide.is-ultra-dense .note {
+      font-size: clamp(0.92rem, min(1.42vw, 2.05vh), 2rem);
+      line-height: 1.3;
+    }
+
+    .slide.is-dense .en-note,
+    .slide.is-ultra-dense .en-note {
+      font-size: clamp(0.84rem, min(1.22vw, 1.75vh), 1.65rem);
+      line-height: 1.28;
     }
 
     .merktipp {
       display: inline-flex;
       align-items: center;
-      gap: 0.5em;
-      padding: 0.48em 1.2em;
-      border-radius: 999px;
+      justify-content: center;
+      gap: 0.45em;
+      padding: 0.38em 1.05em;
+      border-radius: 18px;
       background: var(--gold-bg);
       border: 1.5px solid rgba(251, 191, 36, 0.42);
       color: var(--gold);
       font-family: var(--font-mono);
-      font-size: clamp(1.05rem, 1.68vw, 2.3rem);
+      font-size: clamp(0.88rem, min(1.32vw, 1.9vh), 1.85rem);
       font-weight: 800;
-      max-width: 90vw;
+      line-height: 1.3;
+      max-width: min(86vw, 1520px);
+      text-wrap: balance;
+    }
+
+    .slide.is-dense .merktipp,
+    .slide.is-ultra-dense .merktipp {
+      font-size: clamp(0.82rem, min(1.12vw, 1.62vh), 1.55rem);
+      padding: 0.32em 0.9em;
     }
 
     /* TRAP CARD (✗ vs ✓) */
@@ -444,18 +488,18 @@
       max-width: min(1600px, 88vw);
       display: grid;
       grid-template-columns: 1fr;
-      gap: clamp(14px, 2vh, 30px);
+      gap: clamp(10px, 1.6vh, 26px);
     }
 
     .trap-box {
       display: grid;
       grid-template-columns: auto 1fr;
       align-items: center;
-      gap: clamp(16px, 2.2vw, 42px);
-      padding: clamp(20px, 2.7vh, 42px) clamp(24px, 3vw, 56px);
-      border-radius: 24px;
+      gap: clamp(14px, 2vw, 38px);
+      padding: clamp(14px, 2vh, 34px) clamp(20px, 2.6vw, 48px);
+      border-radius: 22px;
       text-align: left;
-      font-size: clamp(1.75rem, 3.2vw, 4.4rem);
+      font-size: clamp(1.3rem, min(2.55vw, 3.7vh), 3.9rem);
       font-weight: 800;
       line-height: 1.22;
       box-shadow: inset 0 1px 0 var(--rim);
@@ -511,22 +555,22 @@
       align-items: center;
       justify-content: center;
       flex-wrap: wrap;
-      gap: clamp(16px, 2.5vw, 44px);
+      gap: clamp(14px, min(2.2vw, 3vh), 40px);
     }
 
     .pair-chip {
-      padding: clamp(18px, 2.7vh, 42px) clamp(26px, 3.3vw, 62px);
-      border-radius: 24px;
+      padding: clamp(14px, 2.1vh, 34px) clamp(22px, 2.8vw, 54px);
+      border-radius: 22px;
       background: var(--surface-hi);
       border: 2.5px solid var(--accent-border);
       font-family: var(--font-mono);
-      font-size: clamp(1.9rem, 3.7vw, 5rem);
+      font-size: clamp(1.45rem, min(3vw, 4.4vh), 4.4rem);
       font-weight: 900;
       box-shadow: inset 0 1px 0 var(--rim);
     }
 
     .pair-arrow {
-      font-size: clamp(2rem, 4vw, 4.8rem);
+      font-size: clamp(1.7rem, min(3.2vw, 4.6vh), 4.4rem);
       color: var(--gold);
       font-weight: 900;
     }
@@ -537,15 +581,15 @@
       align-items: center;
       justify-content: center;
       flex-wrap: wrap;
-      gap: clamp(14px, 2vw, 34px);
+      gap: clamp(12px, min(1.8vw, 2.4vh), 30px);
     }
 
     .verb-cell {
-      padding: clamp(18px, 2.4vh, 38px) clamp(22px, 2.6vw, 48px);
-      border-radius: 22px;
+      padding: clamp(14px, 2vh, 32px) clamp(18px, 2.3vw, 42px);
+      border-radius: 20px;
       background: var(--surface);
       border: 1.5px solid var(--line);
-      min-width: clamp(180px, 18vw, 360px);
+      min-width: clamp(160px, 16vw, 330px);
       box-shadow: inset 0 1px 0 var(--rim);
     }
 
@@ -556,50 +600,57 @@
 
     .verb-lbl {
       display: block;
-      font-size: clamp(0.75rem, 1vw, 1.3rem);
+      font-size: clamp(0.72rem, min(0.95vw, 1.4vh), 1.25rem);
       text-transform: uppercase;
       letter-spacing: 0.1em;
       color: var(--subtle);
       font-weight: 800;
-      margin-bottom: 0.35em;
+      margin-bottom: 0.3em;
     }
 
     .verb-val {
       font-family: var(--font-mono);
-      font-size: clamp(1.65rem, 2.95vw, 4rem);
+      font-size: clamp(1.3rem, min(2.4vw, 3.55vh), 3.6rem);
       font-weight: 900;
     }
 
-    /* QUIZ CARD (compositor-only auto-reveal!) */
+    /* QUIZ CARD (compositor-only auto-reveal, ZERO vertical jump!) */
     .quiz-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: clamp(12px, 1.6vw, 28px);
+      gap: clamp(10px, min(1.35vw, 1.75vh), 24px);
       width: 100%;
-      max-width: min(1540px, 86vw);
+      max-width: min(1600px, 88vw);
     }
 
     .quiz-opt {
-      padding: clamp(16px, 2.1vh, 30px) clamp(20px, 2.2vw, 38px);
-      border-radius: 20px;
+      padding: clamp(12px, 1.65vh, 24px) clamp(16px, 1.85vw, 32px);
+      border-radius: 18px;
       border: 2px solid var(--line);
       background: var(--surface);
       color: var(--ink);
-      font-size: clamp(1.3rem, 2.25vw, 3rem);
+      font-size: clamp(1.05rem, min(1.8vw, 2.55vh), 2.55rem);
       font-weight: 800;
       display: flex;
       align-items: center;
-      gap: 0.65em;
+      gap: 0.6em;
       text-align: left;
+      line-height: 1.22;
       cursor: pointer;
       transition: transform 0.35s var(--ease), opacity 0.35s var(--ease), background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
     }
 
+    .slide.is-dense .quiz-opt,
+    .slide.is-ultra-dense .quiz-opt {
+      font-size: clamp(0.95rem, min(1.45vw, 2.05vh), 2.05rem);
+      padding: clamp(10px, 1.25vh, 18px) clamp(14px, 1.5vw, 24px);
+    }
+
     .quiz-opt .ok-key {
       font-family: var(--font-mono);
-      width: 1.55em;
-      height: 1.55em;
-      border-radius: 12px;
+      width: 1.5em;
+      height: 1.5em;
+      border-radius: 10px;
       display: grid;
       place-items: center;
       background: var(--key-bg);
@@ -611,35 +662,71 @@
       background: var(--ok-bg);
       border-color: var(--ok);
       color: var(--ok);
-      transform: scale(1.022);
+      transform: scale(1.02);
     }
 
     .quiz-opt.is-dimmed {
       opacity: 0.34;
     }
 
-    .reveal-meta {
-      opacity: 0;
-      transform: translate3d(0, 8px, 0);
-      transition: opacity 0.42s var(--ease), transform 0.42s var(--ease);
+    /* Single fixed-footprint reveal slot (prevents questions from shifting upward!) */
+    .reveal-dock {
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      width: 100%;
+      max-width: min(1560px, 88vw);
+      min-height: clamp(82px, 12.5vh, 152px);
     }
 
-    .reveal-meta.is-shown {
+    .reveal-wait,
+    .reveal-content {
+      grid-area: 1 / 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(4px, 0.7vh, 10px);
+      width: 100%;
+      transition: opacity 0.38s var(--ease), transform 0.38s var(--ease);
+    }
+
+    .reveal-wait {
+      color: var(--subtle);
+      font-size: clamp(0.92rem, min(1.25vw, 1.85vh), 1.6rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .reveal-content {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+      pointer-events: none;
+    }
+
+    .reveal-dock.is-shown .reveal-wait {
+      opacity: 0;
+      transform: translate3d(0, -6px, 0);
+      pointer-events: none;
+    }
+
+    .reveal-dock.is-shown .reveal-content {
       opacity: 1;
       transform: translate3d(0, 0, 0);
+      pointer-events: auto;
     }
 
     /* FLASHCARD REVEAL (zero GPU blur!) */
     .flash-answer {
       position: relative;
       overflow: hidden;
-      min-width: min(560px, 80vw);
-      padding: clamp(20px, 2.8vh, 42px) clamp(28px, 3.8vw, 68px);
-      border-radius: 24px;
+      min-width: min(520px, 80vw);
+      padding: clamp(14px, 2.1vh, 34px) clamp(22px, 3vw, 56px);
+      border-radius: 22px;
       background: var(--ok-bg);
       border: 2px solid var(--ok);
       font-family: var(--font-mono);
-      font-size: clamp(1.8rem, 3.4vw, 4.5rem);
+      font-size: clamp(1.4rem, min(2.75vw, 4vh), 4rem);
       font-weight: 900;
       color: var(--ok);
       transition: background-color 0.4s ease, border-color 0.4s ease;
@@ -1132,12 +1219,44 @@
         }
       }
 
+      function computeDensityClass(slide) {
+        const mainLen = String(slide.sentence || slide.exampleDe || slide.wrongSentence || slide.front || "").length;
+        const noteLen = String((slide.note && (slide.note.tr || "") + (slide.note.en || "")) || slide.explainEn || slide.exampleEn || "").length;
+        const tipLen = String(slide.tip || "").length;
+        const optMax = slide.options ? Math.max(0, ...slide.options.map((o) => String(o.text || "").length)) : 0;
+        const score = mainLen + noteLen * 0.4 + tipLen * 0.7 + optMax * 1.4;
+        if (score >= 210 || optMax >= 36 || tipLen >= 90) return "is-ultra-dense";
+        if (score >= 135 || mainLen >= 62 || optMax >= 24 || tipLen >= 58) return "is-dense";
+        return "";
+      }
+
+      // 1-shot height safety guard (runs ONCE per slide mount, 0Hz steady-state!)
+      function fitSlideToStage() {
+        const slideEl = els.stage.querySelector(".slide");
+        if (!slideEl) return;
+        slideEl.style.zoom = "";
+        const maxH = els.stage.clientHeight - 8;
+        if (maxH <= 0) return;
+        if (slideEl.scrollHeight > maxH && !slideEl.classList.contains("is-dense") && !slideEl.classList.contains("is-ultra-dense")) {
+          slideEl.classList.add("is-dense");
+        }
+        if (slideEl.scrollHeight > maxH && !slideEl.classList.contains("is-ultra-dense")) {
+          slideEl.classList.remove("is-dense");
+          slideEl.classList.add("is-ultra-dense");
+        }
+        if (slideEl.scrollHeight > maxH) {
+          const ratio = Math.max(0.68, Math.floor((maxH / slideEl.scrollHeight) * 96) / 100);
+          slideEl.style.zoom = String(ratio);
+        }
+      }
+
       function renderSlide() {
         const slide = DATA.slides[state.idx];
         const totalDur = SLIDE_DURATIONS[slide.kind] || 11;
         state.elapsed = 0;
         state.revealed = false;
         applyAccent(slide.accent);
+        const denseCls = computeDensityClass(slide);
 
         const kindMeta = {
           rule: "💡 KURAL NUGGET",
@@ -1155,7 +1274,7 @@
         let html = "";
         if (slide.kind === "rule") {
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">${esc(slide.badge)}</div>
               <h1 class="headline">${esc(slide.title)}</h1>
               <div class="hero-german" lang="de">${highlightText(slide.exampleDe, slide.highlight)}</div>
@@ -1169,7 +1288,7 @@
             ? esc(slide.rightSentence)
             : highlightText(slide.rightSentence, slide.rightWord).replace('class="hl"', 'class="fixed"');
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">Bunu Sınavda Yapma!</div>
               <div class="trap-stack">
                 <div class="trap-box trap-bad"><span class="trap-mark">✗</span><span lang="de">${badHtml}</span></div>
@@ -1181,7 +1300,7 @@
             </article>`;
         } else if (slide.kind === "pair") {
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">${esc(slide.category)} · ${esc(state.lang === "en" ? slide.meaning.en : `${slide.meaning.tr} · EN: ${slide.meaning.en}`)}</div>
               <div class="pair-hero" lang="de">
                 <div class="pair-chip">${esc(slide.first)}</div>
@@ -1195,7 +1314,7 @@
             </article>`;
         } else if (slide.kind === "verb") {
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">${esc(state.lang === "en" ? slide.meaning.en : `${slide.meaning.tr} · EN: ${slide.meaning.en}`)} · ${esc(slide.aux)}</div>
               <div class="verb-row" lang="de">
                 <div class="verb-cell is-main"><span class="verb-lbl">Infinitiv</span><span class="verb-val">${esc(slide.infinitiv)}</span></div>
@@ -1213,22 +1332,32 @@
             )
             .join("");
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">Düşün — Birazdan Cevap Parlayacak!</div>
               <div id="quizHeroDe" class="hero-german" lang="de">${esc(slide.sentence)}</div>
               <div class="quiz-grid">${optsHtml}</div>
-              <p id="quizRevealNote" class="note reveal-meta">${esc(slide.note[state.lang])}</p>
-              ${state.lang !== "en" && slide.note.en ? `<p id="quizRevealEn" class="en-note reveal-meta">EN: ${esc(slide.note.en)}</p>` : ""}
-              <div id="quizRevealTip" class="merktipp reveal-meta">★ ${esc(slide.tip)}</div>
+              <div id="quizRevealDock" class="reveal-dock">
+                <div class="reveal-wait">⏳ Doğru cevap ve açıklama birazdan açılıyor…</div>
+                <div class="reveal-content">
+                  <p class="note">${esc(slide.note[state.lang])}</p>
+                  ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
+                  <div class="merktipp">★ ${esc(slide.tip)}</div>
+                </div>
+              </div>
             </article>`;
         } else if (slide.kind === "flash") {
           html = `
-            <article class="slide">
+            <article class="slide ${denseCls}">
               <div class="kicker">${esc(slide.badge)}</div>
               <h1 class="headline" lang="de">${esc(slide.front)}</h1>
               <p class="note">${esc(slide.prompt)}</p>
               <div id="flashAns" class="flash-answer is-hidden" lang="de"><span class="flash-val">${esc(slide.answer)}</span></div>
-              <div id="flashEx" class="en-note reveal-meta">${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}</div>
+              <div id="flashRevealDock" class="reveal-dock">
+                <div class="reveal-wait">⏳ Örnek cümle cevapla birlikte açılacak…</div>
+                <div class="reveal-content">
+                  <div class="en-note">${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}</div>
+                </div>
+              </div>
             </article>`;
         }
 
@@ -1237,6 +1366,7 @@
           btn.addEventListener("click", () => revealCurrent());
         });
 
+        fitSlideToStage();
         updatePhaseText(totalDur);
         restartProgressBar(totalDur);
       }
@@ -1252,16 +1382,15 @@
           });
           const qh = document.getElementById("quizHeroDe");
           if (qh && slide.filledDe) qh.textContent = slide.filledDe;
-          ["quizRevealNote", "quizRevealEn", "quizRevealTip"].forEach((id) => {
-            const node = document.getElementById(id);
-            if (node) node.classList.add("is-shown");
-          });
+          const dock = document.getElementById("quizRevealDock");
+          if (dock) dock.classList.add("is-shown");
         } else if (slide.kind === "flash") {
           const fa = document.getElementById("flashAns");
-          const fe = document.getElementById("flashEx");
+          const fd = document.getElementById("flashRevealDock");
           if (fa) fa.classList.remove("is-hidden");
-          if (fe) fe.classList.add("is-shown");
+          if (fd) fd.classList.add("is-shown");
         }
+        fitSlideToStage();
         updatePhaseText(SLIDE_DURATIONS[slide.kind] || 11);
       }
 
@@ -1324,6 +1453,7 @@
 
       window.addEventListener("mousemove", wakeUi, { passive: true });
       window.addEventListener("mousedown", wakeUi, { passive: true });
+      window.addEventListener("resize", fitSlideToStage, { passive: true });
       window.addEventListener("dblclick", (e) => {
         if (isWallpaperMode) return;
         if (e.target.closest(".controls") || e.target.closest(".quiz-opt")) return;
@@ -1394,7 +1524,8 @@
           state.autoBatteryEco = Boolean(val);
           needsBarReset = true;
         } else if (name === "safeBottomPx") {
-          document.documentElement.style.setProperty("--wp-safe-bottom", `${Number(val) || 108}px`);
+          document.documentElement.style.setProperty("--wp-safe-bottom", `${Number(val) || 56}px`);
+          fitSlideToStage();
         } else if (name === "paused") {
           state.paused = Boolean(val);
         } else if (name === "examDate" && typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {

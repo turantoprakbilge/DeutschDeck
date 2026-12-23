@@ -29,10 +29,10 @@
   },
   "safeBottomPx": {
     "type": "slider",
-    "min": 32,
-    "max": 160,
+    "min": 24,
+    "max": 144,
     "step": 8,
-    "value": 108,
+    "value": 56,
     "text": "Taskbar Bottom Margin (px)"
   },
   "examDate": {

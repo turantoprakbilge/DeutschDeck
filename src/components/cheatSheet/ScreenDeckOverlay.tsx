@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Moon, Pause, Play, ShieldCheck, Volume2, X } from "lucide-react";
 import {
   ALL_FLASHCARDS,
@@ -61,6 +61,31 @@ const OLED_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [-8, 6],
   [0, 0],
 ];
+
+function getSlideDensityClass(slide: TvSlide | undefined): string {
+  if (!slide) return "";
+  const mainLen =
+    slide.kind === "quiz"
+      ? slide.sentence.length
+      : slide.kind === "trap"
+        ? slide.wrong.length
+        : slide.kind === "flash"
+          ? slide.front.length
+          : slide.de.length;
+  const noteLen =
+    slide.kind === "verb"
+      ? slide.mean.length + slide.enMean.length
+      : slide.kind === "flash"
+        ? slide.prompt.length + slide.enNote.length
+        : slide.note.length + slide.enNote.length;
+  const tipLen = slide.kind === "verb" ? 0 : slide.tip.length;
+  const optMax =
+    slide.kind === "quiz" ? Math.max(0, ...slide.options.map((o) => o.text.length)) : 0;
+  const score = mainLen + noteLen * 0.4 + tipLen * 0.7 + optMax * 1.4;
+  if (score >= 210 || optMax >= 36 || tipLen >= 90) return "is-ultra-dense";
+  if (score >= 135 || mainLen >= 62 || optMax >= 24 || tipLen >= 58) return "is-dense";
+  return "";
+}
 
 function getSlideDurationSec(slide: TvSlide | undefined, sleepCurtain: boolean): number {
   if (sleepCurtain) return 16;
@@ -190,6 +215,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   const [shiftPos, setShiftPos] = useState<readonly [number, number]>([0, 0]);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const elapsedMsRef = useRef(0);
   const startedAtRef = useRef(0);
   const totalOpenSecRef = useRef(0);
@@ -201,8 +228,32 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   const effectivePerf = onBattery && perf === "balanced" ? "eco" : perf;
   const cornerIndex = Math.floor(idx / 3) % 4; // Wandering HUD corners for OLED safety
   const currentSlide = slides[idx];
+  const densityClass = getSlideDensityClass(currentSlide);
   const slideDurSec = getSlideDurationSec(currentSlide, sleepCurtain);
   const dimOpacity = sleepCurtain ? 0 : Math.max(0, Math.min(0.65, 1 - dimLevel));
+
+  // 1-shot height safety guard so NO slide ever clips or shifts above top bar
+  useLayoutEffect(() => {
+    const wrap = stageWrapRef.current;
+    const stageEl = stageRef.current;
+    if (!open || sleepCurtain || !wrap || !stageEl) return;
+    stageEl.style.zoom = "";
+    const maxH = wrap.clientHeight - 8;
+    if (maxH <= 0) return;
+    if (stageEl.scrollHeight > maxH) {
+      if (!stageEl.classList.contains("is-dense") && !stageEl.classList.contains("is-ultra-dense")) {
+        stageEl.classList.add("is-dense");
+      }
+      if (stageEl.scrollHeight > maxH && !stageEl.classList.contains("is-ultra-dense")) {
+        stageEl.classList.remove("is-dense");
+        stageEl.classList.add("is-ultra-dense");
+      }
+      if (stageEl.scrollHeight > maxH) {
+        const ratio = Math.max(0.68, Math.floor((maxH / stageEl.scrollHeight) * 96) / 100);
+        stageEl.style.zoom = String(ratio);
+      }
+    }
+  }, [open, sleepCurtain, idx, revealed, lang]);
 
   // Battery-aware automatic Eco mode + tab visibility tracking
   useEffect(() => {
@@ -518,7 +569,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
               </div>
             </button>
           ) : (
-            <div className="cs-tv-stage" key={idx}>
+            <div ref={stageWrapRef} className="cs-tv-stage-wrap">
+              <div ref={stageRef} className={`cs-tv-stage ${densityClass}`} key={idx}>
               {slide.kind === "rule" && (
                 <>
                   <span className="cs-tv-kicker">{slide.badge}</span>
@@ -581,8 +633,13 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                   <div className={`cs-tv-flash-ans ${revealed ? "" : "is-concealed"}`} lang="de">
                     <span className="cs-tv-flash-val">{slide.answer}</span>
                   </div>
-                  {revealed && <p className="cs-tv-note" lang="de">{slide.de}</p>}
-                  {revealed && slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+                  <div className={`cs-tv-reveal-dock ${revealed ? "is-shown" : ""}`}>
+                    <div className="cs-tv-reveal-wait">⏳ Örnek cümle cevapla birlikte açılacak…</div>
+                    <div className="cs-tv-reveal-content">
+                      <p className="cs-tv-note" lang="de">{slide.de}</p>
+                      {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+                    </div>
+                  </div>
                 </>
               )}
 
@@ -605,13 +662,19 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                       </button>
                     ))}
                   </div>
-                  {revealed && <p className="cs-tv-note">{slide.note}</p>}
-                  {revealed && lang !== "en" && slide.enNote && (
-                    <p className="cs-tv-en">EN: {slide.enNote}</p>
-                  )}
-                  {revealed && <span className="cs-tv-tip">★ {slide.tip}</span>}
+                  <div className={`cs-tv-reveal-dock ${revealed ? "is-shown" : ""}`}>
+                    <div className="cs-tv-reveal-wait">⏳ Doğru cevap ve açıklama birazdan açılıyor…</div>
+                    <div className="cs-tv-reveal-content">
+                      <p className="cs-tv-note">{slide.note}</p>
+                      {lang !== "en" && slide.enNote && (
+                        <p className="cs-tv-en">EN: {slide.enNote}</p>
+                      )}
+                      <span className="cs-tv-tip">★ {slide.tip}</span>
+                    </div>
+                  </div>
                 </>
               )}
+              </div>
             </div>
           )}
 

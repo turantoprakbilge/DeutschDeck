@@ -14,6 +14,7 @@ import { EvidenceText } from "./EvidenceText.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { WaxSealSvg } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface WaxSealScorecardProps {
   session: ExamSession;
@@ -75,6 +76,7 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
   onBack,
   onForgeFollowup,
 }) => {
+  const { isStandard } = useThemeStyle();
   const [showReview, setShowReview] = useState(false);
 
   const result = session.telcResult;
@@ -122,12 +124,12 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
       <div className="row-between">
         <button type="button" className="btn btn-ghost" onClick={onBack}>
           <ArrowLeft size={16} aria-hidden="true" />
-          Back to Prüfungshalle
+          {isStandard ? "Back to Mock Exams" : "Back to Prüfungshalle"}
         </button>
-        <span className="badge badge-gold">{exam.realmName}</span>
+        {!isStandard && <span className="badge badge-gold">{exam.realmName}</span>}
       </div>
 
-      {/* Wax Seal Hero Scorecard */}
+      {/* Scorecard Hero */}
       <section className="card card-elevated card-illuminated">
         {result.writtenPassed && (result.oralPassed ?? true) && (
           <div style={{ marginBottom: "var(--space-5)" }}>
@@ -138,9 +140,13 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
               nameTag="Aran"
               sparkle
               sparkleKey="exam-pass-aran"
-              badge="Prüfung bestanden!"
-              speech="Glückwunsch! Du hast das Siegel von Minas Tirith verdient!"
-              speechSub="You cleared the official telc Deutsch B1 passing threshold. Celebrate this milestone!"
+              badge={isStandard ? "Exam Passed" : "Prüfung bestanden!"}
+              speech={
+                isStandard
+                  ? "Congratulations! You passed the telc Deutsch B1 threshold."
+                  : "Glückwunsch! Du hast das Siegel von Minas Tirith verdient!"
+              }
+              speechSub="You cleared the official telc Deutsch B1 passing threshold."
             />
           </div>
         )}

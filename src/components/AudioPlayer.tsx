@@ -12,6 +12,7 @@ import { TTS_PROVIDER_META } from "../../shared/constants.ts";
 import type { AudioClip, EdgeVoiceTier, TtsProvider } from "../../shared/types.ts";
 import { api, formatDuration, type SegmentTiming } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface AudioPlayerProps {
   clip: AudioClip;
@@ -56,6 +57,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   ttsProvider = "edge",
   edgeVoiceTier = "multilingual_hd",
 }) => {
+  const { isStandard } = useThemeStyle();
   const effectiveLimit = playLimit ?? clip.playLimitExam;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playStartedForRunRef = useRef(false);
@@ -219,21 +221,27 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }}
       />
 
-      {/* Lirael Host + Metadata Header */}
+      {/* Audio Host + Metadata Header */}
       <div className="row-between">
         <div className="row" style={{ gap: "0.7rem", flexWrap: "nowrap", minWidth: 0 }}>
-          <div className="audio-host-avatar">
-            <div className={`audio-host-circle ${isPlaying ? "anim-float" : ""}`}>
-              <img src={assetUrl("art/elf-bard.jpg")} alt="Lirael Audio Host" />
+          {isStandard ? (
+            <div className="audio-host-standard" aria-hidden="true">
+              <Volume2 size={18} />
             </div>
-            {isPlaying && (
-              <div className="music-notes-layer" aria-hidden="true">
-                <span className="music-note-float" style={{ left: -4, top: 2 }}>♪</span>
-                <span className="music-note-float" style={{ right: -6, top: -2 }}>♫</span>
-                <span className="music-note-float" style={{ left: 16, top: -10 }}>♪</span>
+          ) : (
+            <div className="audio-host-avatar">
+              <div className={`audio-host-circle ${isPlaying ? "anim-float" : ""}`}>
+                <img src={assetUrl("art/elf-bard.jpg")} alt="Lirael Audio Host" />
               </div>
-            )}
-          </div>
+              {isPlaying && (
+                <div className="music-notes-layer" aria-hidden="true">
+                  <span className="music-note-float" style={{ left: -4, top: 2 }}>♪</span>
+                  <span className="music-note-float" style={{ right: -6, top: -2 }}>♫</span>
+                  <span className="music-note-float" style={{ left: 16, top: -10 }}>♪</span>
+                </div>
+              )}
+            </div>
+          )}
 
           <div style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: "0.45rem" }}>

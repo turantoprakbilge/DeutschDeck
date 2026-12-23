@@ -4,6 +4,7 @@ import {
   Download,
   Loader2,
   RefreshCw,
+  Sliders,
   Trash2,
   Upload,
   Volume2,
@@ -20,6 +21,7 @@ import {
   type DashboardResponse,
 } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
+import { useThemeStyle, type ThemeStyle } from "../lib/themeStyle.tsx";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -46,6 +48,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onRefreshDashboard,
   onToast,
 }) => {
+  const { themeStyle, isStandard, setThemeStyle } = useThemeStyle();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -142,7 +145,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setElevenlabsKey("");
       setOpenaiKey("");
       onRefreshDashboard();
-      onToast("Settings & Voice Forge saved!", "success");
+      onToast(isStandard ? "Settings saved!" : "Settings & Voice Forge saved!", "success");
       onClose();
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Could not save settings", "error");
@@ -310,15 +313,27 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
     >
       <div className="dialog-header">
         <div className="row" style={{ gap: "0.75rem", flexWrap: "nowrap" }}>
-          <div className="companion-medallion" data-size="sm" style={{ width: 50, height: 50 }}>
-            <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" style={{ transform: "scale(1.22)" }} />
-          </div>
+          {isStandard ? (
+            <div className="audio-host-standard" style={{ width: 42, height: 42 }} aria-hidden="true">
+              <Sliders size={18} />
+            </div>
+          ) : (
+            <div className="companion-medallion" data-size="sm" style={{ width: 50, height: 50 }}>
+              <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" style={{ transform: "scale(1.22)" }} />
+            </div>
+          )}
           <div>
-            <p className="card-kicker" style={{ marginBottom: 0 }}>Meister Gandors Einstellungen</p>
+            <p className="card-kicker" style={{ marginBottom: 0 }}>
+              {isStandard ? "Studio Preferences" : "Meister Gandors Einstellungen"}
+            </p>
             <h1 id="settings-title" className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-              {IS_STATIC_MODE
-                ? "Settings, Cloud AI & Voice Forge"
-                : "Settings, Local agy & Voice Forge"}
+              {isStandard
+                ? IS_STATIC_MODE
+                  ? "Settings, Cloud AI & Voice Studio"
+                  : "Settings, Local agy & Voice Studio"
+                : IS_STATIC_MODE
+                  ? "Settings, Cloud AI & Voice Forge"
+                  : "Settings, Local agy & Voice Forge"}
             </h1>
           </div>
         </div>
@@ -338,7 +353,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   : "Local agy AI Engine"}
               </h2>
               <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                Powers Meister Gandor, Schreiben /45 grading, Sprechen partner &amp; Fehlerschmiede.
+                {isStandard
+                  ? "Powers AI Tutor, Schreiben /45 grading, Sprechen partner & targeted review sets."
+                  : "Powers Meister Gandor, Schreiben /45 grading, Sprechen partner & Fehlerschmiede."}
               </p>
             </div>
             <span className={`badge ${aiStatus?.available ? "badge-success" : "badge-danger"}`}>
@@ -642,11 +659,45 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         {/* Theme & Learner Profile */}
         <section className="stack-sm">
           <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
-            Theme &amp; Learner Profile
+            Appearance &amp; Learner Profile
           </h2>
+
+          <label
+            className="card-recessed row-between"
+            style={{ cursor: "pointer", padding: "0.75rem 0.9rem", gap: "0.75rem" }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                Disable LOTR Theme (Broadsheet &amp; Carbon)
+              </div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                Matches your SignalDeck &amp; SchnappDeck design language: warm newsprint paper / carbon dark mode, crisp rules, International Orange accent, and zero fantasy artwork.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={isStandard}
+              onChange={(e) => setThemeStyle(e.target.checked ? "standard" : "lotr")}
+              style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+            />
+          </label>
+
           <div className="grid-2" style={{ gap: "var(--space-3)" }}>
             <div className="field">
-              <label className="field-label" htmlFor="set-theme">Storybook Theme</label>
+              <label className="field-label" htmlFor="set-style">Design Language</label>
+              <select
+                id="set-style"
+                className="select"
+                value={themeStyle}
+                onChange={(e) => setThemeStyle(e.target.value as ThemeStyle)}
+              >
+                <option value="standard">Broadsheet &amp; Carbon (SignalDeck / SchnappDeck)</option>
+                <option value="lotr">LOTR Storybook (Rivendell &amp; Mordor)</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="set-theme">Color Mode</label>
               <select
                 id="set-theme"
                 className="select"
@@ -657,8 +708,17 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   onThemeChange(next);
                 }}
               >
-                <option value="parchment">Rivendell · Elfen (Light)</option>
-                <option value="moria">Mordor · Schatten &amp; Feuer (Dark)</option>
+                {isStandard ? (
+                  <>
+                    <option value="parchment">Paper (Light · Newsprint)</option>
+                    <option value="moria">Carbon (Dark · Night Ops)</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="parchment">Rivendell · Elfen (Light)</option>
+                    <option value="moria">Mordor · Schatten &amp; Feuer (Dark)</option>
+                  </>
+                )}
               </select>
             </div>
 

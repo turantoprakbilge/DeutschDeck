@@ -2147,3 +2147,531 @@ details.scriptorium-details[open] > summary {
     max-width: 96%;
   }
 }
+
+/* =========================================================================
+   Standard Mode (Broadsheet × Hardware Instrument — SignalDeck / SchnappDeck)
+   Activated when LOTR theme is disabled (html[data-style="standard"])
+   ========================================================================= */
+
+.brand-standard-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 2px;
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.78rem;
+  letter-spacing: -0.04em;
+  flex-shrink: 0;
+  box-shadow: 2px 2px 0 var(--card-lip);
+}
+
+.style-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.58rem;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast);
+}
+
+.style-toggle-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+:root[data-style="standard"] .style-toggle-pill {
+  background: var(--ink);
+  color: var(--bg-canvas);
+  border-color: var(--ink);
+}
+
+:root[data-style="standard"] .style-toggle-pill:hover {
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border-color: var(--primary);
+}
+
+/* Header & Masthead */
+:root[data-style="standard"] .app-header {
+  background: var(--bg-surface);
+  backdrop-filter: none;
+  border-bottom: 1.5px solid var(--border-strong);
+  box-shadow: none;
+}
+
+:root[data-style="standard"] .brand-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+:root[data-style="standard"] .brand-sub {
+  font-family: var(--font-mono);
+  color: var(--ink-subtle);
+  letter-spacing: 0.08em;
+}
+
+:root[data-style="standard"] .nav-tab {
+  border-radius: 2px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.42rem 0.68rem;
+  font-weight: 600;
+}
+
+:root[data-style="standard"] .nav-tab:hover {
+  background: var(--bg-recessed);
+  border-bottom-color: var(--border-strong);
+}
+
+:root[data-style="standard"] .nav-tab[aria-current="page"] {
+  background: var(--ink);
+  color: var(--bg-canvas);
+  border-color: var(--ink);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+:root[data-style="standard"] .ai-status-pill,
+:root[data-style="standard"] .streak-pill {
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 2px;
+  box-shadow: none;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+:root[data-style="standard"] .app-footer {
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+/* Crisp Architectural Cards */
+:root[data-style="standard"] .card {
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-style="standard"] .card-elevated {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+:root[data-style="standard"] .card-recessed {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+:root[data-style="standard"] .card-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.09em;
+  color: var(--primary);
+}
+
+:root[data-style="standard"] .card-title {
+  letter-spacing: -0.02em;
+}
+
+/* Flat Architectural Buttons (No 3D cartoon lip or glossy sheen) */
+:root[data-style="standard"] .btn {
+  border-radius: 2px;
+  border-width: 1.5px;
+  box-shadow: none;
+  min-height: 38px;
+  font-weight: 600;
+}
+
+:root[data-style="standard"] .btn-sm {
+  min-height: 32px;
+}
+
+:root[data-style="standard"] .btn-lg {
+  min-height: 44px;
+}
+
+:root[data-style="standard"] .btn-primary::after,
+:root[data-style="standard"] .btn-gold::after,
+:root[data-style="standard"] .btn-sky::after {
+  display: none;
+}
+
+:root[data-style="standard"] .btn:hover:not(:disabled),
+:root[data-style="standard"] .btn:active:not(:disabled) {
+  transform: none;
+}
+
+:root[data-style="standard"] .btn-primary {
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border-color: var(--border-strong);
+  box-shadow: 2px 2px 0 var(--card-lip);
+}
+
+:root[data-style="standard"] .btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  box-shadow: 3px 3px 0 var(--card-lip);
+}
+
+:root[data-style="standard"] .btn-secondary {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  box-shadow: 2px 2px 0 var(--border);
+}
+
+:root[data-style="standard"] .btn-secondary:hover:not(:disabled) {
+  background: var(--bg-recessed);
+  border-color: var(--primary);
+}
+
+:root[data-style="standard"] .btn-gold {
+  background: var(--ink);
+  color: var(--bg-canvas);
+  border-color: var(--ink);
+  box-shadow: 2px 2px 0 var(--border);
+}
+
+:root[data-style="standard"] .btn-gold:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border-color: var(--primary);
+}
+
+:root[data-style="standard"] .btn-danger {
+  box-shadow: none;
+}
+
+/* Badges, Tabs, Inputs & Progress */
+:root[data-style="standard"] .badge {
+  border-radius: 2px;
+  border-width: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  letter-spacing: 0.03em;
+}
+
+:root[data-style="standard"] .badge-gold {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-ink);
+  border-color: color-mix(in srgb, var(--accent-gold) 40%, transparent);
+}
+
+:root[data-style="standard"] .badge-primary {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+:root[data-style="standard"] .tab-btn {
+  border-radius: 2px;
+  border-width: 1.5px;
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+:root[data-style="standard"] .tab-btn:hover {
+  transform: none;
+}
+
+:root[data-style="standard"] .tab-btn[aria-selected="true"],
+:root[data-style="standard"] .tab-btn[data-active="true"] {
+  background: var(--ink);
+  color: var(--bg-canvas);
+  border-color: var(--ink);
+  box-shadow: none;
+}
+
+:root[data-style="standard"] .input,
+:root[data-style="standard"] .select,
+:root[data-style="standard"] .textarea {
+  border-radius: 2px;
+  border-width: 1.5px;
+}
+
+:root[data-style="standard"] .progress-track {
+  border-radius: 0px;
+  border-width: 1px;
+  height: 10px;
+}
+
+:root[data-style="standard"] .progress-fill {
+  border-radius: 0px;
+  transition: width 320ms ease-out;
+}
+
+:root[data-style="standard"] dialog {
+  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Remove floating ambient motion in Standard mode */
+:root[data-style="standard"] .anim-float,
+:root[data-style="standard"] .anim-beacon,
+:root[data-style="standard"] .anim-beacon-halo,
+:root[data-style="standard"] .anim-forge,
+:root[data-style="standard"] .anim-wing,
+:root[data-style="standard"] .anim-cheer,
+:root[data-style="standard"] .anim-nudge {
+  animation: none !important;
+}
+
+/* Neutral Companion Banner (replaces cartoon speech bubble) */
+.neutral-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.neutral-banner-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-recessed);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.neutral-banner-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* Neutral Studio Shortcut Strip */
+.studio-shortcut-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.studio-shortcut-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0.7rem 0.75rem;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  text-align: left;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.studio-shortcut-card:hover {
+  border-color: var(--primary);
+  background: var(--bg-elevated);
+}
+
+.studio-shortcut-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-recessed);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.studio-shortcut-card:hover .studio-shortcut-icon {
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border-color: var(--primary);
+}
+
+.studio-shortcut-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.studio-shortcut-sub {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* 8-Module Curriculum Matrix (replaces Middle-earth SVG map in Standard mode) */
+.module-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.module-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  background: var(--bg-recessed);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  text-align: left;
+  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.module-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.module-card[data-selected="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--primary);
+  box-shadow: 3px 3px 0 var(--card-lip);
+}
+
+.module-card-num {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.module-card-title {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.module-card-sub {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+/* Standard Mentor Dock (SignalDeck ASK AI style) */
+:root[data-style="standard"] .mentor-drawer {
+  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-style="standard"] .mentor-fab {
+  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--ink);
+  color: var(--bg-canvas);
+  box-shadow: 3px 3px 0 var(--primary);
+  padding: 0.45rem 0.8rem;
+  gap: 0.55rem;
+}
+
+:root[data-style="standard"] .mentor-fab:hover {
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  border-color: var(--border-strong);
+  box-shadow: 3px 3px 0 var(--card-lip);
+  transform: none;
+}
+
+.mentor-standard-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 2px;
+  background: var(--primary);
+  color: var(--ink-on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.audio-host-standard {
+  width: 40px;
+  height: 40px;
+  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-recessed);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-style="standard"] .option-card,
+:root[data-style="standard"] .provider-card,
+:root[data-style="standard"] .exam-card,
+:root[data-style="standard"] .toast {
+  border-radius: 2px;
+  border-width: 1.5px;
+  box-shadow: none;
+}
+
+:root[data-style="standard"] .option-card[data-selected="true"],
+:root[data-style="standard"] .provider-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+:root[data-style="standard"] .audio-card {
+  border-radius: 2px;
+  border-width: 1.5px;
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 1120px) {
+  .studio-shortcut-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .module-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .studio-shortcut-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .module-matrix {
+    grid-template-columns: 1fr;
+  }
+}

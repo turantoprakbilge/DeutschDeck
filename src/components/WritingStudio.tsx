@@ -14,6 +14,7 @@ import type {
   WritingSubmission,
 } from "../../shared/types.ts";
 import { api, countWords, formatModelShortLabel } from "../lib/api.ts";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 
 interface WritingStudioProps {
@@ -36,6 +37,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
   onToast,
   onRefreshDashboard,
 }) => {
+  const { isStandard } = useThemeStyle();
   const modelLabel = formatModelShortLabel(activeModel);
   const [selectedId, setSelectedId] = useState(prompts[0]?.id ?? "");
   const [text, setText] = useState("");
@@ -106,8 +108,8 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
 
   return (
     <div className="stack">
-      {/* Gwahir Host Banner */}
-      <section className="card" style={{ background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 70%)" }}>
+      {/* Writing Host Banner */}
+      <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 70%)" }}>
         <FellowshipCompanion
           character="eagle"
           mood={grading ? "wing" : evaluation && evaluation.totalScore >= 27 ? "celebrate" : "idle"}
@@ -115,13 +117,25 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
           nameTag="Gwahir"
           sparkle={Boolean(evaluation && evaluation.totalScore >= 27)}
           sparkleKey={evaluation?.totalScore}
-          badge={grading ? `Gwahir fliegt zu ${modelLabel}…` : `Schreiben Studio · ${modelLabel}`}
+          badge={
+            isStandard
+              ? grading
+                ? `Grading with ${modelLabel}…`
+                : `Schreiben Studio · ${modelLabel}`
+              : grading
+                ? `Gwahir fliegt zu ${modelLabel}…`
+                : `Schreiben Studio · ${modelLabel}`
+          }
           speech={
             grading
-              ? "Ich überbringe deinen Brief dem Sprachmeister zur Prüfung!"
-              : "Alle 4 Leitpunkte abhaken, höflich bleiben und abschicken — ich bewerte nach dem offiziellen telc-Schema (/45)."
+              ? isStandard
+                ? "Submitting your letter for rubric evaluation…"
+                : "Ich überbringe deinen Brief dem Sprachmeister zur Prüfung!"
+              : isStandard
+                ? "Cover all 4 bullet points, match the register (formal/informal), and submit for /45 scoring."
+                : "Alle 4 Leitpunkte abhaken, höflich bleiben und abschicken — ich bewerte nach dem offiziellen telc-Schema (/45)."
           }
-          speechSub="Official telc Schreiben rubric grading powered locally by agy."
+          speechSub="Official telc Schreiben rubric grading."
         />
       </section>
 

@@ -21,6 +21,7 @@ import { api, formatModelShortLabel, type DashboardResponse, type QuestionLookup
 import { assetUrl } from "../lib/assets.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 import type { RunnerQuestionItem } from "./PracticeRunnerModal.tsx";
 
 interface MistakeLedgerViewProps {
@@ -46,6 +47,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
   onToast,
   onRefreshDashboard,
 }) => {
+  const { isStandard } = useThemeStyle();
   const modelLabel = formatModelShortLabel(activeModel);
   const [statusFilter, setStatusFilter] = useState<MistakeStatus | "">("active");
   const [subtestFilter, setSubtestFilter] = useState<SubtestId | "">("");
@@ -168,19 +170,35 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
 
   return (
     <div className="stack">
-      <section className="card card-elevated card-illuminated" style={{ background: "linear-gradient(115deg, var(--accent-gold-soft), var(--bg-surface) 70%)" }}>
+      <section className="card card-elevated card-illuminated" style={isStandard ? undefined : { background: "linear-gradient(115deg, var(--accent-gold-soft), var(--bg-surface) 70%)" }}>
         <FellowshipCompanion
           character="dwarf"
           mood={forging ? "forge" : "idle"}
           size="lg"
           nameTag="Borin"
-          badge={forging ? `Schmiede glüht · ${modelLabel}` : "Die Fehlerschmiede · Fehlerbuch"}
+          badge={
+            isStandard
+              ? forging
+                ? `Generating · ${modelLabel}`
+                : "Mistake Log · Spaced Repetition"
+              : forging
+                ? `Schmiede glüht · ${modelLabel}`
+                : "Die Fehlerschmiede · Fehlerbuch"
+          }
           speech={
             forging
-              ? "Der Amboss glüht! Ich schmiede dir gerade ein frisches B1-Übungsset..."
-              : "Aus jedem Fehler schmieden wir echtes Können! Schau dir deine Belegstellen an oder lass mich neue Aufgaben schmieden."
+              ? isStandard
+                ? "Generating a fresh targeted practice set…"
+                : "Der Amboss glüht! Ich schmiede dir gerade ein frisches B1-Übungsset..."
+              : isStandard
+                ? "Review wrong answers with verbatim text evidence or generate a targeted follow-up drill."
+                : "Aus jedem Fehler schmieden wir echtes Können! Schau dir deine Belegstellen an oder lass mich neue Aufgaben schmieden."
           }
-          speechSub={`Review mistakes with verbatim evidence quotes or ask local agy (${modelLabel}) to forge a fresh targeted set.`}
+          speechSub={
+            isStandard
+              ? `Powered by ${modelLabel}.`
+              : `Review mistakes with verbatim evidence quotes or ask local agy (${modelLabel}) to forge a fresh targeted set.`
+          }
           action={
             <button
               type="button"
@@ -261,14 +279,14 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
         </section>
       </div>
 
-      {/* AI Follow-up Forge */}
+      {/* AI Follow-up Generator */}
       <section
         className="card card-elevated stack"
-        style={{ borderColor: "var(--accent-gold)" }}
+        style={isStandard ? { borderColor: "var(--border-strong)" } : { borderColor: "var(--accent-gold)" }}
       >
         <div>
           <p className="card-kicker" style={{ marginBottom: 0 }}>
-            AI Follow-up Set Forge · local agy
+            {isStandard ? `AI Follow-up Set Generator · ${modelLabel}` : "AI Follow-up Set Forge · local agy"}
           </p>
           <h2 className="card-title">Generate a Targeted Practice Set</h2>
           <p className="card-subtitle">

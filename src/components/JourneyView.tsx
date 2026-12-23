@@ -1,12 +1,16 @@
 import React, { useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   Compass,
   Flame,
+  Headphones,
+  Languages,
   Loader2,
   Mic,
   PenTool,
+  ScrollText,
   Sparkles,
   Target,
 } from "lucide-react";
@@ -19,6 +23,7 @@ import {
   type DashboardResponse,
   type RealmDetail,
 } from "../lib/api.ts";
+import { NEUTRAL_MODULES, useThemeStyle } from "../lib/themeStyle.tsx";
 import { MiddleEarthMap } from "./MiddleEarthMap.tsx";
 import { ActivityChronicle } from "./ActivityChronicle.tsx";
 import { BeaconFlame } from "./Icons.tsx";
@@ -36,19 +41,21 @@ interface CompanionShortcut {
   character: CompanionCharacter;
   title: string;
   sub: string;
+  neutralSub: string;
+  icon: React.ReactNode;
   view: "daily" | "exams" | "studio" | "mistakes";
   studioTab?: string;
 }
 
 const COMPANION_STRIP: readonly CompanionShortcut[] = [
-  { character: "elven-archer", title: "Lesen", sub: "Legolas · Texte", view: "studio", studioTab: "lesen" },
-  { character: "tree-guardian", title: "Sprachbausteine", sub: "Baumbart · Lücken", view: "studio", studioTab: "sprachbausteine" },
-  { character: "elf", title: "Hören", sub: "Lirael · D-A-CH", view: "studio", studioTab: "hoeren" },
-  { character: "eagle", title: "Schreiben", sub: "Gwahir · Briefe", view: "studio", studioTab: "schreiben" },
-  { character: "campfire", title: "Sprechen", sub: "Teerunde · Dialog", view: "studio", studioTab: "sprechen" },
-  { character: "dwarf", title: "Fehlerbuch", sub: "Borin · Schmiede", view: "mistakes" },
-  { character: "ranger", title: "Prüfungshalle", sub: "Aran · Modelltests", view: "exams" },
-  { character: "gollum", title: "Tagesmarsch", sub: "Rätsel · Daily", view: "daily" },
+  { character: "elven-archer", title: "Lesen", sub: "Legolas · Texte", neutralSub: "Reading", icon: <BookOpen size={15} />, view: "studio", studioTab: "lesen" },
+  { character: "tree-guardian", title: "Sprachbausteine", sub: "Baumbart · Lücken", neutralSub: "Grammar", icon: <Languages size={15} />, view: "studio", studioTab: "sprachbausteine" },
+  { character: "elf", title: "Hören", sub: "Lirael · D-A-CH", neutralSub: "Listening", icon: <Headphones size={15} />, view: "studio", studioTab: "hoeren" },
+  { character: "eagle", title: "Schreiben", sub: "Gwahir · Briefe", neutralSub: "Writing", icon: <PenTool size={15} />, view: "studio", studioTab: "schreiben" },
+  { character: "campfire", title: "Sprechen", sub: "Teerunde · Dialog", neutralSub: "Speaking", icon: <Mic size={15} />, view: "studio", studioTab: "sprechen" },
+  { character: "dwarf", title: "Mistakes", sub: "Borin · Schmiede", neutralSub: "Review Log", icon: <AlertTriangle size={15} />, view: "mistakes" },
+  { character: "ranger", title: "Mock Exams", sub: "Aran · Modelltests", neutralSub: "Timed /300", icon: <ScrollText size={15} />, view: "exams" },
+  { character: "gollum", title: "Daily", sub: "Rätsel · Daily", neutralSub: "Practice", icon: <Compass size={15} />, view: "daily" },
 ];
 
 export const JourneyView: React.FC<JourneyViewProps> = ({
@@ -58,7 +65,8 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   onNavigate,
   onLaunchDrill,
 }) => {
-  const isMordor = theme === "moria";
+  const { isStandard } = useThemeStyle();
+  const isMordor = !isStandard && theme === "moria";
   const [selectedRealm, setSelectedRealm] = useState<RealmInfo | null>(
     () => REALMS.find((r) => r.id === dashboard.profile.currentRealmId) ?? REALMS[0],
   );
@@ -118,76 +126,100 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   const totalMockExams = content?.exams?.length || 6;
 
   // Theme-reactive hero speech
-  const heroTitle = isMordor
-    ? "Tagesmarsch · Schatten & Feuer von Mordor"
-    : "Tagesmarsch · Die Hallen von Bruchtal";
+  const heroTitle = isStandard
+    ? "Overview · telc Deutsch B1"
+    : isMordor
+      ? "Tagesmarsch · Schatten & Feuer von Mordor"
+      : "Tagesmarsch · Die Hallen von Bruchtal";
 
   const heroSpeech = allQuestsDone
-    ? `Stark gemacht, ${dashboard.profile.displayName || "Freund"}! Dein Tagesmarsch für heute ist geschafft.`
-    : isMordor
-      ? "Durch Schatten und Feuer zum B1-Zertifikat! Das Feuer von Mordor schmiedet Meister!"
-      : "Mae govannen! Die Hallen von Bruchtal leuchten für deinen heutigen Tagesmarsch!";
+    ? `Stark gemacht, ${dashboard.profile.displayName || "Freund"}! Dein Tagesziel für heute ist geschafft.`
+    : isStandard
+      ? "Targeted daily drills, full 300-point mock exams, and spaced-repetition review."
+      : isMordor
+        ? "Durch Schatten und Feuer zum B1-Zertifikat! Das Feuer von Mordor schmiedet Meister!"
+        : "Mae govannen! Die Hallen von Bruchtal leuchten für deinen heutigen Tagesmarsch!";
 
   const heroSub = allQuestsDone
-    ? "Today's daily quest is complete! Try a skill studio or mock exam for bonus XP."
+    ? "Today's daily practice is complete. Try a skill module or timed mock exam next."
     : dashboard.dueReviewCount > 0
-      ? `${dashboard.dueReviewCount} due spaced-repetition reviews are woven into today's march.`
-      : isMordor
-        ? "Forge your telc B1 mastery through timed simulations and sharp grammar drills."
-        : "Your serene Elven path targets your weakest telc B1 skills and daily streak.";
+      ? `${dashboard.dueReviewCount} due spaced-repetition reviews are queued for today.`
+      : isStandard
+        ? `Powered by ${modelShort} with German neural audio and official telc B1 scoring.`
+        : isMordor
+          ? "Forge your telc B1 mastery through timed simulations and sharp grammar drills."
+          : "Your serene Elven path targets your weakest telc B1 skills and daily streak.";
 
   return (
     <div className="stack">
-      {/* Full-Width Hero Row: Theme-Reactive Duo (Galadriel/Barad-dûr + Pip) & Readiness Gauge */}
+      {/* Full-Width Hero Row */}
       <div className="hero-grid">
         <section
           className="card card-elevated card-illuminated stack"
           aria-labelledby="hero-daily-title"
-          style={{
-            background: isMordor
-              ? "linear-gradient(148deg, var(--bg-elevated) 44%, rgba(242, 100, 25, 0.16) 130%)"
-              : "linear-gradient(148deg, var(--bg-elevated) 46%, rgba(30, 125, 140, 0.12) 105%, rgba(202, 138, 30, 0.14) 140%)",
-          }}
+          style={
+            isStandard
+              ? undefined
+              : {
+                  background: isMordor
+                    ? "linear-gradient(148deg, var(--bg-elevated) 44%, rgba(242, 100, 25, 0.16) 130%)"
+                    : "linear-gradient(148deg, var(--bg-elevated) 46%, rgba(30, 125, 140, 0.12) 105%, rgba(202, 138, 30, 0.14) 140%)",
+                }
+          }
         >
           <div className="row-between">
             <h1 id="hero-daily-title" className="display-title" style={{ fontSize: "var(--text-xl)" }}>
               {heroTitle}
             </h1>
             <span className="streak-pill">
-              <span className={dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
+              <span className={!isStandard && dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
                 <BeaconFlame size={15} active={dashboard.streakDays > 0} />
               </span>
               <span>{dashboard.streakDays}-day streak</span>
             </span>
           </div>
 
-          <div className="row" style={{ flexWrap: "nowrap", alignItems: "center", gap: "var(--space-3)" }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <FellowshipCompanion
-                character={isMordor ? "mordor-tower" : "elven-queen"}
-                mood={allQuestsDone ? "celebrate" : isMordor ? "forge" : "idle"}
-                size="lg"
-                nameTag={isMordor ? "Barad-dûr" : "Galadriel"}
-                badge={
-                  allQuestsDone
-                    ? "Tagesziel erreicht!"
-                    : isMordor
-                      ? `Mordor Mode · ${modelShort}`
-                      : `Rivendell · ${modelShort}`
-                }
-                speech={heroSpeech}
-                speechSub={heroSub}
-              />
+          {isStandard ? (
+            <div className="stack-sm" style={{ gap: "0.45rem" }}>
+              <span className="badge badge-primary" style={{ alignSelf: "flex-start" }}>
+                {allQuestsDone
+                  ? "Daily Goal Complete"
+                  : `${theme === "moria" ? "Carbon" : "Paper"} Edition · ${modelShort}`}
+              </span>
+              <p style={{ fontSize: "var(--text-base)", fontWeight: 600, color: "var(--ink)", lineHeight: 1.45 }}>
+                {heroSpeech}
+              </p>
+              <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>{heroSub}</p>
             </div>
-            <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <FellowshipCompanion
-                character="hobbit"
-                mood={allQuestsDone ? "happy" : "idle"}
-                size="sm"
-                nameTag="Pip"
-              />
+          ) : (
+            <div className="row" style={{ flexWrap: "nowrap", alignItems: "center", gap: "var(--space-3)" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <FellowshipCompanion
+                  character={isMordor ? "mordor-tower" : "elven-queen"}
+                  mood={allQuestsDone ? "celebrate" : isMordor ? "forge" : "idle"}
+                  size="lg"
+                  nameTag={isMordor ? "Barad-dûr" : "Galadriel"}
+                  badge={
+                    allQuestsDone
+                      ? "Tagesziel erreicht!"
+                      : isMordor
+                        ? `Mordor Mode · ${modelShort}`
+                        : `Rivendell · ${modelShort}`
+                  }
+                  speech={heroSpeech}
+                  speechSub={heroSub}
+                />
+              </div>
+              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <FellowshipCompanion
+                  character="hobbit"
+                  mood={allQuestsDone ? "happy" : "idle"}
+                  size="sm"
+                  nameTag="Pip"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid-3" style={{ gap: "var(--space-3)" }}>
             <div className="card-recessed" style={{ padding: "var(--space-3)" }}>
@@ -228,7 +260,13 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               onClick={() => onNavigate("daily")}
             >
               <Compass size={19} aria-hidden="true" />
-              {dashboard.today.questionsAnswered > 0 ? "Continue Tagesmarsch" : "Begin Tagesmarsch"}
+              {isStandard
+                ? dashboard.today.questionsAnswered > 0
+                  ? "Continue Daily Practice"
+                  : "Start Daily Practice"
+                : dashboard.today.questionsAnswered > 0
+                  ? "Continue Tagesmarsch"
+                  : "Begin Tagesmarsch"}
               <ArrowRight size={17} aria-hidden="true" />
             </button>
             <button
@@ -236,7 +274,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               className="btn btn-secondary btn-lg"
               onClick={() => onNavigate("exams")}
             >
-              Open Prüfungshalle
+              {isStandard ? "Open Mock Exams" : "Open Prüfungshalle"}
             </button>
           </div>
         </section>
@@ -349,56 +387,91 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
         </section>
       </div>
 
-      {/* Interactive Fellowship Companion Strip (8 Clickable Portrait Cards) */}
-      <section aria-label="Fellowship Studio Shortcuts" className="stack-sm">
+      {/* Interactive Shortcut Strip */}
+      <section aria-label={isStandard ? "Practice Shortcuts" : "Fellowship Studio Shortcuts"} className="stack-sm">
         <div className="row-between">
           <p className="card-kicker" style={{ marginBottom: 0 }}>
-            Die Gefährten · Quick Studio Companions
+            {isStandard ? "Quick Access · All Exam Sections" : "Die Gefährten · Quick Studio Companions"}
           </p>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-            Click any companion to jump straight into their chamber
+            {isStandard ? "Jump straight into any subtest or tool" : "Click any companion to jump straight into their chamber"}
           </span>
         </div>
-        <div className="fellowship-strip stagger-grid">
-          {COMPANION_STRIP.map((item) => {
-            const meta = CHARACTER_META[item.character];
-            return (
+        {isStandard ? (
+          <div className="studio-shortcut-strip">
+            {COMPANION_STRIP.map((item) => (
               <button
-                key={item.character}
+                key={item.title}
                 type="button"
-                className="fellowship-card"
+                className="studio-shortcut-card"
                 onClick={() =>
                   onNavigate(item.view, item.studioTab ? { studioTab: item.studioTab } : undefined)
                 }
               >
-                <span className="fellowship-card-avatar">
-                  <img src={meta.src} alt={meta.name} />
-                </span>
-                <span className="fellowship-card-title">{item.title}</span>
-                <span className="fellowship-card-sub">{item.sub}</span>
+                <span className="studio-shortcut-icon">{item.icon}</span>
+                <span className="studio-shortcut-title">{item.title}</span>
+                <span className="studio-shortcut-sub">{item.neutralSub}</span>
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="fellowship-strip stagger-grid">
+            {COMPANION_STRIP.map((item) => {
+              const meta = CHARACTER_META[item.character];
+              return (
+                <button
+                  key={item.character}
+                  type="button"
+                  className="fellowship-card"
+                  onClick={() =>
+                    onNavigate(item.view, item.studioTab ? { studioTab: item.studioTab } : undefined)
+                  }
+                >
+                  <span className="fellowship-card-avatar">
+                    <img src={meta.src} alt={meta.name} />
+                  </span>
+                  <span className="fellowship-card-title">{item.title === "Mistakes" ? "Fehlerbuch" : item.title === "Mock Exams" ? "Prüfungshalle" : item.title === "Daily" ? "Tagesmarsch" : item.title}</span>
+                  <span className="fellowship-card-sub">{item.sub}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Borin's Mistake Forge Banner */}
+      {/* Mistake Review Banner */}
       {dashboard.activeMistakeCount > 0 && (
         <section
           className="card"
-          style={{
-            borderColor: "var(--accent-gold)",
-            background: "linear-gradient(100deg, var(--accent-gold-soft), var(--bg-surface) 65%)",
-          }}
+          style={
+            isStandard
+              ? { borderColor: "var(--primary)", background: "var(--bg-elevated)" }
+              : {
+                  borderColor: "var(--accent-gold)",
+                  background: "linear-gradient(100deg, var(--accent-gold-soft), var(--bg-surface) 65%)",
+                }
+          }
         >
           <FellowshipCompanion
             character="dwarf"
             mood="forge"
             size="md"
             nameTag="Borin"
-            badge={`${dashboard.activeMistakeCount} Fehler in der Schmiede`}
-            speech="Zeit zum Schmieden! Lass uns deine Fehler mit gezielten Übungen meistern."
-            speechSub={`Review due spaced-repetition items or forge a fresh AI follow-up set with local ${modelShort}.`}
+            badge={
+              isStandard
+                ? `${dashboard.activeMistakeCount} Active Mistakes`
+                : `${dashboard.activeMistakeCount} Fehler in der Schmiede`
+            }
+            speech={
+              isStandard
+                ? "Targeted review turns repeated mistakes into steady exam points."
+                : "Zeit zum Schmieden! Lass uns deine Fehler mit gezielten Übungen meistern."
+            }
+            speechSub={
+              isStandard
+                ? `Review due spaced-repetition items or generate a focused practice set with ${modelShort}.`
+                : `Review due spaced-repetition items or forge a fresh AI follow-up set with local ${modelShort}.`
+            }
             action={
               <button
                 type="button"
@@ -406,38 +479,86 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                 onClick={() => onNavigate("mistakes")}
               >
                 <Sparkles size={15} aria-hidden="true" />
-                Open Die Fehlerschmiede
+                {isStandard ? "Open Mistake Log" : "Open Die Fehlerschmiede"}
               </button>
             }
           />
         </section>
       )}
 
-      {/* Panoramic Full-Width Middle-earth Illustrated Map */}
+      {/* Panoramic Map (LOTR) or 8-Module Curriculum Matrix (Standard) */}
       <section className="card stack">
         <div className="row-between">
           <div>
             <p className="card-kicker" style={{ marginBottom: 0 }}>
-              Die Karte · {isMordor ? "Schatten & Feuer Panorama" : "Elfen-Panorama von Bruchtal"}
+              {isStandard
+                ? "Curriculum Matrix · 8 Study Modules"
+                : `Die Karte · ${isMordor ? "Schatten & Feuer Panorama" : "Elfen-Panorama von Bruchtal"}`}
             </p>
-            <h2 className="card-title">Eight Realms of telc Deutsch B1</h2>
+            <h2 className="card-title">
+              {isStandard ? "telc Deutsch B1 Modules" : "Eight Realms of telc Deutsch B1"}
+            </h2>
             <p className="card-subtitle">
-              Follow Pip across Middle-earth! Click any realm medallion to inspect its drills, writing prompts, and oral quests.
+              {isStandard
+                ? "Select any module below to inspect its drills, writing prompts, and speaking exercises."
+                : "Follow Pip across Middle-earth! Click any realm medallion to inspect its drills, writing prompts, and oral quests."}
             </p>
           </div>
           <span className="badge badge-gold">
-            Current: {REALMS.find((r) => r.id === dashboard.profile.currentRealmId)?.nameDe ?? "Das Auenland"}
+            {isStandard
+              ? `Current: Modul ${dashboard.profile.currentRealmId}`
+              : `Current: ${REALMS.find((r) => r.id === dashboard.profile.currentRealmId)?.nameDe ?? "Das Auenland"}`}
           </span>
         </div>
 
-        <MiddleEarthMap
-          currentRealmId={dashboard.profile.currentRealmId as RealmId}
-          unlockedRealmIds={dashboard.profile.unlockedRealmIds as RealmId[]}
-          selectedRealmId={selectedRealm?.id ?? null}
-          masteryBySubtest={dashboard.masteryBySubtest}
-          theme={theme}
-          onSelectRealm={handleSelectRealm}
-        />
+        {isStandard ? (
+          <div className="module-matrix" role="list" aria-label="telc Deutsch B1 curriculum modules">
+            {REALMS.map((realm) => {
+              const nm = NEUTRAL_MODULES[realm.id];
+              const isSelected = selectedRealm?.id === realm.id;
+              const subtestPcts = realm.subtests.map(
+                (s) => dashboard.masteryBySubtest[s]?.percentage ?? 0,
+              );
+              const avgPct = subtestPcts.length
+                ? Math.round(subtestPcts.reduce((a, b) => a + b, 0) / subtestPcts.length)
+                : 0;
+              return (
+                <button
+                  key={realm.id}
+                  type="button"
+                  role="listitem"
+                  className="module-card"
+                  data-selected={isSelected ? "true" : "false"}
+                  onClick={() => handleSelectRealm(realm)}
+                >
+                  <div className="row-between" style={{ width: "100%", alignItems: "center" }}>
+                    <span className="module-card-num">MOD 0{realm.id}</span>
+                    <span className="mono" style={{ fontSize: "0.7rem", fontWeight: 700, color: avgPct >= 60 ? "var(--success)" : "var(--ink-subtle)" }}>
+                      {avgPct}%
+                    </span>
+                  </div>
+                  <span className="module-card-title">{nm?.titleEn ?? realm.nameEn}</span>
+                  <span className="module-card-sub">{nm?.description ?? realm.subtitle}</span>
+                  <div className="progress-track" style={{ height: 5, width: "100%", marginTop: "auto" }}>
+                    <div
+                      className={`progress-fill ${avgPct >= 60 ? "progress-fill-success" : "progress-fill-gold"}`}
+                      style={{ width: `${avgPct}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <MiddleEarthMap
+            currentRealmId={dashboard.profile.currentRealmId as RealmId}
+            unlockedRealmIds={dashboard.profile.unlockedRealmIds as RealmId[]}
+            selectedRealmId={selectedRealm?.id ?? null}
+            masteryBySubtest={dashboard.masteryBySubtest}
+            theme={theme}
+            onSelectRealm={handleSelectRealm}
+          />
+        )}
       </section>
 
       {/* Bottom 2-Column Split on Wide Screens: Selected Realm Detail + 12-Week Activity Ledger */}
@@ -449,13 +570,19 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               <div className="row-between">
                 <div>
                   <p className="card-kicker" style={{ marginBottom: 0 }}>
-                    Realm {selectedRealm.id} · {selectedRealm.nameEn}
+                    {isStandard
+                      ? `Module 0${selectedRealm.id} · ${NEUTRAL_MODULES[selectedRealm.id]?.titleDe ?? selectedRealm.nameDe}`
+                      : `Realm ${selectedRealm.id} · ${selectedRealm.nameEn}`}
                   </p>
                   <h2 className="display-title" style={{ fontSize: "var(--text-xl)" }}>
-                    {selectedRealm.nameDe}
+                    {isStandard
+                      ? NEUTRAL_MODULES[selectedRealm.id]?.titleEn ?? selectedRealm.nameEn
+                      : selectedRealm.nameDe}
                   </h2>
                   <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: "0.2rem" }}>
-                    {selectedRealm.description}
+                    {isStandard
+                      ? NEUTRAL_MODULES[selectedRealm.id]?.description ?? selectedRealm.description
+                      : selectedRealm.description}
                   </p>
                 </div>
                 <div className="row">

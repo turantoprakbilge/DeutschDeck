@@ -15,6 +15,7 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { WritingStudio } from "./WritingStudio.tsx";
 import { SpeakingStudio } from "./SpeakingStudio.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 export type StudioTab = "lesen" | "sprachbausteine" | "hoeren" | "schreiben" | "sprechen";
 
@@ -54,6 +55,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
   onToast,
   onRefreshDashboard,
 }) => {
+  const { isStandard } = useThemeStyle();
   const [tab, setTab] = useState<StudioTab>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -129,14 +131,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
       {/* LESEN */}
       {tab === "lesen" && (
         <div className="stack">
-          <section className="card" style={{ background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
+          <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
             <FellowshipCompanion
               character="elven-archer"
               mood="idle"
               size="md"
               nameTag="Legolas"
-              badge="Leseverstehen Studio · Sharp Eye"
-              speech="Scharfer Blick! Finde Schlüsselwörter in Überschriften, Artikeln und Anzeigen — genau wie ein Elben-Späher."
+              badge={isStandard ? "Leseverstehen Studio" : "Leseverstehen Studio · Sharp Eye"}
+              speech={
+                isStandard
+                  ? "Focus on keywords across headlines, articles, and classified notices."
+                  : "Scharfer Blick! Finde Schlüsselwörter in Überschriften, Artikeln und Anzeigen — genau wie ein Elben-Späher."
+              }
               speechSub="Practice global reading (Teil 1), detail comprehension (Teil 2), and selective ad matching (Teil 3)."
             />
           </section>
@@ -184,7 +190,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
       {/* SPRACHBAUSTEINE */}
       {tab === "sprachbausteine" && (
         <div className="stack">
-          <section className="card" style={{ background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 72%)" }}>
+          <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 72%)" }}>
             <div className="row-between" style={{ gap: "var(--space-4)", alignItems: "center", flexWrap: "nowrap" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <FellowshipCompanion
@@ -192,19 +198,29 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                   mood="idle"
                   size="md"
                   nameTag="Baumbart"
-                  badge="Sprachbausteine Studio · Deep Roots"
-                  speech="Langsam und gründlich wachsen die stärksten Wurzeln! Prüfe Fall, Zeit und Konnektor vor jeder Lücke."
-                  speechSub="Filter by all 12 core B1 grammar domains — watch out for the cheeky Rätselwächter on tricky traps!"
+                  badge={isStandard ? "Sprachbausteine Studio" : "Sprachbausteine Studio · Deep Roots"}
+                  speech={
+                    isStandard
+                      ? "Check case, tense, and connector before filling each gap."
+                      : "Langsam und gründlich wachsen die stärksten Wurzeln! Prüfe Fall, Zeit und Konnektor vor jeder Lücke."
+                  }
+                  speechSub={
+                    isStandard
+                      ? "Filter by all 12 core telc B1 grammar domains."
+                      : "Filter by all 12 core B1 grammar domains — watch out for the cheeky Rätselwächter on tricky traps!"
+                  }
                 />
               </div>
-              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <FellowshipCompanion
-                  character="gollum"
-                  mood="encourage"
-                  size="sm"
-                  nameTag="Rätselwächter"
-                />
-              </div>
+              {!isStandard && (
+                <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+                  <FellowshipCompanion
+                    character="gollum"
+                    mood="encourage"
+                    size="sm"
+                    nameTag="Rätselwächter"
+                  />
+                </div>
+              )}
             </div>
           </section>
 
@@ -265,21 +281,23 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                       {isTricky && (
                         <span
                           className="badge badge-gold"
-                          style={{ padding: "0.14rem 0.48rem 0.14rem 0.22rem", gap: "0.32rem" }}
+                          style={isStandard ? undefined : { padding: "0.14rem 0.48rem 0.14rem 0.22rem", gap: "0.32rem" }}
                           title="Tricky grammar trap! Watch carefully."
                         >
-                          <img
-                            src={assetUrl("art/gollum-riddler.jpg")}
-                            alt=""
-                            aria-hidden="true"
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: "50%",
-                              objectFit: "cover",
-                              transform: "scale(1.22)",
-                            }}
-                          />
+                          {!isStandard && (
+                            <img
+                              src={assetUrl("art/gollum-riddler.jpg")}
+                              alt=""
+                              aria-hidden="true"
+                              style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: "50%",
+                                objectFit: "cover",
+                                transform: "scale(1.22)",
+                              }}
+                            />
+                          )}
                           Knifflig!
                         </span>
                       )}
@@ -313,14 +331,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
       {/* HÖREN */}
       {tab === "hoeren" && (
         <div className="stack">
-          <section className="card" style={{ background: "linear-gradient(120deg, var(--accent-sky-soft), var(--bg-surface) 70%)" }}>
+          <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--accent-sky-soft), var(--bg-surface) 70%)" }}>
             <FellowshipCompanion
               character="elf"
               mood="idle"
               size="md"
               nameTag="Lirael"
               badge="HD Listening Studio"
-              speech="Spitz die Ohren! Mit den Stimmen aus Deutschland, Österreich und der Schweiz meisterst du jedes Gespräch."
+              speech={
+                isStandard
+                  ? "Practice German, Austrian, and Swiss neural voices with speed controls and transcripts."
+                  : "Spitz die Ohren! Mit den Stimmen aus Deutschland, Österreich und der Schweiz meisterst du jedes Gespräch."
+              }
               speechSub="Listen in Study Mode with unlimited speed controls (0.8×–1.15×) and live karaoke-synced German transcripts."
             />
           </section>

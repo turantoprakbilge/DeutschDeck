@@ -1,5 +1,17 @@
 import React from "react";
+import {
+  AlertTriangle,
+  BookOpen,
+  Compass,
+  Headphones,
+  MessageSquare,
+  PenTool,
+  ScrollText,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { assetUrl } from "../lib/assets.ts";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 export type CompanionCharacter =
   | "hobbit"
@@ -180,6 +192,31 @@ function getMoodClass(mood: CompanionMood): string {
   }
 }
 
+function getStandardIcon(character: CompanionCharacter): React.ReactNode {
+  switch (character) {
+    case "elven-archer":
+      return <BookOpen size={20} aria-hidden="true" />;
+    case "tree-guardian":
+      return <Target size={20} aria-hidden="true" />;
+    case "elf":
+      return <Headphones size={20} aria-hidden="true" />;
+    case "eagle":
+      return <PenTool size={20} aria-hidden="true" />;
+    case "campfire":
+      return <MessageSquare size={20} aria-hidden="true" />;
+    case "dwarf":
+      return <AlertTriangle size={20} aria-hidden="true" />;
+    case "ranger":
+    case "ring-wraith":
+      return <ScrollText size={20} aria-hidden="true" />;
+    case "hobbit":
+    case "gollum":
+      return <Compass size={20} aria-hidden="true" />;
+    default:
+      return <Sparkles size={20} aria-hidden="true" />;
+  }
+}
+
 export const FellowshipCompanion: React.FC<FellowshipCompanionProps> = ({
   character,
   mood = "idle",
@@ -195,6 +232,47 @@ export const FellowshipCompanion: React.FC<FellowshipCompanionProps> = ({
   action,
   className,
 }) => {
+  const { isStandard } = useThemeStyle();
+
+  if (isStandard) {
+    if (!speech && !badge && !action) {
+      return null;
+    }
+    return (
+      <div className={`neutral-banner ${className ?? ""}`}>
+        <div className="neutral-banner-icon" aria-hidden="true">
+          {getStandardIcon(character)}
+        </div>
+        <div className="neutral-banner-body">
+          {badge && (
+            <span className="badge badge-primary" style={{ alignSelf: "flex-start" }}>
+              {badge}
+            </span>
+          )}
+          {speech && (
+            <p
+              lang="de"
+              style={{
+                fontWeight: 600,
+                fontSize: size === "sm" || size === "xs" ? "var(--text-sm)" : "var(--text-base)",
+                color: "var(--ink)",
+                lineHeight: 1.45,
+              }}
+            >
+              {speech}
+            </p>
+          )}
+          {speechSub && (
+            <p lang="en" style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+              {speechSub}
+            </p>
+          )}
+          {action && <div className="row" style={{ marginTop: "0.25rem" }}>{action}</div>}
+        </div>
+      </div>
+    );
+  }
+
   const meta = CHARACTER_META[character];
   const moodClass = getMoodClass(mood);
   const showSparkles = sparkle || mood === "celebrate";

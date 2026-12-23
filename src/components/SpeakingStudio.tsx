@@ -25,6 +25,7 @@ import {
   speakGermanInBrowser,
 } from "../lib/api.ts";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface SpeakingStudioProps {
   scenarios: SpeakingScenario[];
@@ -50,6 +51,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   onToast,
   onRefreshDashboard,
 }) => {
+  const { isStandard } = useThemeStyle();
   const modelLabel = formatModelShortLabel(activeModel);
   const [selectedId, setSelectedId] = useState(scenarios[0]?.id ?? "");
   const [selectedCard, setSelectedCard] = useState<"A" | "B">("A");
@@ -236,8 +238,8 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
 
   return (
     <div className="stack">
-      {/* Campfire Duo Oral Studio Host */}
-      <section className="card" style={{ background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
+      {/* Speaking Studio Host */}
+      <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
         <FellowshipCompanion
           character="campfire"
           mood={evaluating ? "thinking" : evaluation?.passed ? "celebrate" : "idle"}
@@ -250,7 +252,9 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
           speech={
             speakingAudio
               ? "Hör genau zu und antworte ganz entspannt auf Deutsch!"
-              : "Setz dich ans Lagerfeuer! Wir üben Teil 1, Teil 2 und Teil 3 genau wie in der mündlichen telc B1-Prüfung."
+              : isStandard
+                ? "Practice Parts 1, 2, and 3 following the official telc Deutsch B1 oral exam format."
+                : "Setz dich ans Lagerfeuer! Wir üben Teil 1, Teil 2 und Teil 3 genau wie in der mündlichen telc B1-Prüfung."
           }
           speechSub="Live German speaking partner with HD neural voice playback & microphone dictation."
         />

@@ -20,6 +20,7 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { BeaconFlame } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface DailyQuestViewProps {
   activeModel?: string;
@@ -38,6 +39,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
   onForgeFollowup,
   onToast,
 }) => {
+  const { isStandard } = useThemeStyle();
   const [session, setSession] = useState<DailyQuestSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -244,12 +246,16 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
           mood="idle"
           size="md"
           nameTag="Pip"
-          speech="Heute ist Ruhetag im Auenland!"
-          speechSub="No daily quest items are queued yet. Practice any section in Übungskammern or start a mock exam."
+          speech={isStandard ? "No daily items queued today." : "Heute ist Ruhetag im Auenland!"}
+          speechSub={
+            isStandard
+              ? "No daily items are queued yet. Practice any section in Practice Studio or start a mock exam."
+              : "No daily quest items are queued yet. Practice any section in Übungskammern or start a mock exam."
+          }
         />
         <div>
           <button type="button" className="btn btn-primary" onClick={onExit}>
-            Return to Die Karte
+            {isStandard ? "Return to Overview" : "Return to Die Karte"}
           </button>
         </div>
       </div>
@@ -262,16 +268,18 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
         className="card card-elevated card-illuminated stack"
         style={{ maxWidth: 720, margin: "0 auto", textAlign: "center", alignItems: "center" }}
       >
-        <div className="row" style={{ gap: "var(--space-5)", justifyContent: "center" }}>
-          <FellowshipCompanion character="crest" mood="celebrate" size="lg" sparkle sparkleKey="quest-win-crest" />
-          <FellowshipCompanion character="hobbit" mood="happy" size="lg" nameTag="Pip" sparkle sparkleKey="quest-win-pip" />
-        </div>
+        {!isStandard && (
+          <div className="row" style={{ gap: "var(--space-5)", justifyContent: "center" }}>
+            <FellowshipCompanion character="crest" mood="celebrate" size="lg" sparkle sparkleKey="quest-win-crest" />
+            <FellowshipCompanion character="hobbit" mood="happy" size="lg" nameTag="Pip" sparkle sparkleKey="quest-win-pip" />
+          </div>
+        )}
 
         <p className="card-kicker" style={{ marginBottom: 0 }}>
-          Tagesmarsch Complete · {session.date}
+          {isStandard ? `Daily Practice Complete · ${session.date}` : `Tagesmarsch Complete · ${session.date}`}
         </p>
         <h1 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
-          Fantastisch! The Beacon Is Lit!
+          {isStandard ? "Daily Goal Complete!" : "Fantastisch! The Beacon Is Lit!"}
         </h1>
         <p style={{ color: "var(--ink-muted)", maxWidth: "46ch" }}>
           Calm, steady progress builds lasting B1 fluency. Your streak now stands at{" "}

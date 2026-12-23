@@ -26,6 +26,7 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { WaxSealScorecard } from "./WaxSealScorecard.tsx";
 import { WaxSealSvg } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface ExamHallViewProps {
   content: ContentSummary | null;
@@ -112,6 +113,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   onToast,
   onRefreshDashboard,
 }) => {
+  const { isStandard } = useThemeStyle();
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [selectedModes, setSelectedModes] = useState<Record<string, ExamLaunchMode>>({});
@@ -1018,17 +1020,21 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
 
   // View 3: Exam Hall Selection Grid
   const exams = content?.exams ?? [];
-  const isMordor = theme === "moria";
+  const isMordor = !isStandard && theme === "moria";
 
   return (
     <div className="stack">
       <section
         className="card card-elevated card-illuminated"
-        style={{
-          background: isMordor
-            ? "linear-gradient(135deg, var(--bg-elevated) 45%, rgba(242, 100, 25, 0.16) 130%)"
-            : "linear-gradient(135deg, var(--bg-elevated) 55%, var(--primary-soft) 130%)",
-        }}
+        style={
+          isStandard
+            ? undefined
+            : {
+                background: isMordor
+                  ? "linear-gradient(135deg, var(--bg-elevated) 45%, rgba(242, 100, 25, 0.16) 130%)"
+                  : "linear-gradient(135deg, var(--bg-elevated) 55%, var(--primary-soft) 130%)",
+              }
+        }
       >
         <div className="row-between" style={{ alignItems: "center", gap: "var(--space-5)", flexWrap: "nowrap" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -1037,11 +1043,17 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               mood="idle"
               size="lg"
               nameTag="Aran"
-              badge={`Prüfungshalle · ${exams.length || 6} Complete Modelltests`}
+              badge={
+                isStandard
+                  ? `Mock Exams · ${exams.length || 6} Full Simulations`
+                  : `Prüfungshalle · ${exams.length || 6} Complete Modelltests`
+              }
               speech={
-                isMordor
-                  ? "Die Prüfung vor dem Schwarzen Tor naht! Bewahre Ruhe, Zeitgefühl und bezwinge die 60%-Hürde."
-                  : "Willkommen in der Prüfungshalle! Hier zählen Ruhe, Zeitgefühl und die duale 60%-Hürde."
+                isStandard
+                  ? "Complete timed telc Deutsch B1 mock exams following the official 300-point structure."
+                  : isMordor
+                    ? "Die Prüfung vor dem Schwarzen Tor naht! Bewahre Ruhe, Zeitgefühl und bezwinge die 60%-Hürde."
+                    : "Willkommen in der Prüfungshalle! Hier zählen Ruhe, Zeitgefühl und die duale 60%-Hürde."
               }
               speechSub="Each simulation matches the official 300-point telc Deutsch B1 exam (135/225 written & 45/75 oral), strict replay limits, and interactive Antwortbogen."
             />
@@ -1080,7 +1092,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               .sort((a, b) => (b.telcResult?.grandTotal ?? 0) - (a.telcResult?.grandTotal ?? 0))[0];
             const bestResult = exam.bestResult ?? completed?.telcResult ?? null;
             const mode = selectedModes[exam.id] ?? "full_written";
-            const isMordorExam = exam.id === "exam-6" || exam.titleDe.toLowerCase().includes("mordor");
+            const isMordorExam = !isStandard && (exam.id === "exam-6" || exam.titleDe.toLowerCase().includes("mordor"));
 
             return (
               <article
@@ -1092,7 +1104,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="row" style={{ gap: "0.4rem", marginBottom: "0.2rem" }}>
                       <p className="card-kicker" style={{ marginBottom: 0 }}>
-                        Modelltest {exam.order} · {exam.realmName}
+                        {isStandard ? `Mock Exam ${exam.order}` : `Modelltest ${exam.order} · ${exam.realmName}`}
                       </p>
                       {isMordorExam && (
                         <span className="badge badge-danger" style={{ fontSize: "0.66rem", padding: "0.1rem 0.45rem" }}>

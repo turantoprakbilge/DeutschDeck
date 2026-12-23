@@ -10,6 +10,7 @@ import {
 import type { MentorReply } from "../../shared/types.ts";
 import { IS_STATIC_MODE, api, formatModelShortLabel } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface FloatingMentorDockProps {
   activeModel?: string;
@@ -47,7 +48,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const { isStandard } = useThemeStyle();
   const modelLabel = formatModelShortLabel(activeModel);
+  const mentorName = isStandard ? "AI Tutor" : "Meister Gandor";
 
   useEffect(() => {
     if (open) {
@@ -91,8 +94,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         err instanceof Error
           ? err.message
           : IS_STATIC_MODE
-            ? "Meister Gandor could not reach Cloud AI right now. Check Settings."
-            : "Meister Gandor could not reach local agy right now. Check Settings.",
+            ? `${mentorName} could not reach Cloud AI right now. Check Settings.`
+            : `${mentorName} could not reach local agy right now. Check Settings.`,
       );
     } finally {
       setLoading(false);
@@ -110,16 +113,22 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       {open && (
         <section
           className="mentor-drawer"
-          aria-label="Meister Gandor AI Mentor Chat"
+          aria-label={`${mentorName} AI Chat`}
         >
           <div className="mentor-drawer-header">
             <div className="row" style={{ gap: "0.65rem", flexWrap: "nowrap" }}>
-              <div className="mentor-fab-avatar anim-float" style={{ width: 42, height: 42 }}>
-                <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" />
-              </div>
+              {isStandard ? (
+                <div className="mentor-standard-badge" style={{ width: 38, height: 38 }} aria-hidden="true">
+                  <Sparkles size={17} />
+                </div>
+              ) : (
+                <div className="mentor-fab-avatar anim-float" style={{ width: 42, height: 42 }}>
+                  <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" />
+                </div>
+              )}
               <div style={{ lineHeight: 1.2 }}>
                 <div style={{ fontWeight: 800, fontSize: "var(--text-sm)" }}>
-                  Meister Gandor
+                  {mentorName}
                 </div>
                 <div className="row" style={{ gap: "0.35rem", marginTop: 2 }}>
                   <span
@@ -145,7 +154,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   style={{ minHeight: 32, width: 32 }}
                   onClick={resetChat}
                   title="New conversation"
-                  aria-label="Start new conversation with Meister Gandor"
+                  aria-label={`Start new conversation with ${mentorName}`}
                 >
                   <RotateCcw size={15} />
                 </button>
@@ -155,7 +164,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 className="btn btn-ghost btn-icon"
                 style={{ minHeight: 32, width: 32 }}
                 onClick={() => setOpen(false)}
-                aria-label="Close Meister Gandor mentor drawer"
+                aria-label={`Close ${mentorName} drawer`}
               >
                 <X size={18} />
               </button>
@@ -167,7 +176,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               <div className="stack-sm">
                 <div className="mentor-msg-bot">
                   <p lang="de" style={{ fontWeight: 600 }}>
-                    Hallo, Freund! Hast du eine Frage zu Grammatik, Wortschatz oder der telc B1-Prüfung?
+                    {isStandard
+                      ? "Hast du eine Frage zu Grammatik, Wortschatz oder der telc B1-Prüfung?"
+                      : "Hallo, Freund! Hast du eine Frage zu Grammatik, Wortschatz oder der telc B1-Prüfung?"}
                   </p>
                   <p lang="en" style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                     {IS_STATIC_MODE ? (
@@ -268,7 +279,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               <div className="mentor-msg-bot row" style={{ gap: "0.5rem", color: "var(--ink-muted)" }}>
                 <Loader2 size={16} className="spin" aria-hidden="true" />
                 <span style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
-                  Meister Gandor denkt nach ({modelLabel})…
+                  {isStandard ? `Thinking (${modelLabel})…` : `Meister Gandor denkt nach (${modelLabel})…`}
                 </span>
               </div>
             )}
@@ -326,8 +337,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 style={{ flex: 1, padding: "0.5rem 0.75rem" }}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Frag Meister Gandor…"
-                aria-label="Ask Meister Gandor a German B1 question"
+                placeholder={isStandard ? "Ask a German B1 question…" : "Frag Meister Gandor…"}
+                aria-label={`Ask ${mentorName} a German B1 question`}
               />
               <button
                 type="submit"
@@ -349,19 +360,34 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         aria-expanded={open}
         aria-label={
           open
-            ? "Close Meister Gandor mentor"
+            ? `Close ${mentorName}`
             : IS_STATIC_MODE
-              ? `Ask Meister Gandor (Cloud AI · ${aiOnline === false ? "Setup AI" : modelLabel})`
-              : "Ask Meister Gandor (local Helium Low AI)"
+              ? `Ask ${mentorName} (Cloud AI · ${aiOnline === false ? "Setup AI" : modelLabel})`
+              : `Ask ${mentorName} (${modelLabel})`
         }
       >
-        <span className="mentor-fab-avatar">
-          <img src={assetUrl("art/wizard-mentor.jpg")} alt="" aria-hidden="true" />
-        </span>
+        {isStandard ? (
+          <span className="mentor-standard-badge" aria-hidden="true">
+            <Sparkles size={15} />
+          </span>
+        ) : (
+          <span className="mentor-fab-avatar">
+            <img src={assetUrl("art/wizard-mentor.jpg")} alt="" aria-hidden="true" />
+          </span>
+        )}
         <span className="mentor-fab-text" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.15 }}>
-          <span>Meister · {IS_STATIC_MODE && aiOnline === false ? "Setup AI" : modelLabel}</span>
-          <span style={{ fontSize: "0.66rem", color: "var(--accent-gold-ink)", fontWeight: 700 }}>
-            Frag mich alles!
+          <span style={isStandard ? { fontFamily: "var(--font-mono)", fontSize: "0.72rem", letterSpacing: "0.05em" } : undefined}>
+            {isStandard ? `ASK AI · ${IS_STATIC_MODE && aiOnline === false ? "SETUP" : modelLabel}` : `Meister · ${IS_STATIC_MODE && aiOnline === false ? "Setup AI" : modelLabel}`}
+          </span>
+          <span
+            style={{
+              fontSize: "0.66rem",
+              color: isStandard ? "inherit" : "var(--accent-gold-ink)",
+              opacity: isStandard ? 0.78 : 1,
+              fontWeight: 700,
+            }}
+          >
+            {isStandard ? "Grammar & exam Q&A" : "Frag mich alles!"}
           </span>
         </span>
       </button>

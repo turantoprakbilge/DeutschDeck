@@ -218,3 +218,151 @@
   --map-tree-gold: #D65B1A;
   --map-node-shadow: rgba(0, 0, 0, 0.56);
 }
+
+/* =========================================================================
+   Standard Mode — Broadsheet × Hardware Instrument
+   Matches SignalDeck & SchnappDeck (Warm Newsprint Paper / Carbon Night Ops)
+   ========================================================================= */
+
+:root[data-style="standard"] {
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-reading: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Space Grotesk', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+
+  /* Architectural crisp radii (matches SignalDeck & SchnappDeck) */
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-pill: 2px;
+
+  --header-height: 60px;
+}
+
+/* Standard Light — Warm Newsprint Broadsheet (PAPER) */
+:root[data-style="standard"],
+:root[data-style="standard"][data-theme="parchment"] {
+  color-scheme: light;
+
+  --bg-canvas: #f2eee4;
+  --bg-dot: rgba(21, 20, 18, 0.055);
+  --bg-surface: #f7f4ec;
+  --bg-recessed: #e8e2d4;
+  --bg-elevated: #faf7f0;
+
+  --ink: #151412;
+  --ink-muted: #3a3731;
+  --ink-subtle: #656056;
+  --ink-on-primary: #faf7f0;
+
+  /* International Orange Accent */
+  --primary: #ff4d1c;
+  --primary-lip: #151412;
+  --primary-hover: #d93a0e;
+  --primary-soft: rgba(255, 77, 28, 0.1);
+
+  /* Signal Amber */
+  --accent-gold: #b45309;
+  --accent-gold-lip: #78350f;
+  --accent-gold-ink: #92400e;
+  --accent-gold-soft: rgba(245, 158, 11, 0.14);
+
+  /* Signal Cobalt */
+  --accent-sky: #2563eb;
+  --accent-sky-lip: #1e40af;
+  --accent-sky-soft: rgba(37, 99, 235, 0.1);
+
+  /* Signal Red */
+  --danger: #dc2626;
+  --danger-lip: #991b1b;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+
+  /* Signal Emerald */
+  --success: #059669;
+  --success-lip: #065f46;
+  --success-soft: rgba(5, 150, 105, 0.1);
+
+  /* Crisp Architectural Hairline Rules */
+  --border: rgba(21, 20, 18, 0.18);
+  --border-strong: #151412;
+  --border-hairline: rgba(21, 20, 18, 0.12);
+  --card-lip: rgba(21, 20, 18, 0.85);
+
+  --mark-bg: rgba(255, 77, 28, 0.16);
+  --mark-border: #ff4d1c;
+
+  --focus-ring: #ff4d1c;
+
+  --shadow-sm: 0 2px 0 rgba(21, 20, 18, 0.12);
+  --shadow-md: 4px 4px 0 rgba(21, 20, 18, 0.14);
+  --shadow-lg: 6px 6px 0 rgba(21, 20, 18, 0.2), 0 20px 44px rgba(0, 0, 0, 0.18);
+
+  --hero-glow: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  --backdrop-color: rgba(21, 20, 18, 0.54);
+  --btn-sheen: transparent;
+  --medallion-bg: #e8e2d4;
+}
+
+/* Standard Dark — Carbon Night Ops (CARBON) */
+:root[data-style="standard"][data-theme="moria"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0f0f0e;
+  --bg-dot: rgba(244, 241, 234, 0.045);
+  --bg-surface: #151513;
+  --bg-recessed: #1d1c1a;
+  --bg-elevated: #1a1917;
+
+  --ink: #f4f1ea;
+  --ink-muted: #cfcac0;
+  --ink-subtle: #8f8a80;
+  --ink-on-primary: #0f0f0e;
+
+  /* International Orange (Carbon) */
+  --primary: #ff5722;
+  --primary-lip: #000000;
+  --primary-hover: #ff7043;
+  --primary-soft: rgba(255, 87, 34, 0.15);
+
+  /* Signal Amber */
+  --accent-gold: #f59e0b;
+  --accent-gold-lip: #000000;
+  --accent-gold-ink: #fbbf24;
+  --accent-gold-soft: rgba(245, 158, 11, 0.15);
+
+  /* Signal Blue */
+  --accent-sky: #60a5fa;
+  --accent-sky-lip: #000000;
+  --accent-sky-soft: rgba(96, 165, 250, 0.14);
+
+  /* Signal Red */
+  --danger: #ef4444;
+  --danger-lip: #000000;
+  --danger-soft: rgba(239, 68, 68, 0.15);
+
+  /* Signal Emerald */
+  --success: #10b981;
+  --success-lip: #000000;
+  --success-soft: rgba(16, 185, 129, 0.14);
+
+  /* Crisp Carbon Hairline Rules */
+  --border: rgba(244, 241, 234, 0.15);
+  --border-strong: rgba(244, 241, 234, 0.28);
+  --border-hairline: rgba(244, 241, 234, 0.1);
+  --card-lip: rgba(0, 0, 0, 0.92);
+
+  --mark-bg: rgba(255, 87, 34, 0.24);
+  --mark-border: #ff5722;
+
+  --focus-ring: #ff5722;
+
+  --shadow-sm: 0 2px 0 rgba(0, 0, 0, 0.5);
+  --shadow-md: 4px 4px 0 rgba(0, 0, 0, 0.52);
+  --shadow-lg: 6px 6px 0 rgba(0, 0, 0, 0.72), 0 20px 44px rgba(0, 0, 0, 0.45);
+
+  --hero-glow: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  --backdrop-color: rgba(0, 0, 0, 0.74);
+  --btn-sheen: transparent;
+  --medallion-bg: #1a1917;
+}

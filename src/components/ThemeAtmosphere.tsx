@@ -1,5 +1,6 @@
 import React from "react";
 import type { ThemeId } from "../../shared/types.ts";
+import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface ThemeAtmosphereProps {
   theme: ThemeId;
@@ -59,6 +60,9 @@ const MORDOR_EMBERS: readonly EmberSpec[] = [
 ];
 
 export const ThemeAtmosphere: React.FC<ThemeAtmosphereProps> = ({ theme }) => {
+  const { isStandard } = useThemeStyle();
+  if (isStandard) return null;
+
   const isMordor = theme === "moria";
 
   return (

@@ -29,6 +29,20 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Architectural dot-grid canvas when LOTR theme is disabled */
+:root[data-style="standard"] body {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-repeat: repeat;
+  background-attachment: scroll;
+}
+
+:root[data-style="standard"] body::before {
+  display: none !important;
+  animation: none !important;
+}
+
 /* Distant Ember Haze Layer for Mordor Dark Theme */
 :root[data-theme="moria"] body::before {
   content: "";

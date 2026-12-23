@@ -6,10 +6,12 @@ import {
   Compass,
   Flame,
   Map,
+  Moon,
   ScrollText,
   Settings,
   ShieldAlert,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import type { GeneratedSet, SectionBlock, ThemeId } from "../shared/types.ts";
 import {
@@ -21,6 +23,7 @@ import {
   type DashboardResponse,
 } from "./lib/api.ts";
 import { assetUrl } from "./lib/assets.ts";
+import { useThemeStyle } from "./lib/themeStyle.tsx";
 import { BeaconFlame } from "./components/Icons.tsx";
 import { ThemeAtmosphere } from "./components/ThemeAtmosphere.tsx";
 import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
@@ -53,6 +56,7 @@ function getInitialView(): ViewId {
 }
 
 export const App: React.FC = () => {
+  const { isStandard, toggleThemeStyle } = useThemeStyle();
   const [view, setView] = useState<ViewId>(getInitialView);
   const [studioTab, setStudioTab] = useState<StudioTab>("lesen");
   const [theme, setTheme] = useState<ThemeId>(() => {
@@ -206,13 +210,21 @@ export const App: React.FC = () => {
     });
   };
 
-  const navItems: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
-    { id: "map", label: "Die Karte", icon: <Map size={16} aria-hidden="true" /> },
-    { id: "daily", label: "Tagesmarsch", icon: <Compass size={16} aria-hidden="true" /> },
-    { id: "exams", label: "Prüfungshalle", icon: <ScrollText size={16} aria-hidden="true" /> },
-    { id: "studio", label: "Übungskammern", icon: <BookOpen size={16} aria-hidden="true" /> },
-    { id: "mistakes", label: "Fehlerbuch", icon: <ShieldAlert size={16} aria-hidden="true" /> },
-  ];
+  const navItems: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = isStandard
+    ? [
+        { id: "map", label: "Overview", icon: <Map size={15} aria-hidden="true" /> },
+        { id: "daily", label: "Daily", icon: <Compass size={15} aria-hidden="true" /> },
+        { id: "exams", label: "Mock Exams", icon: <ScrollText size={15} aria-hidden="true" /> },
+        { id: "studio", label: "Practice", icon: <BookOpen size={15} aria-hidden="true" /> },
+        { id: "mistakes", label: "Mistakes", icon: <ShieldAlert size={15} aria-hidden="true" /> },
+      ]
+    : [
+        { id: "map", label: "Die Karte", icon: <Map size={16} aria-hidden="true" /> },
+        { id: "daily", label: "Tagesmarsch", icon: <Compass size={16} aria-hidden="true" /> },
+        { id: "exams", label: "Prüfungshalle", icon: <ScrollText size={16} aria-hidden="true" /> },
+        { id: "studio", label: "Übungskammern", icon: <BookOpen size={16} aria-hidden="true" /> },
+        { id: "mistakes", label: "Fehlerbuch", icon: <ShieldAlert size={16} aria-hidden="true" /> },
+      ];
 
   const activeModel =
     aiStatus?.selectedModel ||
@@ -239,12 +251,18 @@ export const App: React.FC = () => {
             onClick={() => navigate("map")}
             aria-label="Mellon B1 Home"
           >
-            <span className="brand-crest-ring">
-              <img src={assetUrl("art/shire-crest.jpg")} alt="" aria-hidden="true" />
-            </span>
+            {isStandard ? (
+              <span className="brand-standard-mark" aria-hidden="true">
+                B1
+              </span>
+            ) : (
+              <span className="brand-crest-ring">
+                <img src={assetUrl("art/shire-crest.jpg")} alt="" aria-hidden="true" />
+              </span>
+            )}
             <span className="brand-wordmark">
               <span className="brand-title">Mellon B1</span>
-              <span className="brand-sub">telc Storybook</span>
+              <span className="brand-sub">{isStandard ? "telc Deutsch B1" : "telc Storybook"}</span>
             </span>
           </button>
 
@@ -283,8 +301,8 @@ export const App: React.FC = () => {
             </button>
 
             {dashboard && (
-              <span className="streak-pill" title="Daily Beacon Streak">
-                <span className={dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
+              <span className="streak-pill" title={isStandard ? "Daily Streak" : "Daily Beacon Streak"}>
+                <span className={!isStandard && dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
                   <BeaconFlame size={15} active={dashboard.streakDays > 0} />
                 </span>
                 <span>{dashboard.streakDays}</span>
@@ -293,23 +311,55 @@ export const App: React.FC = () => {
 
             <button
               type="button"
+              className="style-toggle-pill"
+              onClick={toggleThemeStyle}
+              aria-pressed={isStandard}
+              title={
+                isStandard
+                  ? "LOTR theme disabled (Broadsheet & Carbon active). Click to re-enable LOTR storybook theme."
+                  : "Click to disable LOTR theme and use the Broadsheet & Carbon design language (SignalDeck / SchnappDeck)."
+              }
+            >
+              {isStandard ? "STUDIO" : "LOTR"}
+            </button>
+
+            <button
+              type="button"
               className="btn btn-ghost btn-icon"
               onClick={toggleTheme}
               aria-label={
-                theme === "parchment"
-                  ? "Switch to Mordor (Dark)"
-                  : "Switch to Rivendell · Elfen (Light)"
+                isStandard
+                  ? theme === "parchment"
+                    ? "Switch to Carbon (Dark)"
+                    : "Switch to Paper (Light)"
+                  : theme === "parchment"
+                    ? "Switch to Mordor (Dark)"
+                    : "Switch to Rivendell · Elfen (Light)"
               }
               title={
-                theme === "parchment"
-                  ? "Switch to Mordor (Dark)"
-                  : "Switch to Rivendell · Elfen (Light)"
+                isStandard
+                  ? theme === "parchment"
+                    ? "Switch to Carbon (Dark)"
+                    : "Switch to Paper (Light)"
+                  : theme === "parchment"
+                    ? "Switch to Mordor (Dark)"
+                    : "Switch to Rivendell · Elfen (Light)"
               }
               style={{
-                color: theme === "parchment" ? "#C53E39" : "#FFCA64",
+                color: isStandard
+                  ? "var(--ink)"
+                  : theme === "parchment"
+                    ? "#C53E39"
+                    : "#FFCA64",
               }}
             >
-              {theme === "parchment" ? <Flame size={18} /> : <Sparkles size={18} />}
+              {isStandard
+                ? theme === "parchment"
+                  ? <Moon size={17} />
+                  : <Sun size={17} />
+                : theme === "parchment"
+                  ? <Flame size={18} />
+                  : <Sparkles size={18} />}
             </button>
 
             <button
@@ -317,7 +367,7 @@ export const App: React.FC = () => {
               className="btn btn-ghost btn-icon"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open Settings"
-              title="Settings & Voice Forge"
+              title={isStandard ? "Settings & Voice Studio" : "Settings & Voice Forge"}
             >
               <Settings size={18} />
             </button>
@@ -420,9 +470,13 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="app-footer">
-        {IS_STATIC_MODE
-          ? `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
-          : `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`}
+        {isStandard
+          ? IS_STATIC_MODE
+            ? `Mellon B1 · Broadsheet & Carbon Edition · telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
+            : `Mellon B1 · Broadsheet & Carbon Edition · Local telc Deutsch B1 Studio powered by agy (${modelShort})`
+          : IS_STATIC_MODE
+            ? `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`
+            : `Mellon B1 v3 · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`}
       </footer>
 
       {/* Floating Meister Gandor AI Mentor Dock */}

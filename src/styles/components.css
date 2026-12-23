@@ -894,6 +894,7 @@
   }
 
   .anim-forge {
+    box-shadow: 0 0 0 3px var(--bg-elevated), 0 0 0 6px rgba(222, 146, 25, 0.5), 0 0 14px rgba(240, 110, 98, 0.4);
     animation: forgeGlow 1.1s ease-in-out infinite alternate;
   }
 
@@ -971,12 +972,12 @@
 
 @keyframes forgeGlow {
   0% {
-    box-shadow: 0 0 0 3px var(--bg-elevated), 0 0 0 6px rgba(222, 146, 25, 0.45), 0 0 12px rgba(240, 110, 98, 0.35);
+    opacity: 0.92;
     transform: scale(1);
   }
   100% {
-    box-shadow: 0 0 0 3px var(--bg-elevated), 0 0 0 8px rgba(240, 110, 98, 0.65), 0 0 22px rgba(244, 185, 66, 0.65);
-    transform: scale(1.04);
+    opacity: 1;
+    transform: scale(1.045);
   }
 }
 
@@ -1528,7 +1529,6 @@ details.scriptorium-details[open] > summary {
   top: var(--header-height);
   z-index: 30;
   background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-  backdrop-filter: blur(8px);
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: var(--space-3) var(--space-4);
@@ -1872,6 +1872,12 @@ details.scriptorium-details[open] > summary {
   border-left: 4px solid var(--accent-sky);
 }
 
+/* Skip off-screen rendering for long review / audio library lists */
+.offscreen-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
 /* Skeleton Loader */
 .skeleton {
   border-radius: var(--radius-lg);
@@ -1902,7 +1908,6 @@ details.scriptorium-details[open] > summary {
   border-radius: 80% 10% 80% 10%;
   background: linear-gradient(135deg, #F0C660, #D99B26);
   box-shadow: 0 0 8px rgba(235, 194, 98, 0.35);
-  will-change: transform, opacity;
 }
 
 .atmosphere-leaf[data-kind="star"] {
@@ -1915,7 +1920,6 @@ details.scriptorium-details[open] > summary {
   position: absolute;
   bottom: -18px;
   border-radius: 50%;
-  will-change: transform, opacity;
 }
 
 .atmosphere-ember[data-color="orange"] {

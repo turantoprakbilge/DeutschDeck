@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -28,16 +28,34 @@ import { BeaconFlame } from "./components/Icons.tsx";
 import { ThemeAtmosphere } from "./components/ThemeAtmosphere.tsx";
 import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
 import { JourneyView } from "./components/JourneyView.tsx";
-import { DailyQuestView } from "./components/DailyQuestView.tsx";
-import { ExamHallView } from "./components/ExamHallView.tsx";
-import { SkillStudioView, type StudioTab } from "./components/SkillStudioView.tsx";
-import { MistakeLedgerView } from "./components/MistakeLedgerView.tsx";
-import { SettingsDialog } from "./components/SettingsDialog.tsx";
-import {
-  PracticeRunnerModal,
-  blockToRunnerItems,
-  type RunnerQuestionItem,
-} from "./components/PracticeRunnerModal.tsx";
+import type { StudioTab } from "./components/SkillStudioView.tsx";
+import type { RunnerQuestionItem } from "./components/PracticeRunnerModal.tsx";
+
+const DailyQuestView = lazy(() =>
+  import("./components/DailyQuestView.tsx").then((m) => ({ default: m.DailyQuestView })),
+);
+const ExamHallView = lazy(() =>
+  import("./components/ExamHallView.tsx").then((m) => ({ default: m.ExamHallView })),
+);
+const SkillStudioView = lazy(() =>
+  import("./components/SkillStudioView.tsx").then((m) => ({ default: m.SkillStudioView })),
+);
+const MistakeLedgerView = lazy(() =>
+  import("./components/MistakeLedgerView.tsx").then((m) => ({ default: m.MistakeLedgerView })),
+);
+const SettingsDialog = lazy(() =>
+  import("./components/SettingsDialog.tsx").then((m) => ({ default: m.SettingsDialog })),
+);
+const PracticeRunnerModal = lazy(() =>
+  import("./components/PracticeRunnerModal.tsx").then((m) => ({ default: m.PracticeRunnerModal })),
+);
+
+const ViewLoadingFallback: React.FC = () => (
+  <div className="stack">
+    <div className="card skeleton" style={{ height: 180 }} />
+    <div className="card skeleton" style={{ height: 240 }} />
+  </div>
+);
 
 type ViewId = "map" | "daily" | "exams" | "studio" | "mistakes";
 
@@ -72,7 +90,10 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsEverOpened, setSettingsEverOpened] = useState(false);
+  const [runnerEverOpened, setRunnerEverOpened] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastTimersRef = useRef<Set<number>>(new Set());
 
   // Shared Practice Runner Modal State
   const [runnerState, setRunnerState] = useState<{
@@ -89,12 +110,27 @@ export const App: React.FC = () => {
     mode: "drill",
   });
 
+  const openSettings = useCallback(() => {
+    setSettingsEverOpened(true);
+    setSettingsOpen(true);
+  }, []);
+
   const addToast = useCallback((message: string, tone: "info" | "success" | "error" = "info") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      toastTimersRef.current.delete(timer);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4200);
+    toastTimersRef.current.add(timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
   const applyTheme = useCallback((next: ThemeId) => {
@@ -177,7 +213,11 @@ export const App: React.FC = () => {
 
   const handleLaunchDrill = async (drillId: string) => {
     try {
-      const drill = await api.getDrill(drillId);
+      const [{ blockToRunnerItems }, drill] = await Promise.all([
+        import("./components/PracticeRunnerModal.tsx"),
+        api.getDrill(drillId),
+      ]);
+      setRunnerEverOpened(true);
       setRunnerState({
         open: true,
         title: drill.title,
@@ -191,18 +231,25 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleStartGeneratedSet = (set: GeneratedSet) => {
-    setRunnerState({
-      open: true,
-      title: set.titleDe,
-      subtitle: set.titleEn,
-      items: blockToRunnerItems(set.block),
-      block: set.block,
-      mode: "generated",
-    });
+  const handleStartGeneratedSet = async (set: GeneratedSet) => {
+    try {
+      const { blockToRunnerItems } = await import("./components/PracticeRunnerModal.tsx");
+      setRunnerEverOpened(true);
+      setRunnerState({
+        open: true,
+        title: set.titleDe,
+        subtitle: set.titleEn,
+        items: blockToRunnerItems(set.block),
+        block: set.block,
+        mode: "generated",
+      });
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Could not open generated set", "error");
+    }
   };
 
   const handleStartReviewItems = (title: string, items: RunnerQuestionItem[]) => {
+    setRunnerEverOpened(true);
     setRunnerState({
       open: true,
       title,
@@ -258,6 +305,9 @@ export const App: React.FC = () => {
               alt=""
               aria-hidden="true"
               className="brand-logo-badge"
+              width={38}
+              height={38}
+              decoding="async"
             />
             <span className="brand-wordmark">
               <span className="brand-title">DeutschDeck</span>
@@ -284,7 +334,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="ai-status-pill"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
               title={
                 IS_STATIC_MODE
                   ? `Cloud AI Engine: ${activeModel} (${aiStatus?.available ? "Connected" : "Setup AI in Settings"}). Click to configure.`
@@ -364,7 +414,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="btn btn-ghost btn-icon"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
               aria-label="Open Settings"
               title={isStandard ? "Settings & Voice Studio" : "Settings & Voice Forge"}
             >
@@ -413,56 +463,64 @@ export const App: React.FC = () => {
             )}
 
             {view === "daily" && (
-              <DailyQuestView
-                activeModel={activeModel}
-                ttsProvider={activeTtsProvider}
-                edgeVoiceTier={activeEdgeTier}
-                onExit={() => {
-                  refreshDashboard();
-                  navigate("map");
-                }}
-                onForgeFollowup={() => {
-                  refreshDashboard();
-                  navigate("mistakes");
-                }}
-                onToast={addToast}
-              />
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <DailyQuestView
+                  activeModel={activeModel}
+                  ttsProvider={activeTtsProvider}
+                  edgeVoiceTier={activeEdgeTier}
+                  onExit={() => {
+                    refreshDashboard();
+                    navigate("map");
+                  }}
+                  onForgeFollowup={() => {
+                    refreshDashboard();
+                    navigate("mistakes");
+                  }}
+                  onToast={addToast}
+                />
+              </Suspense>
             )}
 
             {view === "exams" && (
-              <ExamHallView
-                content={content}
-                theme={theme}
-                ttsProvider={activeTtsProvider}
-                edgeVoiceTier={activeEdgeTier}
-                onForgeFollowup={() => navigate("mistakes")}
-                onToast={addToast}
-                onRefreshDashboard={refreshDashboard}
-              />
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <ExamHallView
+                  content={content}
+                  theme={theme}
+                  ttsProvider={activeTtsProvider}
+                  edgeVoiceTier={activeEdgeTier}
+                  onForgeFollowup={() => navigate("mistakes")}
+                  onToast={addToast}
+                  onRefreshDashboard={refreshDashboard}
+                />
+              </Suspense>
             )}
 
             {view === "studio" && (
-              <SkillStudioView
-                content={content}
-                initialTab={studioTab}
-                activeModel={activeModel}
-                ttsProvider={activeTtsProvider}
-                edgeVoiceTier={activeEdgeTier}
-                onLaunchDrill={handleLaunchDrill}
-                onToast={addToast}
-                onRefreshDashboard={refreshDashboard}
-              />
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <SkillStudioView
+                  content={content}
+                  initialTab={studioTab}
+                  activeModel={activeModel}
+                  ttsProvider={activeTtsProvider}
+                  edgeVoiceTier={activeEdgeTier}
+                  onLaunchDrill={handleLaunchDrill}
+                  onToast={addToast}
+                  onRefreshDashboard={refreshDashboard}
+                />
+              </Suspense>
             )}
 
             {view === "mistakes" && (
-              <MistakeLedgerView
-                dashboard={dashboard}
-                activeModel={activeModel}
-                onStartGeneratedSet={handleStartGeneratedSet}
-                onStartReviewItems={handleStartReviewItems}
-                onToast={addToast}
-                onRefreshDashboard={refreshDashboard}
-              />
+              <Suspense fallback={<ViewLoadingFallback />}>
+                <MistakeLedgerView
+                  dashboard={dashboard}
+                  activeModel={activeModel}
+                  onStartGeneratedSet={handleStartGeneratedSet}
+                  onStartReviewItems={handleStartReviewItems}
+                  onToast={addToast}
+                  onRefreshDashboard={refreshDashboard}
+                />
+              </Suspense>
             )}
           </div>
         )}
@@ -484,38 +542,44 @@ export const App: React.FC = () => {
           activeModel={activeModel}
           aiOnline={aiStatus?.available ?? null}
           contextHint={`Current view: ${view}${view === "studio" ? ` (${studioTab})` : ""}`}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       )}
 
-      {/* Settings Native <dialog> */}
-      {dashboard && (
-        <SettingsDialog
-          open={settingsOpen}
-          dashboard={dashboard}
-          onClose={() => setSettingsOpen(false)}
-          onThemeChange={applyTheme}
-          onRefreshDashboard={refreshDashboard}
-          onToast={addToast}
-        />
+      {/* Settings Native <dialog> (lazy-mounted on first open) */}
+      {dashboard && (settingsOpen || settingsEverOpened) && (
+        <Suspense fallback={null}>
+          <SettingsDialog
+            open={settingsOpen}
+            dashboard={dashboard}
+            onClose={() => setSettingsOpen(false)}
+            onThemeChange={applyTheme}
+            onRefreshDashboard={refreshDashboard}
+            onToast={addToast}
+          />
+        </Suspense>
       )}
 
-      {/* Shared Practice / Review / Generated Set Runner */}
-      <PracticeRunnerModal
-        open={runnerState.open}
-        title={runnerState.title}
-        subtitle={runnerState.subtitle}
-        items={runnerState.items}
-        block={runnerState.block}
-        mode={runnerState.mode}
-        activeModel={activeModel}
-        ttsProvider={activeTtsProvider}
-        edgeVoiceTier={activeEdgeTier}
-        onClose={() => {
-          setRunnerState((prev) => ({ ...prev, open: false }));
-          refreshDashboard();
-        }}
-      />
+      {/* Shared Practice / Review / Generated Set Runner (lazy-mounted on first open) */}
+      {(runnerState.open || runnerEverOpened) && (
+        <Suspense fallback={null}>
+          <PracticeRunnerModal
+            open={runnerState.open}
+            title={runnerState.title}
+            subtitle={runnerState.subtitle}
+            items={runnerState.items}
+            block={runnerState.block}
+            mode={runnerState.mode}
+            activeModel={activeModel}
+            ttsProvider={activeTtsProvider}
+            edgeVoiceTier={activeEdgeTier}
+            onClose={() => {
+              setRunnerState((prev) => ({ ...prev, open: false }));
+              refreshDashboard();
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Accessible Live-Region Toasts */}
       <div className="toast-container" role="status" aria-live="polite" aria-atomic="true">

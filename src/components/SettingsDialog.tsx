@@ -52,6 +52,22 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.src = "";
+        previewAudioRef.current = null;
+      }
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const [displayName, setDisplayName] = useState(dashboard.profile.displayName);
   const [examDate, setExamDate] = useState(dashboard.profile.examDate ?? "");
@@ -209,9 +225,28 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         text: sampleText,
         voice: defaultVoice,
       });
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.src = "";
+      }
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
-      audio.onended = () => URL.revokeObjectURL(url);
+      previewAudioRef.current = audio;
+      previewUrlRef.current = url;
+      const clearPreview = () => {
+        if (previewUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          previewUrlRef.current = null;
+        }
+        if (previewAudioRef.current === audio) {
+          previewAudioRef.current = null;
+        }
+      };
+      audio.onended = clearPreview;
+      audio.onerror = clearPreview;
       await audio.play();
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Voice preview failed", "error");
@@ -319,7 +354,15 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
           ) : (
             <div className="companion-medallion" data-size="sm" style={{ width: 50, height: 50 }}>
-              <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" style={{ transform: "scale(1.22)" }} />
+              <img
+                src={assetUrl("art/wizard-mentor.webp")}
+                alt="Meister Gandor"
+                width={50}
+                height={50}
+                loading="lazy"
+                decoding="async"
+                style={{ transform: "scale(1.22)" }}
+              />
             </div>
           )}
           <div>

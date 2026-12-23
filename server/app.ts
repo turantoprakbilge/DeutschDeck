@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import { z } from "zod";
@@ -107,6 +108,7 @@ import {
   updateSpeakingSession,
   updateUserProfile,
   upsertMistakeEntry,
+  withTransaction,
 } from "./db.ts";
 import {
   AGY_MODELS,
@@ -124,9 +126,12 @@ import {
   diffDaysIso,
 } from "./services/sm2.ts";
 import {
+  buildClipCacheKey,
   clearAudioCache,
+  getAudioCacheVersion,
   getCachedAudioPath,
   readCachedAudioMeta,
+  resolveEffectiveProvider,
   resolveTtsOptionsFromSettings,
   streamAudioWithRange,
   synthesizeAdHocText,
@@ -160,10 +165,43 @@ function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
+type ResolvedQuestion = {
+  question: BaseQuestion;
+  passage?: Passage;
+  audioClip?: AudioClip;
+  block?: SectionBlock;
+};
+
+function buildGeneratedQuestionMap(
+  db: ReturnType<typeof openDatabase>,
+): Map<string, ResolvedQuestion> {
+  const map = new Map<string, ResolvedQuestion>();
+  for (const genSet of listGeneratedSets(db)) {
+    const items = getBlockItems(genSet.block);
+    const clips = getBlockAudioClips(genSet.block);
+    let passage: Passage | undefined;
+    if (genSet.block.subtest === "lesen_t2") {
+      passage = genSet.block.article;
+    } else if (
+      genSet.block.subtest === "sprachbausteine_t1" ||
+      genSet.block.subtest === "sprachbausteine_t2"
+    ) {
+      passage = genSet.block.letter;
+    }
+    for (const q of items) {
+      if (map.has(q.id)) continue;
+      const audioClip = q.audioClipId ? clips.find((c) => c.id === q.audioClipId) : undefined;
+      map.set(q.id, { question: q, passage, audioClip, block: genSet.block });
+    }
+  }
+  return map;
+}
+
 function resolveQuestion(
   db: ReturnType<typeof openDatabase>,
   questionId: string,
-): { question: BaseQuestion; passage?: Passage; audioClip?: AudioClip; block?: SectionBlock } | null {
+  generatedMap?: Map<string, ResolvedQuestion>,
+): ResolvedQuestion | null {
   const fromBank = QUESTION_BY_ID.get(questionId);
   if (fromBank) {
     const ctx = getQuestionContext(questionId);
@@ -173,6 +211,10 @@ function resolveQuestion(
       audioClip: fromBank.audioClipId ? AUDIO_CLIP_BY_ID.get(fromBank.audioClipId) : ctx?.audioClip,
       block: ctx?.block,
     };
+  }
+
+  if (generatedMap) {
+    return generatedMap.get(questionId) ?? null;
   }
 
   // Fallback: check generated sets
@@ -587,6 +629,139 @@ export function createApp(options?: { dbPath?: string }): {
         })
       : cors(),
   );
+function isCompressibleContentType(headerVal: unknown): boolean {
+  if (typeof headerVal !== "string") return false;
+  const ct = headerVal.toLowerCase();
+  if (ct.startsWith("audio/") || ct.startsWith("video/") || ct.startsWith("image/webp") || ct.startsWith("image/jpeg") || ct.startsWith("image/png")) {
+    return false;
+  }
+  return (
+    ct.includes("application/json") ||
+    ct.includes("text/") ||
+    ct.includes("javascript") ||
+    ct.includes("image/svg+xml") ||
+    ct.includes("application/xml")
+  );
+}
+
+function createCompressionMiddleware(): express.RequestHandler {
+  return (req, res, next) => {
+    if (req.method === "HEAD") {
+      next();
+      return;
+    }
+    const accept = req.headers["accept-encoding"];
+    const acceptStr = typeof accept === "string" ? accept.toLowerCase() : "";
+    const encoding: "gzip" | "deflate" | null = acceptStr.includes("gzip")
+      ? "gzip"
+      : acceptStr.includes("deflate")
+        ? "deflate"
+        : null;
+
+    if (!encoding) {
+      next();
+      return;
+    }
+
+    res.vary("Accept-Encoding");
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    let compressor: zlib.Gzip | zlib.Deflate | null = null;
+    let decided = false;
+
+    const canCompress = (): boolean => {
+      if (res.headersSent) return false;
+      if (res.statusCode === 204 || res.statusCode === 206 || res.statusCode === 304) return false;
+      if (res.getHeader("content-encoding") || res.getHeader("content-range")) return false;
+      if (req.path.startsWith("/api/audio/") && !req.path.endsWith("/meta")) return false;
+      return isCompressibleContentType(res.getHeader("content-type"));
+    };
+
+    const initStreamCompressor = () => {
+      compressor = encoding === "gzip" ? zlib.createGzip({ level: 6 }) : zlib.createDeflate({ level: 6 });
+      res.removeHeader("content-length");
+      res.setHeader("Content-Encoding", encoding);
+      compressor.on("data", (chunk: Buffer) => {
+        origWrite(chunk);
+      });
+      compressor.on("end", () => {
+        origEnd();
+      });
+    };
+
+    res.write = ((chunk: unknown, encOrCb?: unknown, maybeCb?: unknown): boolean => {
+      if (!decided) {
+        decided = true;
+        if (canCompress()) {
+          initStreamCompressor();
+        }
+      }
+      if (compressor) {
+        const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
+        const enc: BufferEncoding = typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
+        if (typeof chunk === "string") {
+          return compressor.write(chunk, enc, cb as ((err?: Error | null) => void) | undefined);
+        }
+        return compressor.write(chunk as Uint8Array, cb as ((err?: Error | null) => void) | undefined);
+      }
+      return origWrite(
+        chunk as Parameters<typeof origWrite>[0],
+        encOrCb as Parameters<typeof origWrite>[1],
+        maybeCb as Parameters<typeof origWrite>[2],
+      );
+    }) as typeof res.write;
+
+    res.end = ((chunk?: unknown, encOrCb?: unknown, maybeCb?: unknown): Response => {
+      if (compressor) {
+        const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
+        const enc: BufferEncoding = typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
+        if (chunk !== undefined && chunk !== null && typeof chunk !== "function") {
+          if (typeof chunk === "string") {
+            compressor.end(chunk, enc, cb as (() => void) | undefined);
+          } else {
+            compressor.end(chunk as Uint8Array, cb as (() => void) | undefined);
+          }
+        } else {
+          compressor.end();
+        }
+        return res;
+      }
+
+      if (!decided) {
+        decided = true;
+        if (chunk !== undefined && chunk !== null && typeof chunk !== "function" && canCompress()) {
+          const buf = Buffer.isBuffer(chunk)
+            ? chunk
+            : typeof chunk === "string"
+              ? Buffer.from(chunk, typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8")
+              : chunk instanceof Uint8Array
+                ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+                : null;
+          if (buf && buf.length >= 1024) {
+            const compressed =
+              encoding === "gzip"
+                ? zlib.gzipSync(buf, { level: 6 })
+                : zlib.deflateSync(buf, { level: 6 });
+            res.setHeader("Content-Encoding", encoding);
+            res.setHeader("Content-Length", compressed.length);
+            const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
+            return origEnd(compressed, cb as (() => void) | undefined);
+          }
+        }
+      }
+
+      return origEnd(
+        chunk as Parameters<typeof origEnd>[0],
+        encOrCb as Parameters<typeof origEnd>[1],
+        maybeCb as Parameters<typeof origEnd>[2],
+      );
+    }) as typeof res.end;
+
+    next();
+  };
+}
+
+  app.use(createCompressionMiddleware());
   app.use(express.json({ limit: "5mb" }));
 
   const structuredRateLimit = new Map<string, { count: number; resetAt: number }>();
@@ -729,6 +904,26 @@ export function createApp(options?: { dbPath?: string }): {
   // Content Bank
   // -------------------------------------------------------------------------
 
+  let summaryAudioMetaVersion = -1;
+  let summaryAudioMetaCache = new Map<string, { cached: boolean; durationSeconds?: number }>();
+
+  function getSummaryAudioMetaMap(): Map<string, { cached: boolean; durationSeconds?: number }> {
+    const version = getAudioCacheVersion();
+    if (summaryAudioMetaVersion !== version) {
+      const next = new Map<string, { cached: boolean; durationSeconds?: number }>();
+      for (const clip of ALL_AUDIO_CLIPS) {
+        const cachedMeta = readCachedAudioMeta(clip.id);
+        next.set(clip.id, {
+          cached: Boolean(cachedMeta),
+          durationSeconds: cachedMeta?.durationSeconds,
+        });
+      }
+      summaryAudioMetaCache = next;
+      summaryAudioMetaVersion = version;
+    }
+    return summaryAudioMetaCache;
+  }
+
   app.get("/api/content/summary", (_req, res) => {
     const sessions = listExamSessions(db);
     const exams = MOCK_EXAMS.map((exam) => {
@@ -759,25 +954,36 @@ export function createApp(options?: { dbPath?: string }): {
       };
     });
 
-    const drills = ALL_DRILLS.map((d) => ({
-      id: d.id,
-      title: d.title,
-      subtest: d.subtest,
-      realmId: d.realmId,
-      itemCount: getBlockItems(d.block).length,
-    }));
+    const drills = ALL_DRILLS.map((d) => {
+      const items = getBlockItems(d.block);
+      const tagSet = new Set<GrammarTag>();
+      for (const q of items) {
+        for (const t of q.grammarTags) tagSet.add(t);
+      }
+      return {
+        id: d.id,
+        title: d.title,
+        subtest: d.subtest,
+        realmId: d.realmId,
+        itemCount: items.length,
+        grammarTags: Array.from(tagSet),
+      };
+    });
 
+    const audioMetaMap = getSummaryAudioMetaMap();
     const audioClips = ALL_AUDIO_CLIPS.map((clip) => {
-      const cachedMeta = readCachedAudioMeta(clip.id);
+      const cachedInfo = audioMetaMap.get(clip.id);
       return {
         id: clip.id,
         title: clip.title,
         contextLabel: clip.contextLabel,
         region: clip.region,
         playLimitExam: clip.playLimitExam,
-        cached: Boolean(cachedMeta),
-        durationSeconds: cachedMeta?.durationSeconds,
-        segments: clip.segments,
+        prepSeconds: clip.prepSeconds,
+        cached: Boolean(cachedInfo?.cached),
+        durationSeconds: cachedInfo?.durationSeconds,
+        segments: [],
+        segmentCount: clip.segments.length,
       };
     });
 
@@ -916,19 +1122,21 @@ export function createApp(options?: { dbPath?: string }): {
         ...profileFields
       } = parsed;
 
-      const settings = updateAppSettings(db, {
-        agyModel,
-        geminiApiKey,
-        speechRate,
-        edgeVoiceTier,
-        elevenlabsApiKey,
-        openaiApiKey,
-        customTtsUrl,
-        customTtsModel,
-        customTtsVoice,
+      const { settings, profile } = withTransaction(db, () => {
+        const s = updateAppSettings(db, {
+          agyModel,
+          geminiApiKey,
+          speechRate,
+          edgeVoiceTier,
+          elevenlabsApiKey,
+          openaiApiKey,
+          customTtsUrl,
+          customTtsModel,
+          customTtsVoice,
+        });
+        const p = updateUserProfile(db, profileFields);
+        return { settings: s, profile: p };
       });
-
-      const profile = updateUserProfile(db, profileFields);
 
       res.json({
         profile,
@@ -1022,80 +1230,90 @@ export function createApp(options?: { dbPath?: string }): {
       const normalizedCorrect = q.answer.trim().toLowerCase();
       const isCorrect = normalizedUser !== "" && normalizedUser === normalizedCorrect;
 
-      insertQuestionAttempt(db, {
-        questionId: q.id,
-        subtest: q.subtest,
-        mode: "daily_quest",
-        sessionId: `quest_${today}`,
-        userAnswer: normalizedUser,
-        correctAnswer: normalizedCorrect,
-        isCorrect,
-        timeSpentMs: Math.round(body.timeSpentMs ?? 0),
-        grammarTags: q.grammarTags,
-      });
-
-      const existingMistake = getMistakeEntry(db, q.id);
-      let updatedMistake: MistakeEntry | null = null;
-      if (!isCorrect) {
-        updatedMistake = upsertMistakeEntry(
-          db,
-          applySm2Wrong(
-            existingMistake,
-            {
-              questionId: q.id,
-              subtest: q.subtest,
-              grammarTags: q.grammarTags,
-              topicTags: q.topicTags,
-              correctAnswer: q.answer,
-              source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
-            },
-            normalizedUser,
-            today,
-          ),
-        );
-      } else if (existingMistake && existingMistake.status !== "mastered") {
-        updatedMistake = upsertMistakeEntry(db, applySm2Correct(existingMistake, today));
-      }
-
-      const state = getOrCreateDailyQuestState(db, today);
-      let newlyAnswered = false;
-      const nextItems = state.items.map((item) => {
-        if (item.questionId !== q.id) return item;
-        if (!item.answered) newlyAnswered = true;
-        return {
-          ...item,
-          answered: true,
-          isCorrect,
+      const txResult = withTransaction(db, () => {
+        insertQuestionAttempt(db, {
+          questionId: q.id,
+          subtest: q.subtest,
+          mode: "daily_quest",
+          sessionId: `quest_${today}`,
           userAnswer: normalizedUser,
+          correctAnswer: normalizedCorrect,
+          isCorrect,
+          timeSpentMs: Math.round(body.timeSpentMs ?? 0),
+          grammarTags: q.grammarTags,
+        });
+
+        const existingMistake = getMistakeEntry(db, q.id);
+        let updatedMistake: MistakeEntry | null = null;
+        if (!isCorrect) {
+          updatedMistake = upsertMistakeEntry(
+            db,
+            applySm2Wrong(
+              existingMistake,
+              {
+                questionId: q.id,
+                subtest: q.subtest,
+                grammarTags: q.grammarTags,
+                topicTags: q.topicTags,
+                correctAnswer: q.answer,
+                source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
+              },
+              normalizedUser,
+              today,
+            ),
+          );
+        } else if (existingMistake && existingMistake.status !== "mastered") {
+          updatedMistake = upsertMistakeEntry(db, applySm2Correct(existingMistake, today));
+        }
+
+        const state = getOrCreateDailyQuestState(db, today);
+        let newlyAnswered = false;
+        const nextItems = state.items.map((item) => {
+          if (item.questionId !== q.id) return item;
+          if (!item.answered) newlyAnswered = true;
+          return {
+            ...item,
+            answered: true,
+            isCorrect,
+            userAnswer: normalizedUser,
+          };
+        });
+        const completedCount = nextItems.filter((i) => i.answered).length;
+        const totalCount = nextItems.length;
+        const wasCompleted = state.isCompleted;
+        const isCompleted = totalCount > 0 && completedCount >= totalCount;
+
+        saveDailyQuestState(db, {
+          date: today,
+          items: nextItems,
+          completedCount,
+          totalCount,
+          isCompleted,
+          updatedAt: new Date().toISOString(),
+        });
+
+        const xpGain = (isCorrect ? 10 : 3) + (!wasCompleted && isCompleted ? 40 : 0);
+        const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
+        recordDailyActivity(db, today, {
+          minutesPracticed: newlyAnswered ? minutesDelta : 0,
+          questionsAnswered: 1,
+          questionsCorrect: isCorrect ? 1 : 0,
+          xpEarned: xpGain,
+          subtest: q.subtest,
+        });
+
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        const streakDays = computeStreakAndSyncProfile(db, today);
+
+        return {
+          mistakeStatus: updatedMistake?.status ?? existingMistake?.status,
+          completedCount,
+          totalCount,
+          isCompleted,
+          streakDays,
         };
       });
-      const completedCount = nextItems.filter((i) => i.answered).length;
-      const totalCount = nextItems.length;
-      const wasCompleted = state.isCompleted;
-      const isCompleted = totalCount > 0 && completedCount >= totalCount;
-
-      saveDailyQuestState(db, {
-        date: today,
-        items: nextItems,
-        completedCount,
-        totalCount,
-        isCompleted,
-        updatedAt: new Date().toISOString(),
-      });
-
-      const xpGain = (isCorrect ? 10 : 3) + (!wasCompleted && isCompleted ? 40 : 0);
-      const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
-      recordDailyActivity(db, today, {
-        minutesPracticed: newlyAnswered ? minutesDelta : 0,
-        questionsAnswered: 1,
-        questionsCorrect: isCorrect ? 1 : 0,
-        xpEarned: xpGain,
-        subtest: q.subtest,
-      });
-
-      const profile = getUserProfile(db);
-      updateUserProfile(db, { xp: profile.xp + xpGain });
-      const streakDays = computeStreakAndSyncProfile(db, today);
 
       res.json({
         isCorrect,
@@ -1103,11 +1321,7 @@ export function createApp(options?: { dbPath?: string }): {
         explanationDe: q.explanationDe,
         explanationEn: q.explanationEn,
         evidenceQuote: q.evidenceQuote,
-        mistakeStatus: updatedMistake?.status ?? existingMistake?.status,
-        completedCount,
-        totalCount,
-        isCompleted,
-        streakDays,
+        ...txResult,
       });
     } catch (err) {
       next(err);
@@ -1133,54 +1347,57 @@ export function createApp(options?: { dbPath?: string }): {
       const normalizedCorrect = q.answer.trim().toLowerCase();
       const isCorrect = normalizedUser !== "" && normalizedUser === normalizedCorrect;
 
-      insertQuestionAttempt(db, {
-        questionId: q.id,
-        subtest: q.subtest,
-        mode: body.mode,
-        sessionId: body.sessionId ?? null,
-        userAnswer: normalizedUser,
-        correctAnswer: normalizedCorrect,
-        isCorrect,
-        timeSpentMs: Math.round(body.timeSpentMs ?? 0),
-        grammarTags: q.grammarTags,
+      const mistakeEntry = withTransaction(db, () => {
+        insertQuestionAttempt(db, {
+          questionId: q.id,
+          subtest: q.subtest,
+          mode: body.mode,
+          sessionId: body.sessionId ?? null,
+          userAnswer: normalizedUser,
+          correctAnswer: normalizedCorrect,
+          isCorrect,
+          timeSpentMs: Math.round(body.timeSpentMs ?? 0),
+          grammarTags: q.grammarTags,
+        });
+
+        const existingMistake = getMistakeEntry(db, q.id);
+        let nextMistake: MistakeEntry | undefined;
+        if (!isCorrect) {
+          nextMistake = upsertMistakeEntry(
+            db,
+            applySm2Wrong(
+              existingMistake,
+              {
+                questionId: q.id,
+                subtest: q.subtest,
+                grammarTags: q.grammarTags,
+                topicTags: q.topicTags,
+                correctAnswer: q.answer,
+                source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
+              },
+              normalizedUser,
+              today,
+            ),
+          );
+        } else if (existingMistake && existingMistake.status !== "mastered") {
+          nextMistake = upsertMistakeEntry(db, applySm2Correct(existingMistake, today));
+        }
+
+        const xpGain = isCorrect ? 8 : 2;
+        const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
+        recordDailyActivity(db, today, {
+          minutesPracticed: minutesDelta,
+          questionsAnswered: 1,
+          questionsCorrect: isCorrect ? 1 : 0,
+          xpEarned: xpGain,
+          subtest: q.subtest,
+        });
+
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        computeStreakAndSyncProfile(db, today);
+        return nextMistake;
       });
-
-      const existingMistake = getMistakeEntry(db, q.id);
-      let mistakeEntry: MistakeEntry | undefined;
-      if (!isCorrect) {
-        mistakeEntry = upsertMistakeEntry(
-          db,
-          applySm2Wrong(
-            existingMistake,
-            {
-              questionId: q.id,
-              subtest: q.subtest,
-              grammarTags: q.grammarTags,
-              topicTags: q.topicTags,
-              correctAnswer: q.answer,
-              source: QUESTION_BY_ID.has(q.id) ? "bank" : "generated",
-            },
-            normalizedUser,
-            today,
-          ),
-        );
-      } else if (existingMistake && existingMistake.status !== "mastered") {
-        mistakeEntry = upsertMistakeEntry(db, applySm2Correct(existingMistake, today));
-      }
-
-      const xpGain = isCorrect ? 8 : 2;
-      const minutesDelta = Math.max(0.2, Math.min(5, (body.timeSpentMs ?? 30_000) / 60_000));
-      recordDailyActivity(db, today, {
-        minutesPracticed: minutesDelta,
-        questionsAnswered: 1,
-        questionsCorrect: isCorrect ? 1 : 0,
-        xpEarned: xpGain,
-        subtest: q.subtest,
-      });
-
-      const profile = getUserProfile(db);
-      updateUserProfile(db, { xp: profile.xp + xpGain });
-      computeStreakAndSyncProfile(db, today);
 
       res.json({
         isCorrect,
@@ -1306,105 +1523,117 @@ export function createApp(options?: { dbPath?: string }): {
         ...body.answers,
       };
       const allExamItems = getExamObjectiveItems(exam);
-      const objectiveScores: Partial<Record<ObjectiveSubtestId, ObjectiveSubtestScoreResult>> = {};
-      const wrongItems: ObjectiveWrongItem[] = [];
-      const today = todayIsoDate();
+      const { updatedSession, telcResult, objectiveScores, wrongItems } = withTransaction(
+        db,
+        () => {
+          const objScores: Partial<Record<ObjectiveSubtestId, ObjectiveSubtestScoreResult>> = {};
+          const wrongs: ObjectiveWrongItem[] = [];
+          const today = todayIsoDate();
 
-      let totalAnswered = 0;
-      let totalCorrect = 0;
+          let totalAnswered = 0;
+          let totalCorrect = 0;
 
-      for (const subtest of OBJECTIVE_SUBTESTS) {
-        if (!session.subtests.includes(subtest)) continue;
-        const items = allExamItems.filter((q) => q.subtest === subtest);
-        const result = scoreObjectiveSubtest(subtest, mergedAnswers, items);
-        objectiveScores[subtest] = result;
-        wrongItems.push(...result.wrongItems);
-        totalAnswered += result.totalCount;
-        totalCorrect += result.correctCount;
+          for (const subtest of OBJECTIVE_SUBTESTS) {
+            if (!session.subtests.includes(subtest)) continue;
+            const items = allExamItems.filter((q) => q.subtest === subtest);
+            const result = scoreObjectiveSubtest(subtest, mergedAnswers, items);
+            objScores[subtest] = result;
+            wrongs.push(...result.wrongItems);
+            totalAnswered += result.totalCount;
+            totalCorrect += result.correctCount;
 
-        for (const item of items) {
-          const userAns = (mergedAnswers[item.id] ?? "").trim().toLowerCase();
-          const correctAns = item.answer.trim().toLowerCase();
-          const isCorrect = userAns !== "" && userAns === correctAns;
-          insertQuestionAttempt(db, {
-            questionId: item.id,
-            subtest: item.subtest,
-            mode: session.mode,
-            sessionId: session.id,
-            userAnswer: userAns,
-            correctAnswer: correctAns,
-            isCorrect,
-            timeSpentMs: 0,
-            grammarTags: item.grammarTags,
+            for (const item of items) {
+              const userAns = (mergedAnswers[item.id] ?? "").trim().toLowerCase();
+              const correctAns = item.answer.trim().toLowerCase();
+              const isCorrect = userAns !== "" && userAns === correctAns;
+              insertQuestionAttempt(db, {
+                questionId: item.id,
+                subtest: item.subtest,
+                mode: session.mode,
+                sessionId: session.id,
+                userAnswer: userAns,
+                correctAnswer: correctAns,
+                isCorrect,
+                timeSpentMs: 0,
+                grammarTags: item.grammarTags,
+              });
+
+              const existing = getMistakeEntry(db, item.id);
+              if (!isCorrect) {
+                upsertMistakeEntry(
+                  db,
+                  applySm2Wrong(
+                    existing,
+                    {
+                      questionId: item.id,
+                      subtest: item.subtest,
+                      grammarTags: item.grammarTags,
+                      topicTags: item.topicTags,
+                      correctAnswer: item.answer,
+                      source: "bank",
+                    },
+                    userAns,
+                    today,
+                  ),
+                );
+              } else if (existing && existing.status !== "mastered") {
+                upsertMistakeEntry(db, applySm2Correct(existing, today));
+              }
+            }
+          }
+
+          const lesen =
+            (objScores.lesen_t1?.score ?? 0) +
+            (objScores.lesen_t2?.score ?? 0) +
+            (objScores.lesen_t3?.score ?? 0);
+          const sprachbausteine =
+            (objScores.sprachbausteine_t1?.score ?? 0) +
+            (objScores.sprachbausteine_t2?.score ?? 0);
+          const hoeren =
+            (objScores.hoeren_t1?.score ?? 0) +
+            (objScores.hoeren_t2?.score ?? 0) +
+            (objScores.hoeren_t3?.score ?? 0);
+          const schreiben = session.writingEvaluation?.totalScore ?? 0;
+
+          const computedTelcResult = computeTelcExamResult({
+            lesen,
+            sprachbausteine,
+            hoeren,
+            schreiben,
+            sprechen: body.speakingScore ?? null,
           });
 
-          const existing = getMistakeEntry(db, item.id);
-          if (!isCorrect) {
-            upsertMistakeEntry(
-              db,
-              applySm2Wrong(
-                existing,
-                {
-                  questionId: item.id,
-                  subtest: item.subtest,
-                  grammarTags: item.grammarTags,
-                  topicTags: item.topicTags,
-                  correctAnswer: item.answer,
-                  source: "bank",
-                },
-                userAns,
-                today,
-              ),
-            );
-          } else if (existing && existing.status !== "mastered") {
-            upsertMistakeEntry(db, applySm2Correct(existing, today));
-          }
-        }
-      }
+          const savedSession = updateExamSession(db, {
+            ...session,
+            answers: mergedAnswers,
+            writingText: body.writingText ?? session.writingText,
+            elapsedSeconds: body.elapsedSeconds ?? session.elapsedSeconds,
+            completedAt: new Date().toISOString(),
+            status: "completed",
+            objectiveScores: objScores,
+            telcResult: computedTelcResult,
+          });
 
-      const lesen =
-        (objectiveScores.lesen_t1?.score ?? 0) +
-        (objectiveScores.lesen_t2?.score ?? 0) +
-        (objectiveScores.lesen_t3?.score ?? 0);
-      const sprachbausteine =
-        (objectiveScores.sprachbausteine_t1?.score ?? 0) +
-        (objectiveScores.sprachbausteine_t2?.score ?? 0);
-      const hoeren =
-        (objectiveScores.hoeren_t1?.score ?? 0) +
-        (objectiveScores.hoeren_t2?.score ?? 0) +
-        (objectiveScores.hoeren_t3?.score ?? 0);
-      const schreiben = session.writingEvaluation?.totalScore ?? 0;
+          const xpGain = 120 + totalCorrect * 2;
+          recordDailyActivity(db, today, {
+            minutesPracticed: Math.max(1, Math.round((savedSession.elapsedSeconds || 600) / 60)),
+            questionsAnswered: totalAnswered,
+            questionsCorrect: totalCorrect,
+            xpEarned: xpGain,
+            mockExamsCompleted: 1,
+          });
+          const profile = getUserProfile(db);
+          updateUserProfile(db, { xp: profile.xp + xpGain });
+          computeStreakAndSyncProfile(db, today);
 
-      const telcResult = computeTelcExamResult({
-        lesen,
-        sprachbausteine,
-        hoeren,
-        schreiben,
-        sprechen: body.speakingScore ?? null,
-      });
-
-      const updatedSession = updateExamSession(db, {
-        ...session,
-        answers: mergedAnswers,
-        writingText: body.writingText ?? session.writingText,
-        elapsedSeconds: body.elapsedSeconds ?? session.elapsedSeconds,
-        completedAt: new Date().toISOString(),
-        status: "completed",
-        objectiveScores,
-        telcResult,
-      });
-
-      const xpGain = 120 + totalCorrect * 2;
-      recordDailyActivity(db, today, {
-        minutesPracticed: Math.max(1, Math.round((updatedSession.elapsedSeconds || 600) / 60)),
-        questionsAnswered: totalAnswered,
-        questionsCorrect: totalCorrect,
-        xpEarned: xpGain,
-        mockExamsCompleted: 1,
-      });
-      const profile = getUserProfile(db);
-      updateUserProfile(db, { xp: profile.xp + xpGain });
-      computeStreakAndSyncProfile(db, today);
+          return {
+            updatedSession: savedSession,
+            telcResult: computedTelcResult,
+            objectiveScores: objScores,
+            wrongItems: wrongs,
+          };
+        },
+      );
 
       res.json({
         session: updatedSession,
@@ -1440,8 +1669,9 @@ export function createApp(options?: { dbPath?: string }): {
       tag: tagParam && VALID_GRAMMAR_TAGS.has(tagParam) ? tagParam : undefined,
     });
 
+    const generatedMap = buildGeneratedQuestionMap(db);
     const entries = filtered.map((m) => {
-      const ctx = resolveQuestion(db, m.questionId);
+      const ctx = resolveQuestion(db, m.questionId, generatedMap);
       return {
         ...m,
         question: ctx?.question,
@@ -1552,7 +1782,7 @@ export function createApp(options?: { dbPath?: string }): {
       const ttsOptions = resolveTtsOptionsFromSettings(settings, profile.ttsProvider);
       const rate = body.rate ?? settings.speechRate;
       const { filePath, mimeType } = await synthesizeAdHocText(body.text, voice, rate, ttsOptions);
-      streamAudioWithRange(req, res, filePath, mimeType);
+      await streamAudioWithRange(req, res, filePath, mimeType);
     } catch (err) {
       next(err);
     }
@@ -1576,30 +1806,49 @@ export function createApp(options?: { dbPath?: string }): {
       const settings = getAppSettings(db);
       const profile = getUserProfile(db);
       const ttsOptions = resolveTtsOptionsFromSettings(settings, profile.ttsProvider);
+      const effectiveProvider = resolveEffectiveProvider(ttsOptions);
       let synthesized = 0;
       let alreadyCached = 0;
       let failed = 0;
 
+      const toSynthesize: AudioClip[] = [];
       for (const clip of ALL_AUDIO_CLIPS) {
-        if (getCachedAudioPath(clip.id)) {
-          const meta = readCachedAudioMeta(clip.id);
-          if (meta && meta.cacheKey.startsWith("v2-96k-") && meta.provider === profile.ttsProvider) {
-            alreadyCached += 1;
-            continue;
-          }
+        const meta = readCachedAudioMeta(clip.id);
+        const expectedKey = buildClipCacheKey(clip, effectiveProvider, ttsOptions);
+        if (meta && meta.cacheKey === expectedKey) {
+          alreadyCached += 1;
+          continue;
         }
-        if (synthesized + failed >= limit) continue;
-        try {
-          await synthesizeClip(clip, ttsOptions);
-          synthesized += 1;
-        } catch (err) {
-          failed += 1;
-          console.warn(
-            `[TTS prefetch] failed for ${clip.id}:`,
-            err instanceof Error ? err.message : String(err),
-          );
+        if (toSynthesize.length < limit) {
+          toSynthesize.push(clip);
         }
       }
+
+      const PREFETCH_CONCURRENCY = 3;
+      let nextIdx = 0;
+      async function prefetchWorker(): Promise<void> {
+        while (true) {
+          const i = nextIdx;
+          nextIdx += 1;
+          if (i >= toSynthesize.length) return;
+          const clip = toSynthesize[i];
+          try {
+            await synthesizeClip(clip, ttsOptions);
+            synthesized += 1;
+          } catch (err) {
+            failed += 1;
+            console.warn(
+              `[TTS prefetch] failed for ${clip.id}:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+        }
+      }
+      await Promise.all(
+        Array.from({ length: Math.min(PREFETCH_CONCURRENCY, toSynthesize.length) }, () =>
+          prefetchWorker(),
+        ),
+      );
 
       res.json({
         synthesized,
@@ -1654,7 +1903,7 @@ export function createApp(options?: { dbPath?: string }): {
         res.status(500).json({ error: "Audio synthesis produced no cached file." });
         return;
       }
-      streamAudioWithRange(req, res, cached.audioPath, cached.mimeType);
+      await streamAudioWithRange(req, res, cached.audioPath, cached.mimeType);
     } catch (err) {
       next(err);
     }
@@ -2003,43 +2252,45 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         durationSeconds: Math.round(body.durationSeconds ?? 0),
         evaluation,
       };
-      insertWritingSubmission(db, submission);
+      withTransaction(db, () => {
+        insertWritingSubmission(db, submission);
 
-      // Log unique grammar error tags to mistake_ledger (source: "writing")
-      const seenTags = new Set<GrammarTag>();
-      for (const span of normalizedSpans) {
-        if (seenTags.has(span.grammarTag)) continue;
-        seenTags.add(span.grammarTag);
-        const mistakeId = `writing_${submission.id}_${span.grammarTag}`;
-        upsertMistakeEntry(
-          db,
-          applySm2Wrong(
-            getMistakeEntry(db, mistakeId),
-            {
-              questionId: mistakeId,
-              subtest: "schreiben",
-              grammarTags: [span.grammarTag],
-              topicTags: ["schreiben", promptDef.register],
-              correctAnswer: span.corrected,
-              source: "writing",
-              customNote: `${span.original} → ${span.corrected} (${span.explanationDe})`,
-            },
-            span.original,
-            today,
-          ),
-        );
-      }
+        // Log unique grammar error tags to mistake_ledger (source: "writing")
+        const seenTags = new Set<GrammarTag>();
+        for (const span of normalizedSpans) {
+          if (seenTags.has(span.grammarTag)) continue;
+          seenTags.add(span.grammarTag);
+          const mistakeId = `writing_${submission.id}_${span.grammarTag}`;
+          upsertMistakeEntry(
+            db,
+            applySm2Wrong(
+              getMistakeEntry(db, mistakeId),
+              {
+                questionId: mistakeId,
+                subtest: "schreiben",
+                grammarTags: [span.grammarTag],
+                topicTags: ["schreiben", promptDef.register],
+                correctAnswer: span.corrected,
+                source: "writing",
+                customNote: `${span.original} → ${span.corrected} (${span.explanationDe})`,
+              },
+              span.original,
+              today,
+            ),
+          );
+        }
 
-      const xpGain = 45 + (scoreResult.passed ? 25 : 0);
-      recordDailyActivity(db, today, {
-        minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
-        xpEarned: xpGain,
-        subtest: "schreiben",
-        writingSubmissions: 1,
+        const xpGain = 45 + (scoreResult.passed ? 25 : 0);
+        recordDailyActivity(db, today, {
+          minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
+          xpEarned: xpGain,
+          subtest: "schreiben",
+          writingSubmissions: 1,
+        });
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        computeStreakAndSyncProfile(db, today);
       });
-      const profile = getUserProfile(db);
-      updateUserProfile(db, { xp: profile.xp + xpGain });
-      computeStreakAndSyncProfile(db, today);
 
       res.json({ submission, evaluation });
     } catch (err) {
@@ -2339,24 +2590,27 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
         60,
         Math.round((Date.now() - Date.parse(session.startedAt)) / 1000),
       );
-      const updated = updateSpeakingSession(db, {
-        ...session,
-        status: "completed",
-        completedAt: new Date().toISOString(),
-        durationSeconds,
-        evaluation,
-      });
+      const updated = withTransaction(db, () => {
+        const saved = updateSpeakingSession(db, {
+          ...session,
+          status: "completed",
+          completedAt: new Date().toISOString(),
+          durationSeconds,
+          evaluation,
+        });
 
-      const xpGain = 50 + (evaluation.passed ? 25 : 0);
-      recordDailyActivity(db, today, {
-        minutesPracticed: Math.max(2, Math.round(durationSeconds / 60)),
-        xpEarned: xpGain,
-        subtest: "sprechen",
-        speakingSessions: 1,
+        const xpGain = 50 + (evaluation.passed ? 25 : 0);
+        recordDailyActivity(db, today, {
+          minutesPracticed: Math.max(2, Math.round(durationSeconds / 60)),
+          xpEarned: xpGain,
+          subtest: "sprechen",
+          speakingSessions: 1,
+        });
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        computeStreakAndSyncProfile(db, today);
+        return saved;
       });
-      const profile = getUserProfile(db);
-      updateUserProfile(db, { xp: profile.xp + xpGain });
-      computeStreakAndSyncProfile(db, today);
 
       res.json({
         session: toPublicSpeakingSession(updated),
@@ -2373,12 +2627,40 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
 
   const distDir = path.resolve(process.cwd(), "dist");
   if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(
+      "/assets",
+      express.static(path.join(distDir, "assets"), {
+        maxAge: "1y",
+        immutable: true,
+      }),
+    );
+    app.use(
+      "/art",
+      express.static(path.join(distDir, "art"), {
+        maxAge: "7d",
+      }),
+    );
+    app.use(
+      "/audio",
+      express.static(path.join(distDir, "audio"), {
+        maxAge: "7d",
+      }),
+    );
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      }),
+    );
     app.get("/{*splat}", (req, res, next) => {
       if (req.path.startsWith("/api/")) {
         next();
         return;
       }
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distDir, "index.html"));
     });
   }

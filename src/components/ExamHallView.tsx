@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock,
   Eye,
@@ -23,10 +23,55 @@ import type {
 import { api, countWords, formatDuration, type ContentSummary, type ExamSummaryItem } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
-import { WaxSealScorecard } from "./WaxSealScorecard.tsx";
 import { WaxSealSvg } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+
+const WaxSealScorecard = lazy(() =>
+  import("./WaxSealScorecard.tsx").then((m) => ({ default: m.WaxSealScorecard })),
+);
+
+interface ExamTimerProps {
+  sessionId: string;
+  initialRemaining: number;
+  initialElapsed: number;
+  remainingRef: React.MutableRefObject<number>;
+  elapsedRef: React.MutableRefObject<number>;
+}
+
+const ExamTimer: React.FC<ExamTimerProps> = React.memo(
+  ({ sessionId, initialRemaining, initialElapsed, remainingRef, elapsedRef }) => {
+    const [remaining, setRemaining] = useState(initialRemaining);
+
+    useEffect(() => {
+      setRemaining(initialRemaining);
+      remainingRef.current = initialRemaining;
+      elapsedRef.current = initialElapsed;
+    }, [sessionId, initialRemaining, initialElapsed, remainingRef, elapsedRef]);
+
+    useEffect(() => {
+      const timer = window.setInterval(() => {
+        remainingRef.current = Math.max(0, remainingRef.current - 1);
+        elapsedRef.current += 1;
+        setRemaining(remainingRef.current);
+      }, 1000);
+      return () => window.clearInterval(timer);
+    }, [sessionId, remainingRef, elapsedRef]);
+
+    return (
+      <div
+        className="exam-timer"
+        data-urgent={remaining < 300 ? "true" : "false"}
+        aria-live="off"
+        aria-label={`Time remaining: ${formatDuration(remaining)}`}
+      >
+        <Clock size={16} aria-hidden="true" />
+        <span>{formatDuration(remaining)}</span>
+      </div>
+    );
+  },
+);
+ExamTimer.displayName = "ExamTimer";
 
 interface ExamHallViewProps {
   content: ContentSummary | null;
@@ -126,8 +171,8 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   const [writingText, setWritingText] = useState("");
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
   const [audioPlayCounts, setAudioPlayCounts] = useState<Record<string, number>>({});
-  const [remainingSeconds, setRemainingSeconds] = useState(9000);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [initialRemainingSeconds, setInitialRemainingSeconds] = useState(9000);
+  const [initialElapsedSeconds, setInitialElapsedSeconds] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [selectedGapId, setSelectedGapId] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
@@ -136,6 +181,19 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
 
   const confirmDialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const remainingRef = useRef(9000);
+  const elapsedRef = useRef(0);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef({
+    answers: {} as Record<string, string>,
+    writingText: "",
+    flaggedIds: [] as string[],
+    audioPlayCounts: {} as Record<string, number>,
+  });
+
+  latestStateRef.current = { answers, writingText, flaggedIds, audioPlayCounts };
 
   const loadSessions = async () => {
     setLoadingSessions(true);
@@ -161,35 +219,52 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
     };
   }, [focusMode, activeExam]);
 
-  // Countdown timer
+  // Clean up timers on unmount
   useEffect(() => {
-    if (!activeExam || !activeSession || scorecardSession) return;
-    const timer = window.setInterval(() => {
-      setRemainingSeconds((r) => Math.max(0, r - 1));
-      setElapsedSeconds((e) => e + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [activeExam, activeSession, scorecardSession]);
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
-  // Debounced autosave
+  // Debounced autosave — guarded by dirtyRef & reads live timer/form refs
   useEffect(() => {
-    if (!activeSession || scorecardSession) return;
-    const handle = window.setTimeout(() => {
+    if (!activeSession || scorecardSession || !dirtyRef.current) return;
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+    }
+    const sessionId = activeSession.id;
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      if (!dirtyRef.current) return;
+      dirtyRef.current = false;
+      const latest = latestStateRef.current;
       api
-        .updateExamSession(activeSession.id, {
-          answers,
-          writingText,
-          flaggedQuestionIds: flaggedIds,
-          audioPlayCounts,
-          remainingSeconds,
-          elapsedSeconds,
+        .updateExamSession(sessionId, {
+          answers: latest.answers,
+          writingText: latest.writingText,
+          flaggedQuestionIds: latest.flaggedIds,
+          audioPlayCounts: latest.audioPlayCounts,
+          remainingSeconds: remainingRef.current,
+          elapsedSeconds: elapsedRef.current,
         })
         .catch(() => {
-          // Silent autosave retry next change
+          dirtyRef.current = true;
         });
     }, 1200);
-    return () => window.clearTimeout(handle);
-  }, [answers, writingText, flaggedIds, audioPlayCounts]);
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [activeSession, scorecardSession, answers, writingText, flaggedIds, audioPlayCounts]);
 
   const startExam = async (examItem: ExamSummaryItem, existing?: ExamSession) => {
     setLaunching(true);
@@ -208,6 +283,11 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
           remainingSeconds: cfg.duration,
         });
       }
+      const nextRemaining = sess.remainingSeconds ?? EXAM_DURATIONS.fullWrittenSeconds;
+      const nextElapsed = sess.elapsedSeconds ?? 0;
+      dirtyRef.current = false;
+      remainingRef.current = nextRemaining;
+      elapsedRef.current = nextElapsed;
       setActiveExam(fullExam);
       setActiveSession(sess);
       setActiveTab(sess.subtests[0] ?? "lesen_t1");
@@ -215,8 +295,8 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       setWritingText(sess.writingText ?? "");
       setFlaggedIds(sess.flaggedQuestionIds ?? []);
       setAudioPlayCounts(sess.audioPlayCounts ?? {});
-      setRemainingSeconds(sess.remainingSeconds ?? EXAM_DURATIONS.fullWrittenSeconds);
-      setElapsedSeconds(sess.elapsedSeconds ?? 0);
+      setInitialRemainingSeconds(nextRemaining);
+      setInitialElapsedSeconds(nextElapsed);
       setScorecardSession(null);
       setSelectedGapId(null);
     } catch (err) {
@@ -227,10 +307,12 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   };
 
   const handleSetAnswer = (questionId: string, value: string) => {
+    dirtyRef.current = true;
     setAnswers((prev) => ({ ...prev, [questionId]: value }));
   };
 
   const toggleFlag = (questionId: string) => {
+    dirtyRef.current = true;
     setFlaggedIds((prev) =>
       prev.includes(questionId) ? prev.filter((id) => id !== questionId) : [...prev, questionId],
     );
@@ -238,13 +320,18 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
 
   const handleSubmitExam = async () => {
     if (!activeSession || !activeExam) return;
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    dirtyRef.current = false;
     setSubmitting(true);
     try {
       const submitted = await api.submitExamSession(activeSession.id, {
         answers,
         writingText,
-        elapsedSeconds,
-        remainingSeconds,
+        elapsedSeconds: elapsedRef.current,
+        remainingSeconds: remainingRef.current,
         audioPlayCounts,
       });
       confirmDialogRef.current?.close();
@@ -277,18 +364,20 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   // View 1: Official WaxSeal Scorecard after submission
   if (scorecardSession && activeExam) {
     return (
-      <WaxSealScorecard
-        session={scorecardSession}
-        exam={activeExam}
-        ttsProvider={ttsProvider}
-        edgeVoiceTier={edgeVoiceTier}
-        onBack={() => {
-          setScorecardSession(null);
-          setActiveExam(null);
-          setActiveSession(null);
-        }}
-        onForgeFollowup={onForgeFollowup}
-      />
+      <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
+        <WaxSealScorecard
+          session={scorecardSession}
+          exam={activeExam}
+          ttsProvider={ttsProvider}
+          edgeVoiceTier={edgeVoiceTier}
+          onBack={() => {
+            setScorecardSession(null);
+            setActiveExam(null);
+            setActiveSession(null);
+          }}
+          onForgeFollowup={onForgeFollowup}
+        />
+      </Suspense>
     );
   }
 
@@ -338,15 +427,13 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
           </div>
 
           <div className="row">
-            <div
-              className="exam-timer"
-              data-urgent={remainingSeconds < 300 ? "true" : "false"}
-              aria-live="off"
-              aria-label={`Time remaining: ${formatDuration(remainingSeconds)}`}
-            >
-              <Clock size={16} aria-hidden="true" />
-              <span>{formatDuration(remainingSeconds)}</span>
-            </div>
+            <ExamTimer
+              sessionId={activeSession.id}
+              initialRemaining={initialRemainingSeconds}
+              initialElapsed={initialElapsedSeconds}
+              remainingRef={remainingRef}
+              elapsedRef={elapsedRef}
+            />
 
             <button
               type="button"
@@ -734,7 +821,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                         examMode
                         playLimit={1}
                         playsUsed={audioPlayCounts[clip.id] ?? 0}
-                        onPlayUsed={(id, n) => setAudioPlayCounts((p) => ({ ...p, [id]: n }))}
+                        onPlayUsed={(id, n) => {
+                          dirtyRef.current = true;
+                          setAudioPlayCounts((p) => ({ ...p, [id]: n }));
+                        }}
                         ttsProvider={ttsProvider}
                         edgeVoiceTier={edgeVoiceTier}
                       />
@@ -783,7 +873,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   examMode
                   playLimit={2}
                   playsUsed={audioPlayCounts[activeExam.hoerenT2.clip.id] ?? 0}
-                  onPlayUsed={(id, n) => setAudioPlayCounts((p) => ({ ...p, [id]: n }))}
+                  onPlayUsed={(id, n) => {
+                          dirtyRef.current = true;
+                          setAudioPlayCounts((p) => ({ ...p, [id]: n }));
+                        }}
                   ttsProvider={ttsProvider}
                   edgeVoiceTier={edgeVoiceTier}
                 />
@@ -833,7 +926,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                         examMode
                         playLimit={2}
                         playsUsed={audioPlayCounts[clip.id] ?? 0}
-                        onPlayUsed={(id, n) => setAudioPlayCounts((p) => ({ ...p, [id]: n }))}
+                        onPlayUsed={(id, n) => {
+                          dirtyRef.current = true;
+                          setAudioPlayCounts((p) => ({ ...p, [id]: n }));
+                        }}
                         ttsProvider={ttsProvider}
                         edgeVoiceTier={edgeVoiceTier}
                       />
@@ -896,7 +992,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   className="textarea"
                   rows={12}
                   value={writingText}
-                  onChange={(e) => setWritingText(e.target.value)}
+                  onChange={(e) => {
+                    dirtyRef.current = true;
+                    setWritingText(e.target.value);
+                  }}
                   placeholder="Schreiben Sie hier Ihren Brief oder Ihre E-Mail…"
                   aria-label="Exam writing response"
                 />
@@ -932,7 +1031,11 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     data-flagged={flagged ? "true" : "false"}
                     onClick={() => {
                       setActiveTab(q.subtest);
-                      window.setTimeout(() => {
+                      if (scrollTimerRef.current !== null) {
+                        window.clearTimeout(scrollTimerRef.current);
+                      }
+                      scrollTimerRef.current = window.setTimeout(() => {
+                        scrollTimerRef.current = null;
                         document.getElementById(`q-${q.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
                       }, 60);
                     }}
@@ -1121,7 +1224,14 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   <div className="row" style={{ gap: "0.5rem", flexWrap: "nowrap", flexShrink: 0 }}>
                     {isMordorExam && (
                       <span className="mordor-emblem-badge" title="Barad-dûr · Das Schwarze Tor von Mordor">
-                        <img src={assetUrl("art/mordor-tower.jpg")} alt="Barad-dûr" />
+                        <img
+                          src={assetUrl("art/mordor-tower.webp")}
+                          alt="Barad-dûr"
+                          width={58}
+                          height={58}
+                          loading="lazy"
+                          decoding="async"
+                        />
                       </span>
                     )}
                     {bestResult && (

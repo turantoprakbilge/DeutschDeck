@@ -53,9 +53,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const mentorName = isStandard ? "AI Tutor" : "Meister Gandor";
 
   useEffect(() => {
-    if (open) {
-      window.setTimeout(() => inputRef.current?.focus(), 60);
-    }
+    if (!open) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
@@ -123,7 +123,14 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 </div>
               ) : (
                 <div className="mentor-fab-avatar anim-float" style={{ width: 42, height: 42 }}>
-                  <img src={assetUrl("art/wizard-mentor.jpg")} alt="Meister Gandor" />
+                  <img
+                    src={assetUrl("art/wizard-mentor.webp")}
+                    alt="Meister Gandor"
+                    width={42}
+                    height={42}
+                    loading="lazy"
+                    decoding="async"
+                  />
                 </div>
               )}
               <div style={{ lineHeight: 1.2 }}>
@@ -372,7 +379,15 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
           </span>
         ) : (
           <span className="mentor-fab-avatar">
-            <img src={assetUrl("art/wizard-mentor.jpg")} alt="" aria-hidden="true" />
+            <img
+              src={assetUrl("art/wizard-mentor.webp")}
+              alt=""
+              aria-hidden="true"
+              width={46}
+              height={46}
+              loading="lazy"
+              decoding="async"
+            />
           </span>
         )}
         <span className="mentor-fab-text" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.15 }}>

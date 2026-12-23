@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -72,18 +72,24 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   );
   const [realmDetail, setRealmDetail] = useState<RealmDetail | null>(null);
   const [loadingRealm, setLoadingRealm] = useState(false);
+  const realmReqSeqRef = useRef(0);
 
   const handleSelectRealm = async (realm: RealmInfo) => {
+    const seq = realmReqSeqRef.current + 1;
+    realmReqSeqRef.current = seq;
     setSelectedRealm(realm);
     setLoadingRealm(true);
     setRealmDetail(null);
     try {
       const detail = await api.getRealmDetail(realm.id);
+      if (realmReqSeqRef.current !== seq) return;
       setRealmDetail(detail);
     } catch {
       // Show basic realm info gracefully if detail endpoint fails
     } finally {
-      setLoadingRealm(false);
+      if (realmReqSeqRef.current === seq) {
+        setLoadingRealm(false);
+      }
     }
   };
 
@@ -428,7 +434,14 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                   }
                 >
                   <span className="fellowship-card-avatar">
-                    <img src={meta.src} alt={meta.name} />
+                    <img
+                      src={meta.src}
+                      alt={meta.name}
+                      width={62}
+                      height={62}
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </span>
                   <span className="fellowship-card-title">{item.title === "Mistakes" ? "Fehlerbuch" : item.title === "Mock Exams" ? "Prüfungshalle" : item.title === "Daily" ? "Tagesmarsch" : item.title}</span>
                   <span className="fellowship-card-sub">{item.sub}</span>

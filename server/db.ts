@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type SQLOutputValue,
+  type StatementSync,
+} from "node:sqlite";
 import type {
   DachRegion,
   DailyActivity,
@@ -139,6 +144,55 @@ function parseJson<T>(raw: SQLOutputValue, fallback: T): T {
   }
 }
 
+const stmtCache = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
+
+function prepareCached(db: DatabaseSync, sql: string): StatementSync {
+  let cache = stmtCache.get(db);
+  if (!cache) {
+    cache = new Map<string, StatementSync>();
+    stmtCache.set(db, cache);
+  }
+  let stmt = cache.get(sql);
+  if (!stmt) {
+    stmt = db.prepare(sql);
+    cache.set(sql, stmt);
+  }
+  return stmt;
+}
+
+const txDepth = new WeakMap<DatabaseSync, number>();
+
+export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  const depth = txDepth.get(db) ?? 0;
+  if (depth > 0) {
+    const sp = `sp_${depth}`;
+    db.exec(`SAVEPOINT ${sp};`);
+    txDepth.set(db, depth + 1);
+    try {
+      const result = fn();
+      db.exec(`RELEASE SAVEPOINT ${sp};`);
+      return result;
+    } catch (err) {
+      db.exec(`ROLLBACK TO SAVEPOINT ${sp}; RELEASE SAVEPOINT ${sp};`);
+      throw err;
+    } finally {
+      txDepth.set(db, depth);
+    }
+  }
+  db.exec("BEGIN TRANSACTION;");
+  txDepth.set(db, 1);
+  try {
+    const result = fn();
+    db.exec("COMMIT;");
+    return result;
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  } finally {
+    txDepth.set(db, 0);
+  }
+}
+
 export function openDatabase(dbPath?: string): DatabaseSync {
   const defaultPath = path.resolve(process.cwd(), "data", "deutschdeck.sqlite");
   const legacyPath = path.resolve(process.cwd(), "data", "mellon-b1.sqlite");
@@ -150,8 +204,11 @@ export function openDatabase(dbPath?: string): DatabaseSync {
 
   const db = new DatabaseSync(resolved);
   db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA synchronous = NORMAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA temp_store = MEMORY;");
+  db.exec("PRAGMA cache_size = -16000;");
 
   initSchema(db);
   migrateAppSettings(db);
@@ -218,6 +275,7 @@ function initSchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_attempts_question ON question_attempts(question_id);
     CREATE INDEX IF NOT EXISTS idx_attempts_subtest ON question_attempts(subtest);
+    CREATE INDEX IF NOT EXISTS idx_attempts_subtest_correct ON question_attempts(subtest, is_correct);
     CREATE INDEX IF NOT EXISTS idx_attempts_created ON question_attempts(created_at);
 
     CREATE TABLE IF NOT EXISTS mistake_ledger (
@@ -389,9 +447,9 @@ function mapUserProfile(row: DbRow): UserProfile {
 
 export function getUserProfile(db: DatabaseSync): UserProfile {
   ensureDefaultProfile(db);
-  const row = db
-    .prepare("SELECT * FROM user_profile WHERE id = ?")
-    .get(DEFAULT_PROFILE_ID) as DbRow;
+  const row = prepareCached(db, "SELECT * FROM user_profile WHERE id = ?").get(
+    DEFAULT_PROFILE_ID,
+  ) as DbRow;
   return mapUserProfile(row);
 }
 
@@ -432,7 +490,9 @@ export function updateUserProfile(db: DatabaseSync, patch: ProfilePatch): UserPr
     updatedAt: new Date().toISOString(),
   };
 
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     UPDATE user_profile SET
       display_name = ?,
       exam_date = ?,
@@ -449,7 +509,8 @@ export function updateUserProfile(db: DatabaseSync, patch: ProfilePatch): UserPr
       unlocked_realm_ids_json = ?,
       updated_at = ?
     WHERE id = ?
-  `).run(
+  `,
+  ).run(
     updated.displayName,
     updated.examDate,
     updated.dailyGoalMinutes,
@@ -471,7 +532,7 @@ export function updateUserProfile(db: DatabaseSync, patch: ProfilePatch): UserPr
 }
 
 export function getAppSetting(db: DatabaseSync, key: string): string | null {
-  const row = db.prepare("SELECT value FROM app_settings WHERE key = ?").get(key) as
+  const row = prepareCached(db, "SELECT value FROM app_settings WHERE key = ?").get(key) as
     | DbRow
     | undefined;
   return row ? asString(row.value) : null;
@@ -479,11 +540,14 @@ export function getAppSetting(db: DatabaseSync, key: string): string | null {
 
 export function setAppSetting(db: DatabaseSync, key: string, value: string): void {
   const now = new Date().toISOString();
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     INSERT INTO app_settings (key, value, updated_at)
     VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `).run(key, value, now);
+  `,
+  ).run(key, value, now);
 }
 
 function normalizeEdgeVoiceTier(value: string | null): EdgeVoiceTier {
@@ -491,16 +555,21 @@ function normalizeEdgeVoiceTier(value: string | null): EdgeVoiceTier {
 }
 
 export function getAppSettings(db: DatabaseSync): AppSettings {
+  const rows = prepareCached(db, "SELECT key, value FROM app_settings").all() as DbRow[];
+  const values = new Map<string, string>();
+  for (const row of rows) {
+    values.set(asString(row.key), asString(row.value));
+  }
   return {
-    agyModel: getAppSetting(db, "agy_model") || DEFAULT_AGY_MODEL,
-    geminiApiKey: getAppSetting(db, "gemini_api_key") || "",
-    speechRate: getAppSetting(db, "speech_rate") || DEFAULT_SPEECH_RATE,
-    edgeVoiceTier: normalizeEdgeVoiceTier(getAppSetting(db, "edge_voice_tier")),
-    elevenlabsApiKey: getAppSetting(db, "elevenlabs_api_key") || "",
-    openaiApiKey: getAppSetting(db, "openai_api_key") || "",
-    customTtsUrl: getAppSetting(db, "custom_tts_url") || "",
-    customTtsModel: getAppSetting(db, "custom_tts_model") || DEFAULT_CUSTOM_TTS_MODEL,
-    customTtsVoice: getAppSetting(db, "custom_tts_voice") || DEFAULT_CUSTOM_TTS_VOICE,
+    agyModel: values.get("agy_model") || DEFAULT_AGY_MODEL,
+    geminiApiKey: values.get("gemini_api_key") || "",
+    speechRate: values.get("speech_rate") || DEFAULT_SPEECH_RATE,
+    edgeVoiceTier: normalizeEdgeVoiceTier(values.get("edge_voice_tier") ?? null),
+    elevenlabsApiKey: values.get("elevenlabs_api_key") || "",
+    openaiApiKey: values.get("openai_api_key") || "",
+    customTtsUrl: values.get("custom_tts_url") || "",
+    customTtsModel: values.get("custom_tts_model") || DEFAULT_CUSTOM_TTS_MODEL,
+    customTtsVoice: values.get("custom_tts_voice") || DEFAULT_CUSTOM_TTS_VOICE,
   };
 }
 
@@ -565,7 +634,7 @@ export function emptyDailyActivity(date: string): DailyActivity {
 }
 
 export function getDailyActivity(db: DatabaseSync, date: string): DailyActivity {
-  const row = db.prepare("SELECT * FROM daily_activity WHERE date = ?").get(date) as
+  const row = prepareCached(db, "SELECT * FROM daily_activity WHERE date = ?").get(date) as
     | DbRow
     | undefined;
   return row ? mapDailyActivity(row) : emptyDailyActivity(date);
@@ -585,50 +654,49 @@ export function recordDailyActivity(
     mockExamsCompleted?: number;
   },
 ): DailyActivity {
-  const current = getDailyActivity(db, date);
-  const subtestsSet = new Set<SubtestId>(current.subtestsPracticed);
-  if (delta.subtest) subtestsSet.add(delta.subtest);
+  const minutesDelta = Math.round((delta.minutesPracticed ?? 0) * 10) / 10;
+  const subtest = delta.subtest ?? null;
+  const initialSubtestsJson = subtest ? JSON.stringify([subtest]) : "[]";
 
-  const next: DailyActivity = {
-    date,
-    minutesPracticed:
-      Math.round((current.minutesPracticed + (delta.minutesPracticed ?? 0)) * 10) / 10,
-    questionsAnswered: current.questionsAnswered + (delta.questionsAnswered ?? 0),
-    questionsCorrect: current.questionsCorrect + (delta.questionsCorrect ?? 0),
-    xpEarned: current.xpEarned + (delta.xpEarned ?? 0),
-    subtestsPracticed: Array.from(subtestsSet),
-    writingSubmissions: current.writingSubmissions + (delta.writingSubmissions ?? 0),
-    speakingSessions: current.speakingSessions + (delta.speakingSessions ?? 0),
-    mockExamsCompleted: current.mockExamsCompleted + (delta.mockExamsCompleted ?? 0),
-  };
-
-  db.prepare(`
+  const row = prepareCached(
+    db,
+    `
     INSERT INTO daily_activity (
       date, minutes_practiced, questions_answered, questions_correct, xp_earned,
       subtests_practiced_json, writing_submissions, speaking_sessions, mock_exams_completed
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(date) DO UPDATE SET
-      minutes_practiced = excluded.minutes_practiced,
-      questions_answered = excluded.questions_answered,
-      questions_correct = excluded.questions_correct,
-      xp_earned = excluded.xp_earned,
-      subtests_practiced_json = excluded.subtests_practiced_json,
-      writing_submissions = excluded.writing_submissions,
-      speaking_sessions = excluded.speaking_sessions,
-      mock_exams_completed = excluded.mock_exams_completed
-  `).run(
-    next.date,
-    next.minutesPracticed,
-    next.questionsAnswered,
-    next.questionsCorrect,
-    next.xpEarned,
-    JSON.stringify(next.subtestsPracticed),
-    next.writingSubmissions,
-    next.speakingSessions,
-    next.mockExamsCompleted,
-  );
+      minutes_practiced = ROUND(daily_activity.minutes_practiced + excluded.minutes_practiced, 1),
+      questions_answered = daily_activity.questions_answered + excluded.questions_answered,
+      questions_correct = daily_activity.questions_correct + excluded.questions_correct,
+      xp_earned = daily_activity.xp_earned + excluded.xp_earned,
+      subtests_practiced_json = CASE
+        WHEN ? IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM json_each(daily_activity.subtests_practiced_json) WHERE value = ?
+        ) THEN json_insert(daily_activity.subtests_practiced_json, '$[#]', ?)
+        ELSE daily_activity.subtests_practiced_json
+      END,
+      writing_submissions = daily_activity.writing_submissions + excluded.writing_submissions,
+      speaking_sessions = daily_activity.speaking_sessions + excluded.speaking_sessions,
+      mock_exams_completed = daily_activity.mock_exams_completed + excluded.mock_exams_completed
+    RETURNING *
+  `,
+  ).get(
+    date,
+    minutesDelta,
+    delta.questionsAnswered ?? 0,
+    delta.questionsCorrect ?? 0,
+    delta.xpEarned ?? 0,
+    initialSubtestsJson,
+    delta.writingSubmissions ?? 0,
+    delta.speakingSessions ?? 0,
+    delta.mockExamsCompleted ?? 0,
+    subtest,
+    subtest,
+    subtest,
+  ) as DbRow;
 
-  return next;
+  return mapDailyActivity(row);
 }
 
 export function listRecentActivity(db: DatabaseSync, days: number, endDate: string): DailyActivity[] {
@@ -690,12 +758,15 @@ export function insertQuestionAttempt(
     createdAt: attempt.createdAt ?? new Date().toISOString(),
   };
 
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     INSERT INTO question_attempts (
       id, question_id, subtest, mode, session_id, user_answer,
       correct_answer, is_correct, time_spent_ms, grammar_tags_json, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+  `,
+  ).run(
     record.id,
     record.questionId,
     record.subtest,
@@ -733,13 +804,12 @@ export function getMasteredQuestionIds(db: DatabaseSync): Set<string> {
 export function getAttemptStatsBySubtest(
   db: DatabaseSync,
 ): Record<string, { attempted: number; correct: number }> {
-  const rows = db
-    .prepare(
-      `SELECT subtest, COUNT(*) AS attempted, SUM(is_correct) AS correct
+  const rows = prepareCached(
+    db,
+    `SELECT subtest, COUNT(*) AS attempted, SUM(is_correct) AS correct
        FROM question_attempts
        GROUP BY subtest`,
-    )
-    .all() as DbRow[];
+  ).all() as DbRow[];
   const stats: Record<string, { attempted: number; correct: number }> = {};
   for (const row of rows) {
     stats[asString(row.subtest)] = {
@@ -775,14 +845,16 @@ function mapMistakeEntry(row: DbRow): MistakeEntry {
 }
 
 export function getMistakeEntry(db: DatabaseSync, questionId: string): MistakeEntry | null {
-  const row = db
-    .prepare("SELECT * FROM mistake_ledger WHERE question_id = ?")
-    .get(questionId) as DbRow | undefined;
+  const row = prepareCached(db, "SELECT * FROM mistake_ledger WHERE question_id = ?").get(
+    questionId,
+  ) as DbRow | undefined;
   return row ? mapMistakeEntry(row) : null;
 }
 
 export function upsertMistakeEntry(db: DatabaseSync, entry: MistakeEntry): MistakeEntry {
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     INSERT INTO mistake_ledger (
       question_id, subtest, grammar_tags_json, topic_tags_json, wrong_count,
       consecutive_correct, ease_factor, interval_days, next_review_date,
@@ -803,7 +875,8 @@ export function upsertMistakeEntry(db: DatabaseSync, entry: MistakeEntry): Mista
       source = excluded.source,
       custom_note = excluded.custom_note,
       updated_at = excluded.updated_at
-  `).run(
+  `,
+  ).run(
     entry.questionId,
     entry.subtest,
     JSON.stringify(entry.grammarTags),
@@ -923,23 +996,23 @@ export function createExamSession(db: DatabaseSync, session: ExamSession): ExamS
 }
 
 export function getExamSession(db: DatabaseSync, id: string): ExamSession | null {
-  const row = db.prepare("SELECT * FROM exam_sessions WHERE id = ?").get(id) as
+  const row = prepareCached(db, "SELECT * FROM exam_sessions WHERE id = ?").get(id) as
     | DbRow
     | undefined;
   return row ? mapExamSession(row) : null;
 }
 
 export function listExamSessions(db: DatabaseSync): ExamSession[] {
-  const rows = db
-    .prepare("SELECT * FROM exam_sessions ORDER BY started_at DESC")
-    .all() as DbRow[];
+  const rows = prepareCached(db, "SELECT * FROM exam_sessions ORDER BY started_at DESC").all() as DbRow[];
   return rows.map(mapExamSession);
 }
 
 export function updateExamSession(db: DatabaseSync, session: ExamSession): ExamSession {
   const updatedAt = new Date().toISOString();
   const next: ExamSession = { ...session, updatedAt };
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     UPDATE exam_sessions SET
       answers_json = ?,
       writing_text = ?,
@@ -1198,7 +1271,7 @@ export function getDailyQuestState(
   db: DatabaseSync,
   date: string,
 ): StoredDailyQuestState | null {
-  const row = db.prepare("SELECT * FROM daily_quest_state WHERE date = ?").get(date) as
+  const row = prepareCached(db, "SELECT * FROM daily_quest_state WHERE date = ?").get(date) as
     | DbRow
     | undefined;
   if (!row) return null;
@@ -1216,7 +1289,9 @@ export function saveDailyQuestState(
   db: DatabaseSync,
   state: StoredDailyQuestState,
 ): StoredDailyQuestState {
-  db.prepare(`
+  prepareCached(
+    db,
+    `
     INSERT INTO daily_quest_state (
       date, items_json, completed_count, total_count, is_completed, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?)

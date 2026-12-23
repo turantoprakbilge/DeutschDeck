@@ -328,6 +328,51 @@ export async function runAgyText(opts: {
 
 let cachedHealth: (AgyHealthStatus & { models: AgyModelOption[] }) | null = null;
 let cachedHealthAt = 0;
+let inFlightHealthCheck: Promise<{ ok: boolean; version?: string; error?: string }> | null = null;
+
+function probeAgyVersion(): Promise<{ ok: boolean; version?: string; error?: string }> {
+  if (inFlightHealthCheck) return inFlightHealthCheck;
+  inFlightHealthCheck = new Promise<{ ok: boolean; version?: string; error?: string }>(
+    (resolve) => {
+      const child = spawn("agy", ["--version"], {
+        shell: false,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const outChunks: Buffer[] = [];
+      const errChunks: Buffer[] = [];
+      const timer = setTimeout(() => {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          // ignore
+        }
+        resolve({ ok: false, error: "agy --version timed out" });
+      }, 5000);
+
+      child.stdout.on("data", (c: Buffer) => outChunks.push(c));
+      child.stderr.on("data", (c: Buffer) => errChunks.push(c));
+      child.on("error", (err: Error) => {
+        clearTimeout(timer);
+        resolve({ ok: false, error: err.message });
+      });
+      child.on("close", (code: number | null) => {
+        clearTimeout(timer);
+        if (code === 0) {
+          resolve({ ok: true, version: Buffer.concat(outChunks).toString("utf8").trim() });
+        } else {
+          resolve({
+            ok: false,
+            error: Buffer.concat(errChunks).toString("utf8").trim() || `exit code ${code}`,
+          });
+        }
+      });
+    },
+  ).finally(() => {
+    inFlightHealthCheck = null;
+  });
+  return inFlightHealthCheck;
+}
 
 export async function checkAgyHealth(
   forceRefresh = false,
@@ -394,43 +439,7 @@ export async function checkAgyHealth(
   const startedAt = Date.now();
   const checkedAt = new Date().toISOString();
 
-  const versionResult = await new Promise<{ ok: boolean; version?: string; error?: string }>(
-    (resolve) => {
-      const child = spawn("agy", ["--version"], {
-        shell: false,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      const outChunks: Buffer[] = [];
-      const errChunks: Buffer[] = [];
-      const timer = setTimeout(() => {
-        try {
-          child.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-        resolve({ ok: false, error: "agy --version timed out" });
-      }, 5000);
-
-      child.stdout.on("data", (c: Buffer) => outChunks.push(c));
-      child.stderr.on("data", (c: Buffer) => errChunks.push(c));
-      child.on("error", (err: Error) => {
-        clearTimeout(timer);
-        resolve({ ok: false, error: err.message });
-      });
-      child.on("close", (code: number | null) => {
-        clearTimeout(timer);
-        if (code === 0) {
-          resolve({ ok: true, version: Buffer.concat(outChunks).toString("utf8").trim() });
-        } else {
-          resolve({
-            ok: false,
-            error: Buffer.concat(errChunks).toString("utf8").trim() || `exit code ${code}`,
-          });
-        }
-      });
-    },
-  );
+  const versionResult = await probeAgyVersion();
 
   if (!versionResult.ok && geminiKey) {
     const cloudModel = resolveCloudGeminiModel(activeModel);

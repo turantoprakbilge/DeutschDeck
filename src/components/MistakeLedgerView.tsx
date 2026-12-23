@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Loader2,
@@ -63,25 +63,34 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
   const [forgeCount, setForgeCount] = useState(5);
   const [forging, setForging] = useState(false);
   const [forgeError, setForgeError] = useState<string | null>(null);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [mList, gList] = await Promise.all([
-        api.listMistakes({ status: statusFilter, subtest: subtestFilter, tag: tagFilter }),
-        api.listGeneratedSets(),
-      ]);
-      setMistakes(Array.isArray(mList) ? mList : []);
-      setGeneratedSets(Array.isArray(gList) ? gList : []);
-    } catch {
-      setMistakes([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadSeqRef = useRef(0);
+  const expandSeqRef = useRef(0);
 
   useEffect(() => {
-    loadData();
+    const seq = loadSeqRef.current + 1;
+    loadSeqRef.current = seq;
+    setLoading(true);
+    Promise.all([
+      api.listMistakes({ status: statusFilter, subtest: subtestFilter, tag: tagFilter }),
+      api.listGeneratedSets(),
+    ])
+      .then(([mList, gList]) => {
+        if (loadSeqRef.current !== seq) return;
+        setMistakes(Array.isArray(mList) ? mList : []);
+        setGeneratedSets(Array.isArray(gList) ? gList : []);
+      })
+      .catch(() => {
+        if (loadSeqRef.current !== seq) return;
+        setMistakes([]);
+      })
+      .finally(() => {
+        if (loadSeqRef.current === seq) setLoading(false);
+      });
+    return () => {
+      if (loadSeqRef.current === seq) {
+        loadSeqRef.current += 1;
+      }
+    };
   }, [statusFilter, subtestFilter, tagFilter]);
 
   const handleExpand = async (questionId: string) => {
@@ -91,9 +100,13 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
     }
     setExpandedId(questionId);
     if (!lookups[questionId]) {
+      const seq = expandSeqRef.current + 1;
+      expandSeqRef.current = seq;
       try {
         const data = await api.getQuestion(questionId);
-        setLookups((prev) => ({ ...prev, [questionId]: data }));
+        if (expandSeqRef.current === seq) {
+          setLookups((prev) => ({ ...prev, [questionId]: data }));
+        }
       } catch {
         // Ignore gracefully
       }
@@ -385,8 +398,12 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               style={{ padding: "0.2rem 0.65rem 0.2rem 0.28rem", gap: "0.4rem" }}
             >
               <img
-                src={assetUrl("art/gollum-riddler.jpg")}
+                src={assetUrl("art/gollum-riddler.webp")}
                 alt="Rätselwächter"
+                width={24}
+                height={24}
+                loading="lazy"
+                decoding="async"
                 style={{
                   width: 24,
                   height: 24,
@@ -451,7 +468,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               const lookup = lookups[m.questionId];
 
               return (
-                <div key={m.questionId} className="card-recessed stack-sm">
+                <div key={m.questionId} className="card-recessed stack-sm offscreen-card">
                   <div className="row-between">
                     <div className="row" style={{ gap: "0.45rem" }}>
                       <span className={`badge ${info.cls}`}>{info.label}</span>

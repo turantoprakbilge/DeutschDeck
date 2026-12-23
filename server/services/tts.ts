@@ -61,6 +61,60 @@ const EL_MP3_SILENT_HEADER = Buffer.from([0xff, 0xfb, 0x90, 0xc4]);
 
 // Lazy cache for quiet silence pause buffers keyed by frame count
 const quietPauseCache = new Map<number, Buffer>();
+const inFlightClips = new Map<string, Promise<AudioMetaWithTimings>>();
+const inFlightAdHoc = new Map<string, Promise<{ filePath: string; mimeType: string }>>();
+const SEGMENT_SYNTHESIS_CONCURRENCY = 3;
+let audioCacheVersion = 0;
+
+export function getAudioCacheVersion(): number {
+  return audioCacheVersion;
+}
+
+async function writeFileAtomic(
+  filePath: string,
+  data: Buffer | string,
+  encoding?: BufferEncoding,
+): Promise<void> {
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  try {
+    if (typeof data === "string") {
+      await fs.promises.writeFile(tmpPath, data, encoding ?? "utf8");
+    } else {
+      await fs.promises.writeFile(tmpPath, data);
+    }
+    await fs.promises.rename(tmpPath, filePath);
+  } catch (err) {
+    try {
+      await fs.promises.unlink(tmpPath);
+    } catch {
+      // ignore temp cleanup failure
+    }
+    throw err;
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+
+  async function run(): Promise<void> {
+    while (true) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => run()));
+  return results;
+}
 
 const MALE_VOICES = new Set<GermanNeuralVoice>([
   "de-DE-FlorianMultilingualNeural",
@@ -212,6 +266,7 @@ export function clearAudioCache(): { deletedFiles: number } {
     }
   }
   quietPauseCache.clear();
+  audioCacheVersion += 1;
   return { deletedFiles };
 }
 
@@ -278,9 +333,15 @@ function makeSilentMp3Frames44k128(pauseMs: number): Buffer {
   return out;
 }
 
-export function getCachedAudioPath(
-  clipId: string,
-): { audioPath: string; metaPath: string; mimeType: string; format: "mp3" | "wav" } | null {
+interface ResolvedCachedAudio {
+  audioPath: string;
+  metaPath: string;
+  mimeType: string;
+  format: "mp3" | "wav";
+  meta: AudioMetaWithTimings | null;
+}
+
+function resolveCachedAudio(clipId: string): ResolvedCachedAudio | null {
   const cacheDir = ensureCacheDir();
   const stem = sanitizeFileStem(clipId);
   const metaPath = path.join(cacheDir, `${stem}.meta.json`);
@@ -289,46 +350,52 @@ export function getCachedAudioPath(
 
   if (!fs.existsSync(metaPath)) return null;
 
+  let parsedMeta: AudioMetaWithTimings | null = null;
   try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as Partial<AudioMeta>;
-    if (meta.format === "wav" && fs.existsSync(wavPath)) {
-      return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav" };
+    parsedMeta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as AudioMetaWithTimings;
+    if (parsedMeta.format === "wav" && fs.existsSync(wavPath)) {
+      return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav", meta: parsedMeta };
     }
-    if (meta.format === "mp3" && fs.existsSync(mp3Path)) {
-      return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3" };
+    if (parsedMeta.format === "mp3" && fs.existsSync(mp3Path)) {
+      return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3", meta: parsedMeta };
     }
   } catch {
     // fall through to extension probe
   }
 
   if (fs.existsSync(mp3Path)) {
-    return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3" };
+    return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3", meta: parsedMeta };
   }
   if (fs.existsSync(wavPath)) {
-    return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav" };
+    return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav", meta: parsedMeta };
   }
   return null;
 }
 
-export function readCachedAudioMeta(clipId: string): AudioMetaWithTimings | null {
-  const cached = getCachedAudioPath(clipId);
-  if (!cached) return null;
-  try {
-    return JSON.parse(fs.readFileSync(cached.metaPath, "utf8")) as AudioMetaWithTimings;
-  } catch {
-    return null;
-  }
+export function getCachedAudioPath(
+  clipId: string,
+): { audioPath: string; metaPath: string; mimeType: string; format: "mp3" | "wav" } | null {
+  const resolved = resolveCachedAudio(clipId);
+  if (!resolved) return null;
+  return {
+    audioPath: resolved.audioPath,
+    metaPath: resolved.metaPath,
+    mimeType: resolved.mimeType,
+    format: resolved.format,
+  };
 }
 
-function removeOtherAudioFormat(stem: string, keepExt: ".mp3" | ".wav"): void {
+export function readCachedAudioMeta(clipId: string): AudioMetaWithTimings | null {
+  return resolveCachedAudio(clipId)?.meta ?? null;
+}
+
+async function removeOtherAudioFormatAsync(stem: string, keepExt: ".mp3" | ".wav"): Promise<void> {
   const other = keepExt === ".mp3" ? ".wav" : ".mp3";
   const otherPath = path.join(getAudioCacheDir(), `${stem}${other}`);
-  if (fs.existsSync(otherPath)) {
-    try {
-      fs.unlinkSync(otherPath);
-    } catch {
-      // ignore cleanup failures
-    }
+  try {
+    await fs.promises.unlink(otherPath);
+  } catch {
+    // ignore ENOENT / cleanup failures
   }
 }
 
@@ -732,14 +799,22 @@ async function synthesizeElevenLabsClip(
     }
   }
 
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => {
+      const voiceId = speakerVoiceIds.get(seg.speaker) ?? ELEVENLABS_VOICE_IDS.Rachel;
+      return synthesizeElevenLabsSegment(seg.text, voiceId, apiKey);
+    },
+  );
+
   const parts: Buffer[] = [];
   const segmentTimings: SegmentTiming[] = [];
   let cumulativeBytes = 0;
 
   for (let i = 0; i < clip.segments.length; i += 1) {
     const seg = clip.segments[i];
-    const voiceId = speakerVoiceIds.get(seg.speaker) ?? ELEVENLABS_VOICE_IDS.Rachel;
-    const segAudio = await synthesizeElevenLabsSegment(seg.text, voiceId, apiKey);
+    const segAudio = segAudios[i];
 
     const startSec = Math.round((cumulativeBytes / EL_MP3_BYTES_PER_SEC) * 100) / 100;
     parts.push(segAudio);
@@ -813,13 +888,22 @@ async function synthesizeOpenAiClip(
     speakerVoices.set(seg.speaker, chosen);
   }
 
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => {
+      const voice = speakerVoices.get(seg.speaker) ?? "coral";
+      return synthesizeOpenAiSegment(seg.text, voice, apiKey);
+    },
+  );
+
   const parts: Buffer[] = [];
   const segmentTimings: SegmentTiming[] = [];
   let cumulativeBytes = 0;
 
-  for (const seg of clip.segments) {
-    const voice = speakerVoices.get(seg.speaker) ?? "coral";
-    const segAudio = await synthesizeOpenAiSegment(seg.text, voice, apiKey);
+  for (let i = 0; i < clip.segments.length; i += 1) {
+    const seg = clip.segments[i];
+    const segAudio = segAudios[i];
     const startSec = Math.round((cumulativeBytes / EL_MP3_BYTES_PER_SEC) * 100) / 100;
     parts.push(segAudio);
     cumulativeBytes += segAudio.length;
@@ -866,12 +950,19 @@ async function synthesizeCustomClip(
   clip: AudioClip,
   options: { url: string; model: string; voice: string },
 ): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => synthesizeCustomSegment(seg.text, options),
+  );
+
   const parts: Buffer[] = [];
   const segmentTimings: SegmentTiming[] = [];
   let cumulativeBytes = 0;
 
-  for (const seg of clip.segments) {
-    const segAudio = await synthesizeCustomSegment(seg.text, options);
+  for (let i = 0; i < clip.segments.length; i += 1) {
+    const seg = clip.segments[i];
+    const segAudio = segAudios[i];
     const startSec = Math.round((cumulativeBytes / EL_MP3_BYTES_PER_SEC) * 100) / 100;
     parts.push(segAudio);
     cumulativeBytes += segAudio.length;
@@ -891,7 +982,7 @@ async function synthesizeCustomClip(
   return { mp3Buffer, durationSeconds, segmentTimings };
 }
 
-function resolveEffectiveProvider(options?: TtsSynthesisOptions): TtsProvider {
+export function resolveEffectiveProvider(options?: TtsSynthesisOptions): TtsProvider {
   const requested = options?.provider ?? "edge";
   if (requested === "gemini" && options?.geminiApiKey) return "gemini";
   if (requested === "elevenlabs" && options?.elevenlabsApiKey) return "elevenlabs";
@@ -900,7 +991,7 @@ function resolveEffectiveProvider(options?: TtsSynthesisOptions): TtsProvider {
   return "edge";
 }
 
-function buildClipCacheKey(
+export function buildClipCacheKey(
   clip: AudioClip,
   provider: TtsProvider,
   options?: TtsSynthesisOptions,
@@ -926,19 +1017,39 @@ function buildClipCacheKey(
   return `${CACHE_KEY_PREFIX}-${sanitizeFileStem(clip.id)}-${hash}`;
 }
 
-export async function synthesizeClip(
+export function synthesizeClip(
   clip: AudioClip,
   options?: TtsSynthesisOptions,
 ): Promise<AudioMetaWithTimings> {
-  const cacheDir = ensureCacheDir();
-  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
   const requestedProvider = resolveEffectiveProvider(options);
   const cacheKey = buildClipCacheKey(clip, requestedProvider, options);
   const cachedMeta = readCachedAudioMeta(clip.id);
   if (cachedMeta && cachedMeta.cacheKey === cacheKey) {
-    return cachedMeta;
+    return Promise.resolve(cachedMeta);
   }
 
+  const inFlightKey = `${clip.id}::${cacheKey}`;
+  const existing = inFlightClips.get(inFlightKey);
+  if (existing) return existing;
+
+  const task = synthesizeClipInternal(clip, options, requestedProvider, cacheKey, cachedMeta).finally(
+    () => {
+      inFlightClips.delete(inFlightKey);
+    },
+  );
+  inFlightClips.set(inFlightKey, task);
+  return task;
+}
+
+async function synthesizeClipInternal(
+  clip: AudioClip,
+  options: TtsSynthesisOptions | undefined,
+  requestedProvider: TtsProvider,
+  cacheKey: string,
+  cachedMeta: AudioMetaWithTimings | null,
+): Promise<AudioMetaWithTimings> {
+  const cacheDir = ensureCacheDir();
+  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
   const stem = sanitizeFileStem(clip.id);
   const metaPath = path.join(cacheDir, `${stem}.meta.json`);
   const voiceIds = Array.from(new Set(clip.segments.map((s) => s.voice)));
@@ -949,8 +1060,8 @@ export async function synthesizeClip(
         clip,
         options.geminiApiKey,
       );
-      removeOtherAudioFormat(stem, ".wav");
-      fs.writeFileSync(path.join(cacheDir, `${stem}.wav`), wavBuffer);
+      await removeOtherAudioFormatAsync(stem, ".wav");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.wav`), wavBuffer);
 
       const meta: AudioMetaWithTimings = {
         clipId: clip.id,
@@ -965,7 +1076,8 @@ export async function synthesizeClip(
         createdAt: new Date().toISOString(),
         segmentTimings,
       };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
       return meta;
     } catch (err) {
       console.warn(
@@ -979,8 +1091,8 @@ export async function synthesizeClip(
         clip,
         options.elevenlabsApiKey,
       );
-      removeOtherAudioFormat(stem, ".mp3");
-      fs.writeFileSync(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
 
       const meta: AudioMetaWithTimings = {
         clipId: clip.id,
@@ -995,7 +1107,8 @@ export async function synthesizeClip(
         createdAt: new Date().toISOString(),
         segmentTimings,
       };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
       return meta;
     } catch (err) {
       console.warn(
@@ -1009,8 +1122,8 @@ export async function synthesizeClip(
         clip,
         options.openaiApiKey,
       );
-      removeOtherAudioFormat(stem, ".mp3");
-      fs.writeFileSync(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
 
       const meta: AudioMetaWithTimings = {
         clipId: clip.id,
@@ -1025,7 +1138,8 @@ export async function synthesizeClip(
         createdAt: new Date().toISOString(),
         segmentTimings,
       };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
       return meta;
     } catch (err) {
       console.warn(
@@ -1040,8 +1154,8 @@ export async function synthesizeClip(
         model: options.customTtsModel?.trim() || "tts-1",
         voice: options.customTtsVoice?.trim() || "alloy",
       });
-      removeOtherAudioFormat(stem, ".mp3");
-      fs.writeFileSync(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
 
       const meta: AudioMetaWithTimings = {
         clipId: clip.id,
@@ -1056,7 +1170,8 @@ export async function synthesizeClip(
         createdAt: new Date().toISOString(),
         segmentTimings,
       };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
       return meta;
     } catch (err) {
       console.warn(
@@ -1072,19 +1187,22 @@ export async function synthesizeClip(
     return cachedMeta;
   }
 
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => {
+      const effectiveRate = seg.rate ?? options?.rate;
+      return synthesizeEdgeSegment(seg.text, seg.voice, effectiveRate, edgeVoiceTier);
+    },
+  );
+
   const parts: Buffer[] = [];
   const segmentTimings: SegmentTiming[] = [];
   let cumulativeBytes = 0;
 
   for (let i = 0; i < clip.segments.length; i += 1) {
     const seg = clip.segments[i];
-    const effectiveRate = seg.rate ?? options?.rate;
-    const segAudio = await synthesizeEdgeSegment(
-      seg.text,
-      seg.voice,
-      effectiveRate,
-      edgeVoiceTier,
-    );
+    const segAudio = segAudios[i];
 
     const startSec = Math.round((cumulativeBytes / MP3_BYTES_PER_SEC) * 100) / 100;
     parts.push(segAudio);
@@ -1111,8 +1229,8 @@ export async function synthesizeClip(
   }
 
   const combined = Buffer.concat(parts);
-  removeOtherAudioFormat(stem, ".mp3");
-  fs.writeFileSync(path.join(cacheDir, `${stem}.mp3`), combined);
+  await removeOtherAudioFormatAsync(stem, ".mp3");
+  await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), combined);
 
   const meta: AudioMetaWithTimings = {
     clipId: clip.id,
@@ -1127,19 +1245,50 @@ export async function synthesizeClip(
     createdAt: new Date().toISOString(),
     segmentTimings,
   };
-  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), "utf8");
+  await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+  audioCacheVersion += 1;
   return meta;
 }
 
-export async function synthesizeAdHocText(
+export function synthesizeAdHocText(
   text: string,
   voice: GermanNeuralVoice,
   rate?: string,
   options?: TtsSynthesisOptions,
 ): Promise<{ filePath: string; mimeType: string }> {
-  const cacheDir = ensureCacheDir();
   const effectiveProvider = resolveEffectiveProvider(options);
   const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
+  const inFlightKey = JSON.stringify([
+    effectiveProvider,
+    edgeVoiceTier,
+    text,
+    voice,
+    rate ?? options?.rate ?? "",
+    options?.customTtsUrl ?? "",
+    options?.customTtsModel ?? "",
+    options?.customTtsVoice ?? "",
+  ]);
+  const existing = inFlightAdHoc.get(inFlightKey);
+  if (existing) return existing;
+
+  const task = synthesizeAdHocTextInternal(text, voice, rate, options, effectiveProvider, edgeVoiceTier).finally(
+    () => {
+      inFlightAdHoc.delete(inFlightKey);
+    },
+  );
+  inFlightAdHoc.set(inFlightKey, task);
+  return task;
+}
+
+async function synthesizeAdHocTextInternal(
+  text: string,
+  voice: GermanNeuralVoice,
+  rate: string | undefined,
+  options: TtsSynthesisOptions | undefined,
+  effectiveProvider: TtsProvider,
+  edgeVoiceTier: EdgeVoiceTier,
+): Promise<{ filePath: string; mimeType: string }> {
+  const cacheDir = ensureCacheDir();
 
   const makeHash = (provider: TtsProvider) =>
     crypto
@@ -1165,7 +1314,7 @@ export async function synthesizeAdHocText(
     if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/wav" };
     try {
       const wav = await synthesizeGeminiAdHoc(text, voice, options.geminiApiKey);
-      fs.writeFileSync(filePath, wav);
+      await writeFileAtomic(filePath, wav);
       return { filePath, mimeType: "audio/wav" };
     } catch (err) {
       console.warn(
@@ -1179,7 +1328,7 @@ export async function synthesizeAdHocText(
     try {
       const voiceId = ELEVENLABS_VOICE_MAP[voice] ?? ELEVENLABS_VOICE_IDS.Rachel;
       const mp3 = await synthesizeElevenLabsSegment(text, voiceId, options.elevenlabsApiKey);
-      fs.writeFileSync(filePath, mp3);
+      await writeFileAtomic(filePath, mp3);
       return { filePath, mimeType: "audio/mpeg" };
     } catch (err) {
       console.warn(
@@ -1193,7 +1342,7 @@ export async function synthesizeAdHocText(
     try {
       const oaVoice = OPENAI_VOICE_MAP[voice] ?? "coral";
       const mp3 = await synthesizeOpenAiSegment(text, oaVoice, options.openaiApiKey);
-      fs.writeFileSync(filePath, mp3);
+      await writeFileAtomic(filePath, mp3);
       return { filePath, mimeType: "audio/mpeg" };
     } catch (err) {
       console.warn(
@@ -1210,7 +1359,7 @@ export async function synthesizeAdHocText(
         model: options.customTtsModel?.trim() || "tts-1",
         voice: options.customTtsVoice?.trim() || "alloy",
       });
-      fs.writeFileSync(filePath, mp3);
+      await writeFileAtomic(filePath, mp3);
       return { filePath, mimeType: "audio/mpeg" };
     } catch (err) {
       console.warn(
@@ -1231,28 +1380,69 @@ export async function synthesizeAdHocText(
     rate ?? options?.rate,
     edgeVoiceTier,
   );
-  fs.writeFileSync(edgeFilePath, audio);
+  await writeFileAtomic(edgeFilePath, audio);
   return { filePath: edgeFilePath, mimeType: "audio/mpeg" };
 }
 
-export function streamAudioWithRange(
+function pipeAudioStream(
+  res: Response,
+  filePath: string,
+  options?: { start: number; end: number },
+): void {
+  const stream = options
+    ? fs.createReadStream(filePath, options)
+    : fs.createReadStream(filePath);
+
+  const cleanup = () => {
+    if (!stream.destroyed) stream.destroy();
+  };
+
+  stream.on("error", () => {
+    cleanup();
+    if (!res.headersSent) {
+      res.status(500).end("Failed to read audio stream.");
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  });
+
+  res.on("close", cleanup);
+  stream.pipe(res);
+}
+
+export async function streamAudioWithRange(
   req: Request,
   res: Response,
   filePath: string,
   mimeType: string,
-): void {
-  const stat = fs.statSync(filePath);
+): Promise<void> {
+  const stat = await fs.promises.stat(filePath);
   const totalSize = stat.size;
+  const etag = `W/"${totalSize.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+  const lastModified = stat.mtime.toUTCString();
   const rangeHeader = req.headers.range;
 
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("Content-Type", mimeType);
   res.setHeader("Cache-Control", "public, max-age=86400");
+  res.setHeader("ETag", etag);
+  res.setHeader("Last-Modified", lastModified);
 
   if (!rangeHeader) {
+    const ifNoneMatch = req.headers["if-none-match"];
+    const ifModifiedSince = req.headers["if-modified-since"];
+    if (
+      (typeof ifNoneMatch === "string" && ifNoneMatch.includes(etag)) ||
+      (typeof ifModifiedSince === "string" &&
+        Date.parse(ifModifiedSince) >= Math.floor(stat.mtimeMs / 1000) * 1000)
+    ) {
+      res.status(304).end();
+      return;
+    }
+
     res.setHeader("Content-Length", totalSize);
     res.status(200);
-    fs.createReadStream(filePath).pipe(res);
+    pipeAudioStream(res, filePath);
     return;
   }
 
@@ -1288,5 +1478,5 @@ export function streamAudioWithRange(
   res.status(206);
   res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
   res.setHeader("Content-Length", chunkSize);
-  fs.createReadStream(filePath, { start, end }).pipe(res);
+  pipeAudioStream(res, filePath, { start, end });
 }

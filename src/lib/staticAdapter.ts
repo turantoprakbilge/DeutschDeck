@@ -88,14 +88,8 @@ import type {
   RealmDetail,
 } from "./api.ts";
 
-export class ApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
+import { ApiError } from "./apiError.ts";
+export { ApiError };
 
 export const STATIC_STORAGE_KEY = "deutschdeck-static-state-v1";
 const LEGACY_STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
@@ -293,21 +287,59 @@ function createDefaultState(): StaticState {
   };
 }
 
-let memoryFallbackState: StaticState | null = null;
+let cachedState: StaticState | null = null;
+let saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let flushListenersAttached = false;
+const SAVE_DEBOUNCE_MS = 250;
+
+function writeStateToStorage(state: StaticState): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage quota full or disabled; keep in memory
+  }
+}
+
+function flushPendingSave(): void {
+  if (saveDebounceTimer !== null) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+  }
+  if (cachedState) {
+    writeStateToStorage(cachedState);
+  }
+}
+
+function ensureFlushListeners(): void {
+  if (flushListenersAttached || typeof window === "undefined") return;
+  flushListenersAttached = true;
+  window.addEventListener("pagehide", flushPendingSave);
+  window.addEventListener("beforeunload", flushPendingSave);
+}
 
 function loadState(): StaticState {
+  if (cachedState) return cachedState;
   const defaults = createDefaultState();
   if (typeof window === "undefined") {
-    return memoryFallbackState ?? defaults;
+    cachedState = defaults;
+    return cachedState;
   }
+  ensureFlushListeners();
   try {
     const raw =
       window.localStorage.getItem(STATIC_STORAGE_KEY) ??
       window.localStorage.getItem(LEGACY_STATIC_STORAGE_KEY);
-    if (!raw) return defaults;
+    if (!raw) {
+      cachedState = defaults;
+      return cachedState;
+    }
     const parsed = JSON.parse(raw) as Partial<StaticState>;
-    if (!parsed || typeof parsed !== "object") return defaults;
-    return {
+    if (!parsed || typeof parsed !== "object") {
+      cachedState = defaults;
+      return cachedState;
+    }
+    cachedState = {
       version: 1,
       profile: {
         ...defaults.profile,
@@ -353,19 +385,28 @@ function loadState(): StaticState {
         ? parsed.generatedSets
         : [],
     };
+    return cachedState;
   } catch {
-    return defaults;
+    cachedState = defaults;
+    return cachedState;
   }
 }
 
-function saveState(state: StaticState): void {
-  memoryFallbackState = state;
+function saveState(state: StaticState, immediate = false): void {
+  cachedState = state;
   if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Storage quota full or disabled; keep in memory
+  ensureFlushListeners();
+  if (immediate) {
+    flushPendingSave();
+    return;
   }
+  if (saveDebounceTimer !== null) {
+    clearTimeout(saveDebounceTimer);
+  }
+  saveDebounceTimer = setTimeout(() => {
+    saveDebounceTimer = null;
+    if (cachedState) writeStateToStorage(cachedState);
+  }, SAVE_DEBOUNCE_MS);
 }
 
 function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
@@ -1606,7 +1647,7 @@ Liefere:
         : current.speakingSessions,
       generatedSets: Array.isArray(raw.generatedSets) ? raw.generatedSets : current.generatedSets,
     };
-    saveState(next);
+    saveState(next, true);
     return { ok: true };
   },
 
@@ -1616,7 +1657,7 @@ Liefere:
     // Preserve theme and AI connection settings across progress resets
     fresh.profile.theme = current.profile.theme;
     fresh.settings = { ...current.settings };
-    saveState(fresh);
+    saveState(fresh, true);
     return { ok: true };
   },
 

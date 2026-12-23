@@ -43,43 +43,43 @@ export const CHARACTER_META: Record<
   { src: string; name: string; role: string; scale: number }
 > = {
   hobbit: {
-    src: assetUrl("art/hobbit-traveler.jpg"),
+    src: assetUrl("art/hobbit-traveler.webp"),
     name: "Pip",
     role: "Fellowship Traveler",
     scale: 1.22,
   },
   wizard: {
-    src: assetUrl("art/wizard-mentor.jpg"),
+    src: assetUrl("art/wizard-mentor.webp"),
     name: "Meister Gandor",
     role: "Local AI Mentor",
     scale: 1.22,
   },
   elf: {
-    src: assetUrl("art/elf-bard.jpg"),
+    src: assetUrl("art/elf-bard.webp"),
     name: "Lirael",
     role: "HD Audio Host",
     scale: 1.22,
   },
   dwarf: {
-    src: assetUrl("art/dwarf-smith.jpg"),
+    src: assetUrl("art/dwarf-smith.webp"),
     name: "Borin",
     role: "Fehlerbuch Smith",
     scale: 1.22,
   },
   ranger: {
-    src: assetUrl("art/ranger-captain.jpg"),
+    src: assetUrl("art/ranger-captain.webp"),
     name: "Aran",
     role: "Prüfungs-Hauptmann",
     scale: 1.22,
   },
   eagle: {
-    src: assetUrl("art/eagle-scribe.jpg"),
+    src: assetUrl("art/eagle-scribe.webp"),
     name: "Gwahir",
     role: "Schreiben Scribe",
     scale: 1.22,
   },
   campfire: {
-    src: assetUrl("art/campfire-duo.jpg"),
+    src: assetUrl("art/campfire-duo.webp"),
     name: "Teerunde",
     role: "Sprechen Studio",
     scale: 1.2,
@@ -91,37 +91,37 @@ export const CHARACTER_META: Record<
     scale: 1.0,
   },
   "elven-queen": {
-    src: assetUrl("art/elven-queen.jpg"),
+    src: assetUrl("art/elven-queen.webp"),
     name: "Galadriel",
     role: "Elven Lady of Rivendell",
     scale: 1.22,
   },
   "elven-archer": {
-    src: assetUrl("art/elven-archer.jpg"),
+    src: assetUrl("art/elven-archer.webp"),
     name: "Legolas",
     role: "Elven Archer · Lesen",
     scale: 1.22,
   },
   "tree-guardian": {
-    src: assetUrl("art/tree-guardian.jpg"),
+    src: assetUrl("art/tree-guardian.webp"),
     name: "Baumbart",
     role: "Tree-Guardian · SB",
     scale: 1.22,
   },
   gollum: {
-    src: assetUrl("art/gollum-riddler.jpg"),
+    src: assetUrl("art/gollum-riddler.webp"),
     name: "Rätselwächter",
     role: "Cave Riddler · Traps",
     scale: 1.22,
   },
   "mordor-tower": {
-    src: assetUrl("art/mordor-tower.jpg"),
+    src: assetUrl("art/mordor-tower.webp"),
     name: "Barad-dûr",
     role: "Mordor Fire Tower",
     scale: 1.22,
   },
   "ring-wraith": {
-    src: assetUrl("art/ring-wraith-scout.jpg"),
+    src: assetUrl("art/ring-wraith-scout.webp"),
     name: "Schattenreiter",
     role: "Timed Exam Boss",
     scale: 1.22,
@@ -297,6 +297,10 @@ export const FellowshipCompanion: React.FC<FellowshipCompanionProps> = ({
           <img
             src={meta.src}
             alt={meta.name}
+            width={size === "xs" ? 42 : size === "sm" ? 58 : size === "md" ? 82 : 108}
+            height={size === "xs" ? 42 : size === "sm" ? 58 : size === "md" ? 82 : 108}
+            loading={size === "lg" ? undefined : "lazy"}
+            decoding="async"
             style={{ transform: `scale(${meta.scale})` }}
           />
         </div>

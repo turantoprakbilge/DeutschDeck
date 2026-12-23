@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Headphones,
@@ -12,10 +12,15 @@ import type { EdgeVoiceTier, GrammarTag, ObjectiveSubtestId, TtsProvider } from 
 import type { ContentSummary } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
-import { WritingStudio } from "./WritingStudio.tsx";
-import { SpeakingStudio } from "./SpeakingStudio.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+
+const WritingStudio = lazy(() =>
+  import("./WritingStudio.tsx").then((m) => ({ default: m.WritingStudio })),
+);
+const SpeakingStudio = lazy(() =>
+  import("./SpeakingStudio.tsx").then((m) => ({ default: m.SpeakingStudio })),
+);
 
 export type StudioTab = "lesen" | "sprachbausteine" | "hoeren" | "schreiben" | "sprechen";
 
@@ -286,9 +291,13 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                         >
                           {!isStandard && (
                             <img
-                              src={assetUrl("art/gollum-riddler.jpg")}
+                              src={assetUrl("art/gollum-riddler.webp")}
                               alt=""
                               aria-hidden="true"
+                              width={20}
+                              height={20}
+                              loading="lazy"
+                              decoding="async"
                               style={{
                                 width: 20,
                                 height: 20,
@@ -388,6 +397,8 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                 key={clip.id}
                 clip={clip}
                 examMode={false}
+                preload="none"
+                className="offscreen-card"
                 ttsProvider={ttsProvider}
                 edgeVoiceTier={edgeVoiceTier}
               />
@@ -401,22 +412,26 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
       {/* SCHREIBEN */}
       {tab === "schreiben" && (
-        <WritingStudio
-          prompts={content?.writingPrompts ?? []}
-          activeModel={activeModel}
-          onToast={onToast}
-          onRefreshDashboard={onRefreshDashboard}
-        />
+        <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
+          <WritingStudio
+            prompts={content?.writingPrompts ?? []}
+            activeModel={activeModel}
+            onToast={onToast}
+            onRefreshDashboard={onRefreshDashboard}
+          />
+        </Suspense>
       )}
 
       {/* SPRECHEN */}
       {tab === "sprechen" && (
-        <SpeakingStudio
-          scenarios={content?.speakingScenarios ?? []}
-          activeModel={activeModel}
-          onToast={onToast}
-          onRefreshDashboard={onRefreshDashboard}
-        />
+        <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
+          <SpeakingStudio
+            scenarios={content?.speakingScenarios ?? []}
+            activeModel={activeModel}
+            onToast={onToast}
+            onRefreshDashboard={onRefreshDashboard}
+          />
+        </Suspense>
       )}
     </div>
   );

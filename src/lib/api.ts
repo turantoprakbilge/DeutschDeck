@@ -33,7 +33,8 @@ import type {
   WritingPrompt,
   WritingSubmission,
 } from "../../shared/types.ts";
-import { ApiError, staticApi } from "./staticAdapter.ts";
+import { ApiError } from "./apiError.ts";
+import { assetUrl } from "./assets.ts";
 
 export { ApiError };
 
@@ -41,6 +42,16 @@ export const IS_STATIC_MODE =
   import.meta.env.VITE_STATIC_MODE === "true" ||
   (typeof window !== "undefined" &&
     !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname));
+
+type StaticApiModule = typeof import("./staticAdapter.ts")["staticApi"];
+let staticApiPromise: Promise<StaticApiModule> | null = null;
+
+function loadStaticApi(): Promise<StaticApiModule> {
+  if (!staticApiPromise) {
+    staticApiPromise = import("./staticAdapter.ts").then((m) => m.staticApi);
+  }
+  return staticApiPromise;
+}
 
 /* Extended API Response Types */
 
@@ -429,7 +440,16 @@ const serverApi = {
     sessionId: string;
     candidateText: string;
     part?: 1 | 2 | 3;
-  }) => {
+  }): Promise<{
+    session: SpeakingSession;
+    reply: {
+      speaker: "examiner" | "partner";
+      text: string;
+      voice?: GermanNeuralVoice;
+      hintDe?: string;
+      part?: 1 | 2 | 3;
+    };
+  }> => {
     const res = await requestJson<{
       session: SpeakingSession;
       reply?: {
@@ -468,7 +488,50 @@ const serverApi = {
     ),
 };
 
-export const api = IS_STATIC_MODE ? staticApi : serverApi;
+const lazyStaticApi: typeof serverApi = {
+  getHealth: () => loadStaticApi().then((s) => s.getHealth()),
+  getAiStatus: () => loadStaticApi().then((s) => s.getAiStatus()),
+  testAi: () => loadStaticApi().then((s) => s.testAi()),
+  askMentor: (body) => loadStaticApi().then((s) => s.askMentor(body)),
+  getContentSummary: () => loadStaticApi().then((s) => s.getContentSummary()),
+  getExam: (id) => loadStaticApi().then((s) => s.getExam(id)),
+  getDrill: (id) => loadStaticApi().then((s) => s.getDrill(id)),
+  getQuestion: (id) => loadStaticApi().then((s) => s.getQuestion(id)),
+  getRealmDetail: (id) => loadStaticApi().then((s) => s.getRealmDetail(id)),
+  getDashboard: () => loadStaticApi().then((s) => s.getDashboard()),
+  patchProfile: (patch) => loadStaticApi().then((s) => s.patchProfile(patch)),
+  exportBackup: () => loadStaticApi().then((s) => s.exportBackup()),
+  importBackup: (payload) => loadStaticApi().then((s) => s.importBackup(payload)),
+  resetProgress: () => loadStaticApi().then((s) => s.resetProgress()),
+  getDailyQuest: () => loadStaticApi().then((s) => s.getDailyQuest()),
+  answerDailyQuest: (body) => loadStaticApi().then((s) => s.answerDailyQuest(body)),
+  submitAttempt: (body) => loadStaticApi().then((s) => s.submitAttempt(body)),
+  listExamSessions: () => loadStaticApi().then((s) => s.listExamSessions()),
+  createExamSession: (body) => loadStaticApi().then((s) => s.createExamSession(body)),
+  getExamSession: (id) => loadStaticApi().then((s) => s.getExamSession(id)),
+  updateExamSession: (id, patch) => loadStaticApi().then((s) => s.updateExamSession(id, patch)),
+  submitExamSession: (id, body) => loadStaticApi().then((s) => s.submitExamSession(id, body)),
+  listMistakes: (filters) => loadStaticApi().then((s) => s.listMistakes(filters)),
+  deleteMistake: (questionId) => loadStaticApi().then((s) => s.deleteMistake(questionId)),
+  listGeneratedSets: () => loadStaticApi().then((s) => s.listGeneratedSets()),
+  getGeneratedSet: (id) => loadStaticApi().then((s) => s.getGeneratedSet(id)),
+  generateFollowup: (body) => loadStaticApi().then((s) => s.generateFollowup(body)),
+  generatePractice: (body) => loadStaticApi().then((s) => s.generatePractice(body)),
+  getAudioUrl: (clipId) => assetUrl(`audio/${encodeURIComponent(clipId)}.mp3`),
+  getAudioMeta: (clipId) => loadStaticApi().then((s) => s.getAudioMeta(clipId)),
+  speakText: (body) => loadStaticApi().then((s) => s.speakText(body)),
+  clearAudioCache: () => loadStaticApi().then((s) => s.clearAudioCache()),
+  prefetchAudio: (limit) => loadStaticApi().then((s) => s.prefetchAudio(limit)),
+  explainMistake: (body) => loadStaticApi().then((s) => s.explainMistake(body)),
+  listWritingSubmissions: () => loadStaticApi().then((s) => s.listWritingSubmissions()),
+  gradeWriting: (body) => loadStaticApi().then((s) => s.gradeWriting(body)),
+  listSpeakingSessions: () => loadStaticApi().then((s) => s.listSpeakingSessions()),
+  createSpeakingSession: (body) => loadStaticApi().then((s) => s.createSpeakingSession(body)),
+  speakingTurn: (body) => loadStaticApi().then((s) => s.speakingTurn(body)),
+  evaluateSpeaking: (body) => loadStaticApi().then((s) => s.evaluateSpeaking(body)),
+};
+
+export const api = IS_STATIC_MODE ? lazyStaticApi : serverApi;
 
 export function speakGermanInBrowser(
   text: string,

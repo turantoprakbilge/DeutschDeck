@@ -37,19 +37,23 @@ function getRealmMastery(
   return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
 }
 
-/** Smooth winding path across all 8 realms inside 1200×340 viewBox */
+/** Precomputed projections and smooth winding path across all 8 realms inside 1200×340 viewBox */
+const PROJECTED_REALMS = REALMS.map((r) => projectRealm(r));
+const PROJECTED_BY_ID = new Map(REALMS.map((r, i) => [r.id, PROJECTED_REALMS[i]]));
+
 function buildRoadPath(): string {
-  if (REALMS.length === 0) return "";
-  const pts = REALMS.map((r) => projectRealm(r));
-  let d = `M ${pts[0].cx} ${pts[0].cy}`;
-  for (let i = 1; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const curr = pts[i];
+  if (PROJECTED_REALMS.length === 0) return "";
+  let d = `M ${PROJECTED_REALMS[0].cx} ${PROJECTED_REALMS[0].cy}`;
+  for (let i = 1; i < PROJECTED_REALMS.length; i++) {
+    const prev = PROJECTED_REALMS[i - 1];
+    const curr = PROJECTED_REALMS[i];
     const midX = Math.round((prev.cx + curr.cx) / 2);
     d += ` C ${midX} ${prev.cy}, ${midX} ${curr.cy}, ${curr.cx} ${curr.cy}`;
   }
   return d;
 }
+
+const ROAD_PATH = buildRoadPath();
 
 export const MiddleEarthMap: React.FC<MiddleEarthMapProps> = ({
   currentRealmId,
@@ -60,11 +64,11 @@ export const MiddleEarthMap: React.FC<MiddleEarthMapProps> = ({
   onSelectRealm,
 }) => {
   const isMordor = theme === "moria";
-  const roadPath = buildRoadPath();
+  const roadPath = ROAD_PATH;
   const activeRealm =
     REALMS.find((r) => r.id === (selectedRealmId ?? currentRealmId)) ?? REALMS[0];
-  const activePos = projectRealm(activeRealm);
-  const realm8Pos = projectRealm(REALMS[REALMS.length - 1]);
+  const activePos = PROJECTED_BY_ID.get(activeRealm.id) ?? projectRealm(activeRealm);
+  const realm8Pos = PROJECTED_REALMS[PROJECTED_REALMS.length - 1];
 
   return (
     <div
@@ -313,7 +317,7 @@ export const MiddleEarthMap: React.FC<MiddleEarthMapProps> = ({
             <circle cx="0" cy="0" r="27" fill="url(#eyeBeaconGlow)" className="anim-beacon-halo" />
             <circle cx="0" cy="0" r="21" fill="#181113" stroke="#F5A623" strokeWidth="2.5" />
             <image
-              href={assetUrl("art/mordor-tower.jpg")}
+              href={assetUrl("art/mordor-tower.webp")}
               x="-24"
               y="-24"
               width="48"
@@ -325,8 +329,8 @@ export const MiddleEarthMap: React.FC<MiddleEarthMapProps> = ({
         )}
 
         {/* Interactive Realm Medallions */}
-        {REALMS.map((realm) => {
-          const { cx, cy, isHigh } = projectRealm(realm);
+        {REALMS.map((realm, realmIdx) => {
+          const { cx, cy, isHigh } = PROJECTED_REALMS[realmIdx];
           const isCurrent = realm.id === currentRealmId;
           const isSelected = realm.id === selectedRealmId;
           const isUnlocked = unlockedRealmIds.includes(realm.id) || realm.id === 1;
@@ -520,7 +524,7 @@ export const MiddleEarthMap: React.FC<MiddleEarthMapProps> = ({
                 strokeWidth="3"
               />
               <image
-                href={assetUrl("art/hobbit-traveler.jpg")}
+                href={assetUrl("art/hobbit-traveler.webp")}
                 x="-21"
                 y="-21"
                 width="42"

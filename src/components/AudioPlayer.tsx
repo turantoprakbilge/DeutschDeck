@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ChevronDown,
@@ -24,6 +24,8 @@ interface AudioPlayerProps {
   highlightQuote?: string | null;
   forceTranscriptOpen?: boolean;
   compact?: boolean;
+  preload?: "none" | "metadata" | "auto";
+  className?: string;
   ttsProvider?: TtsProvider;
   edgeVoiceTier?: EdgeVoiceTier;
 }
@@ -54,13 +56,19 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   highlightQuote = null,
   forceTranscriptOpen = false,
   compact = false,
+  preload,
+  className,
   ttsProvider = "edge",
   edgeVoiceTier = "multilingual_hd",
 }) => {
   const { isStandard } = useThemeStyle();
   const effectiveLimit = playLimit ?? clip.playLimitExam;
+  const effectivePreload = preload ?? (examMode ? "metadata" : "none");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playStartedForRunRef = useRef(false);
+  const metaRequestedForClipRef = useRef<string | null>(null);
+  const activeClipIdRef = useRef(clip.id);
+  const lastTimeUpdateRef = useRef(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -80,8 +88,38 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setLocalPlays(playsUsed);
   }, [playsUsed]);
 
-  // Reset when clip changes
+  const fetchMetaLazily = useCallback(() => {
+    if (examMode) return;
+    if (metaRequestedForClipRef.current === clip.id) return;
+    const requestedClipId = clip.id;
+    metaRequestedForClipRef.current = requestedClipId;
+    api
+      .getAudioMeta(requestedClipId)
+      .then((meta) => {
+        if (activeClipIdRef.current !== requestedClipId) return;
+        if (meta?.provider) {
+          setResolvedProvider(meta.provider);
+        }
+        if (meta?.segmentTimings && meta.segmentTimings.length > 0) {
+          setTimings(meta.segmentTimings);
+        }
+        if (meta?.durationSeconds && meta.durationSeconds > 0) {
+          setDuration((prev) => (prev > 0 ? prev : meta.durationSeconds));
+        }
+      })
+      .catch(() => {
+        // Allow retry if user opens/plays again after a transient error
+        if (metaRequestedForClipRef.current === requestedClipId) {
+          metaRequestedForClipRef.current = null;
+        }
+      });
+  }, [clip.id, examMode]);
+
+  // Reset when clip changes (lazy-fetch /meta only on play, transcript open, or forced open)
   useEffect(() => {
+    activeClipIdRef.current = clip.id;
+    metaRequestedForClipRef.current = null;
+    lastTimeUpdateRef.current = 0;
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -89,29 +127,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setTimings(null);
     playStartedForRunRef.current = false;
 
-    let cancelled = false;
-    if (!examMode) {
-      api
-        .getAudioMeta(clip.id)
-        .then((meta) => {
-          if (!cancelled && meta?.provider) {
-            setResolvedProvider(meta.provider);
-          }
-          if (!cancelled && meta?.segmentTimings && meta.segmentTimings.length > 0) {
-            setTimings(meta.segmentTimings);
-          }
-          if (!cancelled && meta?.durationSeconds && meta.durationSeconds > 0) {
-            setDuration((prev) => (prev > 0 ? prev : meta.durationSeconds));
-          }
-        })
-        .catch(() => {
-          // Graceful: player still works without metadata timings
-        });
+    if (forceTranscriptOpen && !examMode) {
+      fetchMetaLazily();
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [clip.id, examMode]);
+  }, [clip.id, examMode, forceTranscriptOpen, fetchMetaLazily]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -121,17 +140,33 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   const limitReached = examMode && localPlays >= effectiveLimit && !isPlaying;
 
+  const transcriptSegments = useMemo(() => {
+    if (clip.segments.length > 0) return clip.segments;
+    if (timings && timings.length > 0) {
+      return timings.map((t) => ({
+        speaker: t.speaker ?? "Speaker",
+        voice: (t as unknown as { voice?: AudioClip["segments"][number]["voice"] }).voice ?? "de-DE-FlorianMultilingualNeural",
+        text: (t as unknown as { text?: string }).text ?? "",
+      }));
+    }
+    return [];
+  }, [clip.segments, timings]);
+
+  const hasTranscript =
+    transcriptSegments.length > 0 || (clip.segmentCount ?? 0) > 0;
+
   // Compute active segment index for synced karaoke transcript highlight
   const activeSegmentIndex = useMemo(() => {
-    if (!clip.segments.length || currentTime <= 0.05) return -1;
+    const segCount = timings?.length || transcriptSegments.length;
+    if (!segCount || currentTime <= 0.05) return -1;
     if (timings && timings.length > 0) {
-      const match = timings.find((t) => currentTime >= t.startSec && currentTime < t.endSec);
-      if (match) return match.index;
+      const matchIdx = timings.findIndex((t) => currentTime >= t.startSec && currentTime < t.endSec);
+      if (matchIdx >= 0) return matchIdx;
       if (currentTime >= timings[timings.length - 1].endSec) return timings.length - 1;
       return 0;
     }
     if (duration <= 0) return -1;
-    const lengths = clip.segments.map((s) => Math.max(12, s.text.length));
+    const lengths = transcriptSegments.map((s) => Math.max(12, s.text.length));
     const totalLen = lengths.reduce((a, b) => a + b, 0);
     const ratio = Math.min(0.999, currentTime / duration);
     let acc = 0;
@@ -139,8 +174,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       acc += lengths[i] / totalLen;
       if (ratio <= acc) return i;
     }
-    return clip.segments.length - 1;
-  }, [clip.segments, currentTime, duration, timings]);
+    return transcriptSegments.length - 1;
+  }, [transcriptSegments, currentTime, duration, timings]);
 
   const handleTogglePlay = async () => {
     const el = audioRef.current;
@@ -154,6 +189,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     if (limitReached) return;
 
+    fetchMetaLazily();
     setIsLoading(true);
     try {
       el.playbackRate = examMode ? 1.0 : speed;
@@ -196,16 +232,32 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const qualityBadge = getQualityBadge(resolvedProvider, edgeVoiceTier);
 
   return (
-    <div className="audio-player" role="region" aria-label={`Audio: ${clip.title}`}>
+    <div
+      className={className ? `audio-player ${className}` : "audio-player"}
+      role="region"
+      aria-label={`Audio: ${clip.title}`}
+    >
       <audio
         ref={audioRef}
         src={audioSrc}
-        preload="metadata"
+        preload={effectivePreload}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
         }}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const t = e.currentTarget.currentTime;
+          const d = e.currentTarget.duration;
+          const now = performance.now();
+          if (
+            t === 0 ||
+            (Number.isFinite(d) && t >= d) ||
+            now - lastTimeUpdateRef.current >= 250
+          ) {
+            lastTimeUpdateRef.current = now;
+            setCurrentTime(t);
+          }
+        }}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => {
@@ -231,7 +283,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           ) : (
             <div className="audio-host-avatar">
               <div className={`audio-host-circle ${isPlaying ? "anim-float" : ""}`}>
-                <img src={assetUrl("art/elf-bard.jpg")} alt="Lirael Audio Host" />
+                <img
+                  src={assetUrl("art/elf-bard.webp")}
+                  alt="Lirael Audio Host"
+                  width={48}
+                  height={48}
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
               {isPlaying && (
                 <div className="music-notes-layer" aria-hidden="true">
@@ -391,14 +450,24 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       )}
 
       {/* Collapsible Live Synced Karaoke Transcript (Study Mode ONLY) */}
-      {!examMode && clip.segments.length > 0 && (
-        <details className="scriptorium-details" open={forceTranscriptOpen}>
+      {!examMode && hasTranscript && (
+        <details
+          className="scriptorium-details"
+          open={forceTranscriptOpen ? true : undefined}
+          onToggle={(e) => {
+            if (e.currentTarget.open) fetchMetaLazily();
+          }}
+        >
           <summary>
             <span>Transkript anzeigen (Live karaoke sync)</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="details-body stack-sm">
-            {clip.segments.map((seg, idx) => {
+            {transcriptSegments.length === 0 ? (
+              <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
+                Loading transcript timings…
+              </p>
+            ) : transcriptSegments.map((seg, idx) => {
               const isActive = idx === activeSegmentIndex;
               const isQuoteMatch =
                 highlightQuote &&

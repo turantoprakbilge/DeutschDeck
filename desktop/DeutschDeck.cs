@@ -47,6 +47,8 @@ namespace DeutschDeckDesktop
         private static ToolStripMenuItem _openServerLogMenuItem = null;
         private static Process _serverProcess = null;
         private static readonly object _serverLock = new object();
+        private static readonly object _logLock = new object();
+        private static readonly object _iconLock = new object();
         private static TcpListener _staticListener = null;
         private static Thread _staticServerThread = null;
         private static Thread _iconThread = null;
@@ -877,9 +879,20 @@ namespace DeutschDeckDesktop
 
                     FileInfo fi = new FileInfo(target);
                     long fileLength = fi.Length;
-                    string cacheHeader = rel.StartsWith("assets" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        ? "Cache-Control: public, max-age=31536000, immutable\r\n"
-                        : "Cache-Control: no-cache\r\n";
+                    string cacheHeader;
+                    if (rel.StartsWith("assets" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cacheHeader = "Cache-Control: public, max-age=31536000, immutable\r\n";
+                    }
+                    else if (rel.StartsWith("art" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                             rel.StartsWith("audio" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cacheHeader = "Cache-Control: public, max-age=604800\r\n";
+                    }
+                    else
+                    {
+                        cacheHeader = "Cache-Control: no-cache\r\n";
+                    }
 
                     long start = 0;
                     long end = fileLength - 1;
@@ -1228,55 +1241,66 @@ namespace DeutschDeckDesktop
 
         private static void StartTaskbarIconWatcher()
         {
-            if (_iconThread != null) return;
-            _iconThread = new Thread((ThreadStart)delegate
+            lock (_iconLock)
             {
-                try
+                if (_iconThread != null && _iconThread.IsAlive) return;
+                _iconThread = new Thread((ThreadStart)delegate
                 {
-                    string icoFile = Path.Combine(_logDir, "deutschdeck.ico");
-                    byte[] icoBytes = GetEmbeddedIcoBytes();
-                    if (icoBytes != null)
+                    try
                     {
-                        bool needWrite = !File.Exists(icoFile);
-                        if (!needWrite)
+                        string icoFile = Path.Combine(_logDir, "deutschdeck.ico");
+                        byte[] icoBytes = GetEmbeddedIcoBytes();
+                        if (icoBytes != null)
                         {
-                            try { needWrite = new FileInfo(icoFile).Length != icoBytes.Length; } catch { needWrite = true; }
-                        }
-                        if (needWrite) File.WriteAllBytes(icoFile, icoBytes);
-                    }
-                    if (!File.Exists(icoFile)) return;
-
-                    IntPtr hBig = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
-                    IntPtr hSmall = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
-                    if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
-
-                    int ticks = 0;
-                    while (_running)
-                    {
-                        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
-                        {
-                            StringBuilder sb = new StringBuilder(128);
-                            GetWindowText(hWnd, sb, sb.Capacity);
-                            string title = sb.ToString();
-                            if (title.StartsWith("DeutschDeck", StringComparison.OrdinalIgnoreCase))
+                            bool needWrite = !File.Exists(icoFile);
+                            if (!needWrite)
                             {
-                                if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
-                                if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
+                                try { needWrite = new FileInfo(icoFile).Length != icoBytes.Length; } catch { needWrite = true; }
                             }
-                            return true;
-                        }, IntPtr.Zero);
-                        ticks++;
-                        Thread.Sleep(ticks < 10 ? 750 : 3500);
+                            if (needWrite) File.WriteAllBytes(icoFile, icoBytes);
+                        }
+                        if (!File.Exists(icoFile)) return;
+
+                        IntPtr hBig = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
+                        IntPtr hSmall = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
+                        if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
+
+                        int ticks = 0;
+                        bool applied = false;
+                        while (_running && !applied && ticks < 40)
+                        {
+                            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                            {
+                                StringBuilder sb = new StringBuilder(128);
+                                GetWindowText(hWnd, sb, sb.Capacity);
+                                string title = sb.ToString();
+                                if (title.StartsWith("DeutschDeck", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
+                                    if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
+                                    applied = true;
+                                }
+                                return true;
+                            }, IntPtr.Zero);
+                            if (applied) break;
+                            ticks++;
+                            Thread.Sleep(ticks < 10 ? 750 : 1500);
+                        }
                     }
-                }
-                catch { }
-            });
-            _iconThread.IsBackground = true;
-            _iconThread.Start();
+                    catch { }
+                    finally
+                    {
+                        lock (_iconLock) { _iconThread = null; }
+                    }
+                });
+                _iconThread.IsBackground = true;
+                _iconThread.Start();
+            }
         }
 
         private static void LaunchAppWindow(string url)
         {
+            StartTaskbarIconWatcher();
             string edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
             if (!File.Exists(edgePath))
             {
@@ -1554,35 +1578,84 @@ namespace DeutschDeckDesktop
 
         private static void LogApp(string line)
         {
-            try
+            lock (_logLock)
             {
-                File.AppendAllText(_appLogFile, DateTime.Now.ToString("s") + " " + line + Environment.NewLine);
+                try
+                {
+                    File.AppendAllText(_appLogFile, DateTime.Now.ToString("s") + " " + line + Environment.NewLine);
+                }
+                catch { }
             }
-            catch { }
         }
 
         private static void AppendServerLog(string line)
         {
-            try
+            lock (_logLock)
             {
-                File.AppendAllText(_serverLogFile, line + Environment.NewLine);
+                try
+                {
+                    File.AppendAllText(_serverLogFile, line + Environment.NewLine);
+                }
+                catch { }
             }
-            catch { }
         }
 
         private static string ReadTail(string filePath, int lineCount)
         {
             try
             {
-                if (!File.Exists(filePath)) return "(no log file)";
-                string[] lines = File.ReadAllLines(filePath);
-                int start = Math.Max(0, lines.Length - lineCount);
-                StringBuilder sb = new StringBuilder();
-                for (int i = start; i < lines.Length; i++)
+                if (!File.Exists(filePath) || lineCount <= 0) return "(no log file)";
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
-                    sb.AppendLine(lines[i]);
+                    if (fs.Length == 0) return "";
+                    const int chunkSize = 4096;
+                    long pos = fs.Length;
+                    int newlineCount = 0;
+                    List<byte[]> chunks = new List<byte[]>();
+                    byte[] scratch = new byte[chunkSize];
+
+                    while (pos > 0 && newlineCount <= lineCount)
+                    {
+                        int toRead = (int)Math.Min(chunkSize, pos);
+                        pos -= toRead;
+                        fs.Seek(pos, SeekOrigin.Begin);
+                        int read = fs.Read(scratch, 0, toRead);
+                        if (read <= 0) break;
+                        byte[] copy = new byte[read];
+                        Buffer.BlockCopy(scratch, 0, copy, 0, read);
+                        chunks.Add(copy);
+                        for (int i = read - 1; i >= 0; i--)
+                        {
+                            if (copy[i] == (byte)'\n')
+                            {
+                                newlineCount++;
+                                if (newlineCount > lineCount) break;
+                            }
+                        }
+                    }
+
+                    int total = 0;
+                    for (int i = 0; i < chunks.Count; i++) total += chunks[i].Length;
+                    byte[] combined = new byte[total];
+                    int offset = 0;
+                    for (int i = chunks.Count - 1; i >= 0; i--)
+                    {
+                        Buffer.BlockCopy(chunks[i], 0, combined, offset, chunks[i].Length);
+                        offset += chunks[i].Length;
+                    }
+
+                    string text = Encoding.UTF8.GetString(combined);
+                    string[] lines = text.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
+                    int end = lines.Length;
+                    while (end > 0 && lines[end - 1].Length == 0) end--;
+                    int start = Math.Max(0, end - lineCount);
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = start; i < end; i++)
+                    {
+                        sb.AppendLine(lines[i]);
+                    }
+                    return sb.ToString().Trim();
                 }
-                return sb.ToString().Trim();
             }
             catch
             {

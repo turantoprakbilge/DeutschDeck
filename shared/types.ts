@@ -113,6 +113,7 @@ export interface AudioClip {
   prepSeconds: number;
   region: DachRegion;
   segments: AudioSegment[];
+  segmentCount?: number;
 }
 
 export interface TextOption {

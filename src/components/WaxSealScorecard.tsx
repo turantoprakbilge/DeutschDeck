@@ -318,7 +318,7 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
             </div>
           ) : (
             mistakes.map((item) => (
-              <article key={item.question.id} className="card stack-sm">
+              <article key={item.question.id} className="card stack-sm offscreen-card">
                 <div className="row-between">
                   <div className="row">
                     <span className="badge mono">#{item.question.number}</span>

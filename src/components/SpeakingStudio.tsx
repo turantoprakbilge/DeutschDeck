@@ -40,10 +40,27 @@ interface SpeechRecognitionInstance {
   continuous: boolean;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
   onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((ev: { error: string }) => void) | null;
   onend: (() => void) | null;
 }
+
+const PrepTimer: React.FC<{ initialSeconds?: number }> = React.memo(({ initialSeconds = 1200 }) => {
+  const [seconds, setSeconds] = useState(initialSeconds);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  return (
+    <span className="exam-timer" style={{ fontSize: "var(--text-sm)" }}>
+      <Clock size={14} /> {formatDuration(seconds)}
+    </span>
+  );
+});
+PrepTimer.displayName = "PrepTimer";
 
 export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   scenarios,
@@ -57,7 +74,6 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   const [selectedCard, setSelectedCard] = useState<"A" | "B">("A");
   const [part, setPart] = useState<1 | 2 | 3>(1);
   const [prepMode, setPrepMode] = useState(false);
-  const [prepSeconds, setPrepSeconds] = useState(1200);
   const [prepNotes, setPrepNotes] = useState("");
 
   const [session, setSession] = useState<SpeakingSession | null>(null);
@@ -72,6 +88,8 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   const [speakingAudio, setSpeakingAudio] = useState(false);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
 
   const scenario = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
@@ -81,16 +99,53 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   }, [scenarios, selectedId]);
 
   useEffect(() => {
-    if (!prepMode) return;
-    const t = window.setInterval(() => setPrepSeconds((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(t);
-  }, [prepMode]);
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          if (recognitionRef.current.abort) recognitionRef.current.abort();
+          else recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+        recognitionRef.current = null;
+      }
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+        activeAudioRef.current.src = "";
+        activeAudioRef.current = null;
+      }
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [session?.turns.length]);
 
+  const cleanupActiveAudio = () => {
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current.src = "";
+      activeAudioRef.current = null;
+    }
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+  };
+
   const playPartnerVoice = async (text: string, voice?: string) => {
+    cleanupActiveAudio();
     setSpeakingAudio(true);
     if (IS_STATIC_MODE) {
       const started = speakGermanInBrowser(text, {
@@ -103,16 +158,27 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
       const blob = await api.speakText({ text, voice });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      activeAudioRef.current = audio;
+      activeObjectUrlRef.current = url;
       audio.onended = () => {
         setSpeakingAudio(false);
-        URL.revokeObjectURL(url);
+        if (activeObjectUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeObjectUrlRef.current = null;
+        }
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
       };
       audio.onerror = () => {
         setSpeakingAudio(false);
-        URL.revokeObjectURL(url);
+        if (activeObjectUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeObjectUrlRef.current = null;
+        }
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
       };
       await audio.play();
     } catch {
+      cleanupActiveAudio();
       setSpeakingAudio(false);
     }
   };
@@ -314,9 +380,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
         <section className="card stack-sm" style={{ borderColor: "var(--accent-gold)" }}>
           <div className="row-between">
             <h3 style={{ fontSize: "var(--text-base)" }}>Vorbereitungszeit (Preparation Notepad)</h3>
-            <span className="exam-timer" style={{ fontSize: "var(--text-sm)" }}>
-              <Clock size={14} /> {formatDuration(prepSeconds)}
-            </span>
+            <PrepTimer initialSeconds={1200} />
           </div>
           <textarea
             lang="de"

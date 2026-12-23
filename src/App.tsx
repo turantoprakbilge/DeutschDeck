@@ -7,6 +7,7 @@ import {
   Compass,
   Flame,
   Map,
+  Monitor,
   Moon,
   ScrollText,
   Settings,
@@ -25,6 +26,12 @@ import {
 } from "./lib/api.ts";
 import { assetUrl } from "./lib/assets.ts";
 import { useThemeStyle } from "./lib/themeStyle.tsx";
+import {
+  AMBIENT_CHANGE_EVENT,
+  loadAmbientConfig,
+  type AmbientConfig,
+} from "./lib/ambientConfig.ts";
+import { computeDaysUntil } from "./lib/cheatSheetProgress.ts";
 import { BeaconFlame } from "./components/Icons.tsx";
 import { ThemeAtmosphere } from "./components/ThemeAtmosphere.tsx";
 import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
@@ -46,6 +53,9 @@ const MistakeLedgerView = lazy(() =>
 );
 const CheatSheetView = lazy(() =>
   import("./components/cheatSheet/CheatSheetView.tsx").then((m) => ({ default: m.CheatSheetView })),
+);
+const ScreenDeckOverlay = lazy(() =>
+  import("./components/cheatSheet/ScreenDeckOverlay.tsx").then((m) => ({ default: m.ScreenDeckOverlay })),
 );
 const SettingsDialog = lazy(() =>
   import("./components/SettingsDialog.tsx").then((m) => ({ default: m.SettingsDialog })),
@@ -96,8 +106,15 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsEverOpened, setSettingsEverOpened] = useState(false);
   const [runnerEverOpened, setRunnerEverOpened] = useState(false);
+  const [ambientConfig, setAmbientConfig] = useState<AmbientConfig>(loadAmbientConfig);
+  const [ambientOpen, setAmbientOpen] = useState(() =>
+    typeof window !== "undefined" && window.location.hash.replace("#", "").trim().toLowerCase() === "ambient",
+  );
+  const [ambientAuto, setAmbientAuto] = useState(false);
+  const [ambientEverOpened, setAmbientEverOpened] = useState(ambientOpen);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastTimersRef = useRef<Set<number>>(new Set());
+  const idleTimerRef = useRef<number | null>(null);
 
   // Shared Practice Runner Modal State
   const [runnerState, setRunnerState] = useState<{
@@ -118,6 +135,69 @@ export const App: React.FC = () => {
     setSettingsEverOpened(true);
     setSettingsOpen(true);
   }, []);
+
+  const openAmbient = useCallback((isAuto = false) => {
+    setAmbientEverOpened(true);
+    setAmbientAuto(isAuto);
+    setAmbientOpen(true);
+  }, []);
+
+  // Sync Ambient / OLED config changes from SettingsDialog
+  useEffect(() => {
+    const onCfg = (e: Event) => {
+      const ce = e as CustomEvent<AmbientConfig>;
+      if (ce.detail) setAmbientConfig(ce.detail);
+      else setAmbientConfig(loadAmbientConfig());
+    };
+    window.addEventListener(AMBIENT_CHANGE_EVENT, onCfg);
+    return () => window.removeEventListener(AMBIENT_CHANGE_EVENT, onCfg);
+  }, []);
+
+  // Global idle detector -> automatically launches OLED-safe B1 Screen-Deck inside DeutschDeck
+  useEffect(() => {
+    if (!ambientConfig.idleEnabled || ambientOpen) return;
+    if (ambientConfig.skipDuringExam && view === "exams") return;
+
+    const ms = Math.max(1, ambientConfig.idleMinutes) * 60_000;
+    const arm = () => {
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        if (!document.hidden) openAmbient(true);
+      }, ms);
+    };
+
+    arm();
+    const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"];
+    for (const ev of events) window.addEventListener(ev, arm, { passive: true });
+    return () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      for (const ev of events) window.removeEventListener(ev, arm);
+    };
+  }, [ambientConfig, ambientOpen, view, openAmbient]);
+
+  // Ctrl+Shift+A shortcut & #ambient hash trigger
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        openAmbient(false);
+      }
+    };
+    const onHashAmbient = () => {
+      if (window.location.hash.replace("#", "").trim().toLowerCase() === "ambient") {
+        openAmbient(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", onHashAmbient);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", onHashAmbient);
+    };
+  }, [openAmbient]);
 
   const addToast = useCallback((message: string, tone: "info" | "success" | "error" = "info") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -287,8 +367,8 @@ export const App: React.FC = () => {
     (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low");
   const modelShort = formatModelShortLabel(activeModel);
   const aiPillLabel = IS_STATIC_MODE && aiStatus && !aiStatus.available ? "Setup AI" : modelShort;
-  const activeTtsProvider = dashboard?.profile.ttsProvider ?? "edge";
-  const activeEdgeTier = dashboard?.settings?.edgeVoiceTier ?? "multilingual_hd";
+  const activeTtsProvider = dashboard?.profile.ttsProvider ?? "gemini";
+  const activeEdgeTier = dashboard?.settings?.edgeVoiceTier ?? "natural_distinct";
 
   return (
     <div className="app-shell">
@@ -415,6 +495,16 @@ export const App: React.FC = () => {
                 : theme === "parchment"
                   ? <Flame size={18} />
                   : <Sparkles size={18} />}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => openAmbient(false)}
+              aria-label="Open OLED Ambient Screen-Deck"
+              title={`Ambient / OLED Ekran Koruyucu (Oto: ${ambientConfig.idleEnabled ? `${ambientConfig.idleMinutes} dk` : "Kapalı"} · Ctrl+Shift+A)`}
+            >
+              <Monitor size={17} />
             </button>
 
             <button
@@ -573,6 +663,10 @@ export const App: React.FC = () => {
             onClose={() => setSettingsOpen(false)}
             onThemeChange={applyTheme}
             onRefreshDashboard={refreshDashboard}
+            onOpenAmbient={() => {
+              setSettingsOpen(false);
+              openAmbient(false);
+            }}
             onToast={addToast}
           />
         </Suspense>
@@ -594,6 +688,25 @@ export const App: React.FC = () => {
             onClose={() => {
               setRunnerState((prev) => ({ ...prev, open: false }));
               refreshDashboard();
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Integrated OLED-Safe Ambient Screen-Deck / Screensaver */}
+      {(ambientOpen || ambientEverOpened) && (
+        <Suspense fallback={null}>
+          <ScreenDeckOverlay
+            open={ambientOpen}
+            daysLeft={computeDaysUntil(dashboard?.profile.examDate, 30)}
+            ambientConfig={ambientConfig}
+            autoTriggered={ambientAuto}
+            onClose={() => {
+              setAmbientOpen(false);
+              setAmbientAuto(false);
+              if (window.location.hash.replace("#", "").trim().toLowerCase() === "ambient") {
+                window.location.hash = view;
+              }
             }}
           />
         </Suspense>

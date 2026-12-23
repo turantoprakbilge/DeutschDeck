@@ -3,11 +3,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import type { Request, Response } from "express";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
-import { GoogleGenAI } from "@google/genai";
 import type {
   AudioClip,
   AudioMeta,
   EdgeVoiceTier,
+  ElevenLabsTtsModel,
+  FishTtsModel,
+  GeminiTtsModel,
   GermanNeuralVoice,
   TtsProvider,
 } from "../../shared/types.ts";
@@ -30,15 +32,22 @@ export interface TtsSynthesisOptions {
   provider?: TtsProvider;
   edgeVoiceTier?: EdgeVoiceTier;
   geminiApiKey?: string;
+  geminiTtsModel?: GeminiTtsModel;
+  fishApiKey?: string;
+  fishTtsModel?: FishTtsModel;
+  fishMaleVoiceId?: string;
+  fishFemaleVoiceId?: string;
   elevenlabsApiKey?: string;
+  elevenlabsTtsModel?: ElevenLabsTtsModel;
   openaiApiKey?: string;
   customTtsUrl?: string;
   customTtsModel?: string;
   customTtsVoice?: string;
+  customTtsVoiceFemale?: string;
 }
 
 const DEFAULT_AUDIO_CACHE_DIR = path.resolve(process.cwd(), "data", "audio-cache");
-const CACHE_KEY_PREFIX = "v2-96k";
+const CACHE_KEY_PREFIX = "v3-natural";
 
 function getAudioCacheDir(): string {
   const envDir =
@@ -120,6 +129,7 @@ const MALE_VOICES = new Set<GermanNeuralVoice>([
   "de-DE-FlorianMultilingualNeural",
   "de-DE-ConradNeural",
   "de-DE-KillianNeural",
+  "de-DE-ChristophNeural",
   "de-AT-JonasNeural",
   "de-CH-JanNeural",
 ]);
@@ -130,54 +140,87 @@ interface EdgePersona {
   rate?: string;
 }
 
+// Avoid SSML pitch shifting (which creates robotic/metallic artifacts in Edge Neural).
+// In `multilingual_hd`, keep Florian/Seraphina for DE voices with subtle cadence tweaks only.
 const MULTILINGUAL_HD_PERSONA_MAP: Partial<Record<GermanNeuralVoice, EdgePersona>> = {
   "de-DE-FlorianMultilingualNeural": {
     voice: "de-DE-FlorianMultilingualNeural",
-    pitch: "+0Hz",
+  },
+  "de-DE-ConradNeural": {
+    voice: "de-DE-ConradNeural",
+  },
+  "de-DE-KillianNeural": {
+    voice: "de-DE-KillianNeural",
+  },
+  "de-DE-ChristophNeural": {
+    voice: "de-DE-ChristophNeural",
+  },
+  "de-DE-SeraphinaMultilingualNeural": {
+    voice: "de-DE-SeraphinaMultilingualNeural",
+  },
+  "de-DE-KatjaNeural": {
+    voice: "de-DE-KatjaNeural",
+  },
+  "de-DE-AmalaNeural": {
+    voice: "de-DE-AmalaNeural",
+  },
+  "de-DE-TanjaNeural": {
+    voice: "de-DE-TanjaNeural",
+  },
+};
+
+const MULTILINGUAL_DUO_MAP: Partial<Record<GermanNeuralVoice, EdgePersona>> = {
+  "de-DE-FlorianMultilingualNeural": {
+    voice: "de-DE-FlorianMultilingualNeural",
     rate: "-2%",
   },
   "de-DE-ConradNeural": {
     voice: "de-DE-FlorianMultilingualNeural",
-    pitch: "-3Hz",
-    rate: "-3%",
+    rate: "-4%",
   },
   "de-DE-KillianNeural": {
     voice: "de-DE-FlorianMultilingualNeural",
-    pitch: "+3Hz",
-    rate: "+0%",
+    rate: "+1%",
+  },
+  "de-DE-ChristophNeural": {
+    voice: "de-DE-FlorianMultilingualNeural",
+    rate: "-3%",
   },
   "de-DE-SeraphinaMultilingualNeural": {
     voice: "de-DE-SeraphinaMultilingualNeural",
-    pitch: "+0Hz",
     rate: "-2%",
   },
   "de-DE-KatjaNeural": {
     voice: "de-DE-SeraphinaMultilingualNeural",
-    pitch: "-2Hz",
-    rate: "-1%",
+    rate: "+0%",
   },
   "de-DE-AmalaNeural": {
     voice: "de-DE-SeraphinaMultilingualNeural",
-    pitch: "+3Hz",
-    rate: "+0%",
+    rate: "+2%",
+  },
+  "de-DE-TanjaNeural": {
+    voice: "de-DE-SeraphinaMultilingualNeural",
+    rate: "-1%",
   },
 };
 
 const GEMINI_VOICE_MAP: Record<GermanNeuralVoice, string> = {
-  "de-DE-FlorianMultilingualNeural": "Puck",
-  "de-DE-ConradNeural": "Charon",
-  "de-DE-KillianNeural": "Fenrir",
-  "de-AT-JonasNeural": "Puck",
-  "de-CH-JanNeural": "Charon",
-  "de-DE-SeraphinaMultilingualNeural": "Kore",
+  "de-DE-FlorianMultilingualNeural": "Charon",
+  "de-DE-ConradNeural": "Orus",
+  "de-DE-KillianNeural": "Puck",
+  "de-DE-ChristophNeural": "Achird",
+  "de-AT-JonasNeural": "Umbriel",
+  "de-CH-JanNeural": "Schedar",
+  "de-DE-SeraphinaMultilingualNeural": "Sulafat",
   "de-DE-KatjaNeural": "Aoede",
   "de-DE-AmalaNeural": "Leda",
-  "de-AT-IngridNeural": "Aoede",
-  "de-CH-LeniNeural": "Leda",
+  "de-DE-TanjaNeural": "Callirrhoe",
+  "de-AT-IngridNeural": "Despina",
+  "de-CH-LeniNeural": "Kore",
 };
 
-const GEMINI_MALE_POOL = ["Puck", "Charon", "Fenrir"];
-const GEMINI_FEMALE_POOL = ["Kore", "Aoede", "Leda"];
+const GEMINI_MALE_POOL = ["Charon", "Orus", "Puck", "Umbriel", "Achird", "Schedar", "Iapetus"];
+const GEMINI_FEMALE_POOL = ["Sulafat", "Aoede", "Kore", "Leda", "Despina", "Callirrhoe", "Erinome"];
 
 const ELEVENLABS_VOICE_IDS: Record<string, string> = {
   Adam: "pNInz6obpgDQGcFmaJgB",
@@ -191,11 +234,13 @@ const ELEVENLABS_VOICE_MAP: Record<GermanNeuralVoice, string> = {
   "de-DE-FlorianMultilingualNeural": ELEVENLABS_VOICE_IDS.Adam,
   "de-DE-ConradNeural": ELEVENLABS_VOICE_IDS.Antoni,
   "de-DE-KillianNeural": ELEVENLABS_VOICE_IDS.Antoni,
+  "de-DE-ChristophNeural": ELEVENLABS_VOICE_IDS.Adam,
   "de-AT-JonasNeural": ELEVENLABS_VOICE_IDS.Adam,
   "de-CH-JanNeural": ELEVENLABS_VOICE_IDS.Antoni,
   "de-DE-SeraphinaMultilingualNeural": ELEVENLABS_VOICE_IDS.Rachel,
   "de-DE-KatjaNeural": ELEVENLABS_VOICE_IDS.Bella,
   "de-DE-AmalaNeural": ELEVENLABS_VOICE_IDS.Domi,
+  "de-DE-TanjaNeural": ELEVENLABS_VOICE_IDS.Bella,
   "de-AT-IngridNeural": ELEVENLABS_VOICE_IDS.Bella,
   "de-CH-LeniNeural": ELEVENLABS_VOICE_IDS.Rachel,
 };
@@ -204,11 +249,13 @@ const OPENAI_VOICE_MAP: Record<GermanNeuralVoice, string> = {
   "de-DE-FlorianMultilingualNeural": "onyx",
   "de-DE-ConradNeural": "ash",
   "de-DE-KillianNeural": "echo",
+  "de-DE-ChristophNeural": "ash",
   "de-AT-JonasNeural": "echo",
   "de-CH-JanNeural": "onyx",
   "de-DE-SeraphinaMultilingualNeural": "coral",
   "de-DE-KatjaNeural": "nova",
   "de-DE-AmalaNeural": "sage",
+  "de-DE-TanjaNeural": "nova",
   "de-AT-IngridNeural": "sage",
   "de-CH-LeniNeural": "coral",
 };
@@ -233,6 +280,60 @@ function isMaleVoice(voice: GermanNeuralVoice): boolean {
   return MALE_VOICES.has(voice);
 }
 
+export function resolveTtsOptionsFromEnv(
+  overrideProvider?: TtsProvider,
+): TtsSynthesisOptions {
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || undefined;
+  const fishApiKey = process.env.FISH_API_KEY?.trim() || undefined;
+  const elevenlabsApiKey = process.env.ELEVENLABS_API_KEY?.trim() || undefined;
+  const openaiApiKey = process.env.OPENAI_API_KEY?.trim() || undefined;
+  const customTtsUrl = process.env.CUSTOM_TTS_URL?.trim() || undefined;
+  const provider: TtsProvider =
+    overrideProvider ??
+    (geminiApiKey
+      ? "gemini"
+      : fishApiKey
+        ? "fish"
+        : customTtsUrl
+          ? "custom"
+          : elevenlabsApiKey
+            ? "elevenlabs"
+            : openaiApiKey
+              ? "openai"
+              : "edge");
+
+  const geminiTtsModel: GeminiTtsModel =
+    process.env.GEMINI_TTS_MODEL?.trim() === "gemini-3.8-flash-lite-tts"
+      ? "gemini-3.8-flash-lite-tts"
+      : "gemini-3.8-flash-tts";
+  const rawFishModel = process.env.FISH_TTS_MODEL?.trim();
+  const fishTtsModel: FishTtsModel =
+    rawFishModel === "s3-pro" || rawFishModel === "drama-3" ? rawFishModel : "s3-pro-free";
+  const rawElModel = process.env.ELEVENLABS_TTS_MODEL?.trim();
+  const elevenlabsTtsModel: ElevenLabsTtsModel =
+    rawElModel === "eleven_v4_turbo" || rawElModel === "eleven_multilingual_v2"
+      ? rawElModel
+      : "eleven_v4";
+
+  return {
+    provider,
+    edgeVoiceTier: "natural_distinct",
+    geminiApiKey,
+    geminiTtsModel,
+    fishApiKey,
+    fishTtsModel,
+    fishMaleVoiceId: process.env.FISH_MALE_VOICE_ID?.trim() || undefined,
+    fishFemaleVoiceId: process.env.FISH_FEMALE_VOICE_ID?.trim() || undefined,
+    elevenlabsApiKey,
+    elevenlabsTtsModel,
+    openaiApiKey,
+    customTtsUrl,
+    customTtsModel: process.env.CUSTOM_TTS_MODEL?.trim() || "kokoro",
+    customTtsVoice: process.env.CUSTOM_TTS_VOICE?.trim() || "dm_bernd",
+    customTtsVoiceFemale: process.env.CUSTOM_TTS_VOICE_FEMALE?.trim() || "df_eva",
+  };
+}
+
 export function resolveTtsOptionsFromSettings(
   settings: AppSettings,
   provider: TtsProvider,
@@ -241,12 +342,20 @@ export function resolveTtsOptionsFromSettings(
     rate: settings.speechRate,
     provider,
     edgeVoiceTier: settings.edgeVoiceTier,
-    geminiApiKey: settings.geminiApiKey || undefined,
-    elevenlabsApiKey: settings.elevenlabsApiKey || undefined,
-    openaiApiKey: settings.openaiApiKey || undefined,
-    customTtsUrl: settings.customTtsUrl.trim() || undefined,
-    customTtsModel: settings.customTtsModel.trim() || "tts-1",
-    customTtsVoice: settings.customTtsVoice.trim() || "alloy",
+    geminiApiKey: settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim() || undefined,
+    geminiTtsModel: settings.geminiTtsModel || "gemini-3.8-flash-tts",
+    fishApiKey: settings.fishApiKey || process.env.FISH_API_KEY?.trim() || undefined,
+    fishTtsModel: settings.fishTtsModel || "s3-pro-free",
+    fishMaleVoiceId: settings.fishMaleVoiceId.trim() || undefined,
+    fishFemaleVoiceId: settings.fishFemaleVoiceId.trim() || undefined,
+    elevenlabsApiKey:
+      settings.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim() || undefined,
+    elevenlabsTtsModel: settings.elevenlabsTtsModel || "eleven_v4",
+    openaiApiKey: settings.openaiApiKey || process.env.OPENAI_API_KEY?.trim() || undefined,
+    customTtsUrl: settings.customTtsUrl.trim() || process.env.CUSTOM_TTS_URL?.trim() || undefined,
+    customTtsModel: settings.customTtsModel.trim() || "kokoro",
+    customTtsVoice: settings.customTtsVoice.trim() || "dm_bernd",
+    customTtsVoiceFemale: settings.customTtsVoiceFemale.trim() || "df_eva",
   };
 }
 
@@ -445,6 +554,9 @@ function resolveEdgePersona(
   if (edgeVoiceTier === "dach_regional") {
     return { voice };
   }
+  if (edgeVoiceTier === "multilingual_hd") {
+    return MULTILINGUAL_DUO_MAP[voice] ?? { voice };
+  }
   return MULTILINGUAL_HD_PERSONA_MAP[voice] ?? { voice };
 }
 
@@ -459,7 +571,7 @@ async function synthesizeEdgeSegment(
   text: string,
   voice: GermanNeuralVoice,
   rate?: string,
-  edgeVoiceTier: EdgeVoiceTier = "multilingual_hd",
+  edgeVoiceTier: EdgeVoiceTier = "natural_distinct",
 ): Promise<Buffer> {
   const persona = resolveEdgePersona(voice, edgeVoiceTier);
   const effectiveRate = combineRates(persona.rate, rate);
@@ -536,41 +648,145 @@ function estimateWavDurationSeconds(wavBuf: Buffer): number {
   return Math.round((dataBytes / 48000) * 100) / 100;
 }
 
+function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * channels * (bitsPerSample / 8);
+  const blockAlign = channels * (bitsPerSample / 8);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+function ensureWavContainer(audioBuf: Buffer): Buffer {
+  if (
+    audioBuf.length >= 12 &&
+    audioBuf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    audioBuf.subarray(8, 12).toString("ascii") === "WAVE"
+  ) {
+    return audioBuf;
+  }
+  return wrapPcmAsWav(audioBuf, 24000, 1, 16);
+}
+
+/**
+ * Estimates duration of an MP3 buffer by walking MPEG audio frame headers,
+ * falling back to CBR byte rate if headers cannot be parsed.
+ */
+export function getMp3DurationSeconds(rawBuf: Buffer, fallbackBytesPerSec = EL_MP3_BYTES_PER_SEC): number {
+  const buf = stripId3v2(rawBuf);
+  const mpeg1L3Bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+  const mpeg2L3Bitrates = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
+  const mpeg1Rates = [44100, 48000, 32000, 0];
+  const mpeg2Rates = [22050, 24000, 16000, 0];
+  const mpeg25Rates = [11025, 12000, 8000, 0];
+
+  let offset = 0;
+  let totalSec = 0;
+  let frames = 0;
+  while (offset + 4 <= buf.length) {
+    if (buf[offset] !== 0xff || (buf[offset + 1] & 0xe0) !== 0xe0) {
+      offset += 1;
+      continue;
+    }
+    const versionBits = (buf[offset + 1] >> 3) & 0x03;
+    const layerBits = (buf[offset + 1] >> 1) & 0x03;
+    const bitrateIdx = (buf[offset + 2] >> 4) & 0x0f;
+    const sampleRateIdx = (buf[offset + 2] >> 2) & 0x03;
+    const padding = (buf[offset + 2] >> 1) & 0x01;
+
+    if (versionBits === 1 || layerBits !== 1 || bitrateIdx === 0 || bitrateIdx === 15 || sampleRateIdx === 3) {
+      offset += 1;
+      continue;
+    }
+
+    const isMpeg1 = versionBits === 3;
+    const bitrateKbps = isMpeg1 ? mpeg1L3Bitrates[bitrateIdx] : mpeg2L3Bitrates[bitrateIdx];
+    const sampleRate = isMpeg1
+      ? mpeg1Rates[sampleRateIdx]
+      : versionBits === 2
+        ? mpeg2Rates[sampleRateIdx]
+        : mpeg25Rates[sampleRateIdx];
+    if (!bitrateKbps || !sampleRate) {
+      offset += 1;
+      continue;
+    }
+    const samplesPerFrame = isMpeg1 ? 1152 : 576;
+    const frameLength = Math.floor(((samplesPerFrame / 8) * bitrateKbps * 1000) / sampleRate) + padding;
+    if (frameLength <= 0 || offset + frameLength > buf.length) break;
+
+    totalSec += samplesPerFrame / sampleRate;
+    offset += frameLength;
+    frames += 1;
+  }
+
+  if (frames > 0 && totalSec > 0) {
+    return Math.round(totalSec * 100) / 100;
+  }
+  return Math.round((buf.length / fallbackBytesPerSec) * 100) / 100;
+}
+
+export function buildGeminiClipStyle(clip: AudioClip): string {
+  const ctx = `${clip.title} ${clip.contextLabel}`.toLowerCase();
+  const regionHint =
+    clip.region === "AT"
+      ? "mit dezentem, natürlichem österreichischem Hochdeutsch-Klang"
+      : clip.region === "CH"
+        ? "mit klarem, natürlichem Schweizer Hochdeutsch-Klang"
+        : "in natürlichem, authentischem Hochdeutsch";
+
+  if (/durchsage|bahnhof|flughafen|gleis|kaufhaus|supermarkt|verkehr|ansage/.test(ctx)) {
+    return `ruhige, deutliche öffentliche Durchsage ${regionHint}, klares Tempo ohne übertriebene Dramatik`;
+  }
+  if (/anrufbeantworter|mailbox|telefon|nachricht|praxis|termin|hotline|service/.test(ctx)) {
+    return `natürliche, freundliche Telefon- oder Sprachnachricht ${regionHint}, lebendige Alltagsbetonung mit kurzen Atempausen`;
+  }
+  if (/interview|radio|podcast|magazin|gespräch|talk|diskussion|sendung/.test(ctx)) {
+    return `lebendiges, authentisches Radiogespräch ${regionHint}, warmer natürlicher Sprachfluss wie in einer echten Sendung`;
+  }
+  if (/wetter|nachrichten|meldung|bericht/.test(ctx)) {
+    return `seriöse, gut verständliche Radiomoderation ${regionHint}, natürlicher Sprechrhythmus`;
+  }
+  return `natürliches, flüssiges Alltagsdeutsch ${regionHint}, warm und authentisch wie ein echter Muttersprachler, nicht robotisch`;
+}
+
 async function callGeminiInteractions(
   apiKey: string,
   payload: Record<string, unknown>,
 ): Promise<Buffer> {
-  let interaction: GeminiInteractionResult | null = null;
-  const client = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
-  const maybeInteractions = Reflect.get(client, "interactions") as unknown as
-    | { create?: (req: Record<string, unknown>) => Promise<GeminiInteractionResult> }
-    | undefined;
-
-  if (maybeInteractions && typeof maybeInteractions.create === "function") {
-    interaction = await maybeInteractions.create(payload);
-  } else {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/interactions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify(payload),
+  // Use the v1beta REST Interactions endpoint directly so Gemini 3.8 TTS works
+  // consistently regardless of the installed @google/genai SDK minor version.
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/interactions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    );
-    if (!res.ok) {
-      throw new Error(`Gemini TTS failed (${res.status}): ${await res.text()}`);
-    }
-    interaction = (await res.json()) as GeminiInteractionResult;
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini TTS failed (${res.status}): ${await res.text()}`);
   }
+  const interaction = (await res.json()) as GeminiInteractionResult;
 
   const audioBase64 = extractGeminiAudioBase64(interaction);
   if (!audioBase64) {
     throw new Error("Gemini TTS response contained no audio payload.");
   }
-  return Buffer.from(audioBase64, "base64");
+  return ensureWavContainer(Buffer.from(audioBase64, "base64"));
 }
 
 function buildProportionalTimings(
@@ -597,6 +813,7 @@ function buildProportionalTimings(
 async function synthesizeGeminiClip(
   clip: AudioClip,
   apiKey: string,
+  model: GeminiTtsModel = "gemini-3.8-flash-tts",
 ): Promise<{ wavBuffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
   const uniqueSpeakers: Array<{ speaker: string; voice: GermanNeuralVoice }> = [];
   const seenSpeakers = new Set<string>();
@@ -607,14 +824,13 @@ async function synthesizeGeminiClip(
     }
   }
 
-  const baseStyle =
-    "natürliches, klares Hochdeutsch wie in einer echten telc-B1-Hörprüfungsaufnahme, lebendige und authentische Betonung";
+  const baseStyle = buildGeminiClipStyle(clip);
 
   let payload: Record<string, unknown>;
   if (uniqueSpeakers.length <= 1) {
     const primaryVoice = mapGeminiVoice(uniqueSpeakers[0]?.voice ?? "de-DE-SeraphinaMultilingualNeural");
     payload = {
-      model: "gemini-3.8-flash-tts",
+      model,
       input: [
         {
           type: "user_input",
@@ -630,13 +846,13 @@ async function synthesizeGeminiClip(
           })),
         },
       ],
-      response_format: { type: "audio" },
+      response_format: { type: "audio", mime_type: "audio/wav" },
       generation_config: {
         speech_config: [{ voice: primaryVoice }],
       },
     };
   } else {
-    // Gemini 3.8 Flash TTS supports up to 2 speakers in speech_config.speakers
+    // Gemini 3.8 TTS supports up to 2 speakers in speech_config.speakers in one natural pass
     const primaryPair = uniqueSpeakers.slice(0, 2);
     const usedVoices = new Set<string>();
     const configuredSpeakers = primaryPair.map((entry) => {
@@ -671,7 +887,7 @@ async function synthesizeGeminiClip(
     }
 
     payload = {
-      model: "gemini-3.8-flash-tts",
+      model,
       input: [
         {
           type: "user_input",
@@ -688,7 +904,7 @@ async function synthesizeGeminiClip(
           })),
         },
       ],
-      response_format: { type: "audio" },
+      response_format: { type: "audio", mime_type: "audio/wav" },
       generation_config: {
         speech_config: {
           speakers: configuredSpeakers.map(({ speaker, voice }) => ({ speaker, voice })),
@@ -707,9 +923,10 @@ async function synthesizeGeminiAdHoc(
   text: string,
   voice: GermanNeuralVoice,
   apiKey: string,
+  model: GeminiTtsModel = "gemini-3.8-flash-tts",
 ): Promise<Buffer> {
   const payload = {
-    model: "gemini-3.8-flash-tts",
+    model,
     input: [
       {
         type: "user_input",
@@ -720,14 +937,14 @@ async function synthesizeGeminiAdHoc(
             annotations: [
               {
                 type: "speech_metadata",
-                style: "natürliches, klares Hochdeutsch auf B1-Niveau, freundlich und verständlich",
+                style: "natürliches, flüssiges Hochdeutsch auf B1-Niveau, freundlich, klar und authentisch ohne robotischen Klang",
               },
             ],
           },
         ],
       },
     ],
-    response_format: { type: "audio" },
+    response_format: { type: "audio", mime_type: "audio/wav" },
     generation_config: {
       speech_config: [{ voice: mapGeminiVoice(voice) }],
     },
@@ -735,10 +952,97 @@ async function synthesizeGeminiAdHoc(
   return callGeminiInteractions(apiKey, payload);
 }
 
+async function synthesizeFishSegment(
+  text: string,
+  apiKey: string,
+  model: FishTtsModel = "s3-pro-free",
+  referenceId?: string,
+): Promise<Buffer> {
+  const body: Record<string, unknown> = {
+    text,
+    format: "mp3",
+    latency: "balanced",
+  };
+  if (referenceId?.trim()) {
+    body.reference_id = referenceId.trim();
+  }
+  const res = await fetch("https://api.fish.audio/v1/tts", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      model,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Fish Audio TTS failed (${res.status}): ${await res.text()}`);
+  }
+  const arrayBuf = await res.arrayBuffer();
+  return stripId3v2(Buffer.from(arrayBuf));
+}
+
+async function synthesizeFishClip(
+  clip: AudioClip,
+  options: {
+    apiKey: string;
+    model: FishTtsModel;
+    maleVoiceId?: string;
+    femaleVoiceId?: string;
+  },
+): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => {
+      const refId = isMaleVoice(seg.voice) ? options.maleVoiceId : options.femaleVoiceId;
+      return synthesizeFishSegment(seg.text, options.apiKey, options.model, refId);
+    },
+  );
+
+  const parts: Buffer[] = [];
+  const segmentTimings: SegmentTiming[] = [];
+  let cursorSec = 0;
+  for (let i = 0; i < clip.segments.length; i += 1) {
+    const seg = clip.segments[i];
+    const segAudio = segAudios[i];
+    const segDuration = getMp3DurationSeconds(segAudio);
+    const startSec = Math.round(cursorSec * 100) / 100;
+    cursorSec += segDuration;
+    const endSec = Math.round(cursorSec * 100) / 100;
+    parts.push(segAudio);
+    segmentTimings.push({
+      speaker: seg.speaker,
+      voice: seg.voice,
+      startSec,
+      endSec,
+      text: seg.text,
+    });
+
+    const isLast = i === clip.segments.length - 1;
+    const pauseMs = seg.pauseAfterMs ?? (isLast ? 0 : 420);
+    if (pauseMs > 0) {
+      const silence = makeSilentMp3Frames44k128(pauseMs);
+      if (silence.length > 0) {
+        parts.push(silence);
+        cursorSec += getMp3DurationSeconds(silence);
+      }
+    }
+  }
+
+  const mp3Buffer = Buffer.concat(parts);
+  return {
+    mp3Buffer,
+    durationSeconds: Math.round(cursorSec * 100) / 100,
+    segmentTimings,
+  };
+}
+
 async function synthesizeElevenLabsSegment(
   text: string,
   voiceId: string,
   apiKey: string,
+  modelId: ElevenLabsTtsModel = "eleven_v4",
 ): Promise<Buffer> {
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
@@ -751,7 +1055,7 @@ async function synthesizeElevenLabsSegment(
       },
       body: JSON.stringify({
         text,
-        model_id: "eleven_multilingual_v2",
+        model_id: modelId,
         voice_settings: {
           stability: 0.45,
           similarity_boost: 0.78,
@@ -770,6 +1074,7 @@ async function synthesizeElevenLabsSegment(
 async function synthesizeElevenLabsClip(
   clip: AudioClip,
   apiKey: string,
+  modelId: ElevenLabsTtsModel = "eleven_v4",
 ): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
   const speakerVoiceIds = new Map<string, string>();
   const usedMale = new Set<string>();
@@ -804,7 +1109,7 @@ async function synthesizeElevenLabsClip(
     SEGMENT_SYNTHESIS_CONCURRENCY,
     async (seg) => {
       const voiceId = speakerVoiceIds.get(seg.speaker) ?? ELEVENLABS_VOICE_IDS.Rachel;
-      return synthesizeElevenLabsSegment(seg.text, voiceId, apiKey);
+      return synthesizeElevenLabsSegment(seg.text, voiceId, apiKey, modelId);
     },
   );
 
@@ -923,19 +1228,27 @@ async function synthesizeOpenAiClip(
   return { mp3Buffer, durationSeconds, segmentTimings };
 }
 
+function rateToSpeedFloat(rate?: string): number {
+  const pct = parsePercentOffset(rate);
+  if (pct === null) return 1.0;
+  return Math.max(0.75, Math.min(1.25, Math.round((1 + pct / 100) * 100) / 100));
+}
+
 async function synthesizeCustomSegment(
   text: string,
-  options: { url: string; model: string; voice: string },
+  options: { url: string; model: string; voice: string; rate?: string },
 ): Promise<Buffer> {
+  const speed = rateToSpeedFloat(options.rate);
   const res = await fetch(options.url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: options.model || "tts-1",
-      voice: options.voice || "alloy",
+      model: options.model || "kokoro",
+      voice: options.voice || "dm_bernd",
       input: text,
+      speed,
       response_format: "mp3",
     }),
   });
@@ -948,25 +1261,34 @@ async function synthesizeCustomSegment(
 
 async function synthesizeCustomClip(
   clip: AudioClip,
-  options: { url: string; model: string; voice: string },
+  options: { url: string; model: string; maleVoice: string; femaleVoice: string; rate?: string },
 ): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
   const segAudios = await mapWithConcurrency(
     clip.segments,
     SEGMENT_SYNTHESIS_CONCURRENCY,
-    async (seg) => synthesizeCustomSegment(seg.text, options),
+    async (seg) => {
+      const chosenVoice = isMaleVoice(seg.voice) ? options.maleVoice : options.femaleVoice;
+      return synthesizeCustomSegment(seg.text, {
+        url: options.url,
+        model: options.model,
+        voice: chosenVoice,
+        rate: seg.rate ?? options.rate,
+      });
+    },
   );
 
   const parts: Buffer[] = [];
   const segmentTimings: SegmentTiming[] = [];
-  let cumulativeBytes = 0;
+  let cursorSec = 0;
 
   for (let i = 0; i < clip.segments.length; i += 1) {
     const seg = clip.segments[i];
     const segAudio = segAudios[i];
-    const startSec = Math.round((cumulativeBytes / EL_MP3_BYTES_PER_SEC) * 100) / 100;
+    const segDuration = getMp3DurationSeconds(segAudio);
+    const startSec = Math.round(cursorSec * 100) / 100;
+    cursorSec += segDuration;
+    const endSec = Math.round(cursorSec * 100) / 100;
     parts.push(segAudio);
-    cumulativeBytes += segAudio.length;
-    const endSec = Math.round((cumulativeBytes / EL_MP3_BYTES_PER_SEC) * 100) / 100;
 
     segmentTimings.push({
       speaker: seg.speaker,
@@ -975,16 +1297,35 @@ async function synthesizeCustomClip(
       endSec,
       text: seg.text,
     });
+
+    const isLast = i === clip.segments.length - 1;
+    const pauseMs = seg.pauseAfterMs ?? (isLast ? 0 : 420);
+    if (pauseMs > 0) {
+      const silence = makeSilentMp3Frames44k128(pauseMs);
+      if (silence.length > 0) {
+        parts.push(silence);
+        cursorSec += getMp3DurationSeconds(silence);
+      }
+    }
   }
 
   const mp3Buffer = Buffer.concat(parts);
-  const durationSeconds = Math.round((mp3Buffer.length / EL_MP3_BYTES_PER_SEC) * 100) / 100;
-  return { mp3Buffer, durationSeconds, segmentTimings };
+  return {
+    mp3Buffer,
+    durationSeconds: Math.round(cursorSec * 100) / 100,
+    segmentTimings,
+  };
 }
 
 export function resolveEffectiveProvider(options?: TtsSynthesisOptions): TtsProvider {
-  const requested = options?.provider ?? "edge";
-  if (requested === "gemini" && options?.geminiApiKey) return "gemini";
+  const requested = options?.provider ?? "gemini";
+  if (requested === "gemini") {
+    if (options?.geminiApiKey) return "gemini";
+    if (options?.fishApiKey) return "fish";
+    if (options?.customTtsUrl?.trim()) return "custom";
+    return "edge";
+  }
+  if (requested === "fish" && options?.fishApiKey) return "fish";
   if (requested === "elevenlabs" && options?.elevenlabsApiKey) return "elevenlabs";
   if (requested === "openai" && options?.openaiApiKey) return "openai";
   if (requested === "custom" && options?.customTtsUrl?.trim()) return "custom";
@@ -996,7 +1337,7 @@ export function buildClipCacheKey(
   provider: TtsProvider,
   options?: TtsSynthesisOptions,
 ): string {
-  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
+  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "natural_distinct";
   const hash = crypto
     .createHash("sha256")
     .update(
@@ -1005,10 +1346,16 @@ export function buildClipCacheKey(
         id: clip.id,
         provider,
         edgeVoiceTier: provider === "edge" ? edgeVoiceTier : undefined,
+        geminiTtsModel: provider === "gemini" ? options?.geminiTtsModel ?? "gemini-3.8-flash-tts" : undefined,
+        fishTtsModel: provider === "fish" ? options?.fishTtsModel ?? "s3-pro-free" : undefined,
+        fishMaleVoiceId: provider === "fish" ? options?.fishMaleVoiceId ?? "" : undefined,
+        fishFemaleVoiceId: provider === "fish" ? options?.fishFemaleVoiceId ?? "" : undefined,
+        elevenlabsTtsModel: provider === "elevenlabs" ? options?.elevenlabsTtsModel ?? "eleven_v4" : undefined,
         rate: options?.rate ?? "",
         customUrl: provider === "custom" ? options?.customTtsUrl ?? "" : undefined,
         customModel: provider === "custom" ? options?.customTtsModel ?? "" : undefined,
         customVoice: provider === "custom" ? options?.customTtsVoice ?? "" : undefined,
+        customVoiceFemale: provider === "custom" ? options?.customTtsVoiceFemale ?? "" : undefined,
         segments: clip.segments,
       }),
     )
@@ -1049,7 +1396,7 @@ async function synthesizeClipInternal(
   cachedMeta: AudioMetaWithTimings | null,
 ): Promise<AudioMetaWithTimings> {
   const cacheDir = ensureCacheDir();
-  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
+  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "natural_distinct";
   const stem = sanitizeFileStem(clip.id);
   const metaPath = path.join(cacheDir, `${stem}.meta.json`);
   const voiceIds = Array.from(new Set(clip.segments.map((s) => s.voice)));
@@ -1059,6 +1406,7 @@ async function synthesizeClipInternal(
       const { wavBuffer, durationSeconds, segmentTimings } = await synthesizeGeminiClip(
         clip,
         options.geminiApiKey,
+        options.geminiTtsModel ?? "gemini-3.8-flash-tts",
       );
       await removeOtherAudioFormatAsync(stem, ".wav");
       await writeFileAtomic(path.join(cacheDir, `${stem}.wav`), wavBuffer);
@@ -1085,11 +1433,45 @@ async function synthesizeClipInternal(
         err instanceof Error ? err.message : String(err),
       );
     }
+  } else if (requestedProvider === "fish" && options?.fishApiKey) {
+    try {
+      const { mp3Buffer, durationSeconds, segmentTimings } = await synthesizeFishClip(clip, {
+        apiKey: options.fishApiKey,
+        model: options.fishTtsModel ?? "s3-pro-free",
+        maleVoiceId: options.fishMaleVoiceId,
+        femaleVoiceId: options.fishFemaleVoiceId,
+      });
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+
+      const meta: AudioMetaWithTimings = {
+        clipId: clip.id,
+        provider: "fish",
+        format: "mp3",
+        durationSeconds,
+        byteSize: mp3Buffer.length,
+        cacheKey,
+        url: `/api/audio/${encodeURIComponent(clip.id)}`,
+        voiceIds,
+        region: clip.region,
+        createdAt: new Date().toISOString(),
+        segmentTimings,
+      };
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
+      return meta;
+    } catch (err) {
+      console.warn(
+        `[TTS] Fish Audio TTS failed for ${clip.id}, falling back to Edge Neural 96k HD:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   } else if (requestedProvider === "elevenlabs" && options?.elevenlabsApiKey) {
     try {
       const { mp3Buffer, durationSeconds, segmentTimings } = await synthesizeElevenLabsClip(
         clip,
         options.elevenlabsApiKey,
+        options.elevenlabsTtsModel ?? "eleven_v4",
       );
       await removeOtherAudioFormatAsync(stem, ".mp3");
       await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
@@ -1151,8 +1533,13 @@ async function synthesizeClipInternal(
     try {
       const { mp3Buffer, durationSeconds, segmentTimings } = await synthesizeCustomClip(clip, {
         url: options.customTtsUrl.trim(),
-        model: options.customTtsModel?.trim() || "tts-1",
-        voice: options.customTtsVoice?.trim() || "alloy",
+        model: options.customTtsModel?.trim() || "kokoro",
+        maleVoice: options.customTtsVoice?.trim() || "dm_bernd",
+        femaleVoice:
+          options.customTtsVoiceFemale?.trim() ||
+          options.customTtsVoice?.trim() ||
+          "df_eva",
+        rate: options.rate,
       });
       await removeOtherAudioFormatAsync(stem, ".mp3");
       await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
@@ -1257,16 +1644,22 @@ export function synthesizeAdHocText(
   options?: TtsSynthesisOptions,
 ): Promise<{ filePath: string; mimeType: string }> {
   const effectiveProvider = resolveEffectiveProvider(options);
-  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "multilingual_hd";
+  const edgeVoiceTier: EdgeVoiceTier = options?.edgeVoiceTier ?? "natural_distinct";
   const inFlightKey = JSON.stringify([
     effectiveProvider,
     edgeVoiceTier,
+    options?.geminiTtsModel ?? "",
+    options?.fishTtsModel ?? "",
+    options?.fishMaleVoiceId ?? "",
+    options?.fishFemaleVoiceId ?? "",
+    options?.elevenlabsTtsModel ?? "",
     text,
     voice,
     rate ?? options?.rate ?? "",
     options?.customTtsUrl ?? "",
     options?.customTtsModel ?? "",
     options?.customTtsVoice ?? "",
+    options?.customTtsVoiceFemale ?? "",
   ]);
   const existing = inFlightAdHoc.get(inFlightKey);
   if (existing) return existing;
@@ -1298,12 +1691,22 @@ async function synthesizeAdHocTextInternal(
           v: CACHE_KEY_PREFIX,
           provider,
           edgeVoiceTier: provider === "edge" ? edgeVoiceTier : undefined,
+          geminiTtsModel: provider === "gemini" ? options?.geminiTtsModel ?? "gemini-3.8-flash-tts" : undefined,
+          fishTtsModel: provider === "fish" ? options?.fishTtsModel ?? "s3-pro-free" : undefined,
+          fishVoiceId:
+            provider === "fish"
+              ? (isMaleVoice(voice) ? options?.fishMaleVoiceId : options?.fishFemaleVoiceId) ?? ""
+              : undefined,
+          elevenlabsTtsModel: provider === "elevenlabs" ? options?.elevenlabsTtsModel ?? "eleven_v4" : undefined,
           text,
           voice,
           rate: rate ?? options?.rate ?? "",
           customUrl: provider === "custom" ? options?.customTtsUrl ?? "" : undefined,
           customModel: provider === "custom" ? options?.customTtsModel ?? "" : undefined,
-          customVoice: provider === "custom" ? options?.customTtsVoice ?? "" : undefined,
+          customVoice:
+            provider === "custom"
+              ? (isMaleVoice(voice) ? options?.customTtsVoice : options?.customTtsVoiceFemale) ?? ""
+              : undefined,
         }),
       )
       .digest("hex")
@@ -1313,7 +1716,12 @@ async function synthesizeAdHocTextInternal(
     const filePath = path.join(cacheDir, `adhoc_${makeHash("gemini")}.wav`);
     if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/wav" };
     try {
-      const wav = await synthesizeGeminiAdHoc(text, voice, options.geminiApiKey);
+      const wav = await synthesizeGeminiAdHoc(
+        text,
+        voice,
+        options.geminiApiKey,
+        options.geminiTtsModel ?? "gemini-3.8-flash-tts",
+      );
       await writeFileAtomic(filePath, wav);
       return { filePath, mimeType: "audio/wav" };
     } catch (err) {
@@ -1322,12 +1730,36 @@ async function synthesizeAdHocTextInternal(
         err instanceof Error ? err.message : String(err),
       );
     }
+  } else if (effectiveProvider === "fish" && options?.fishApiKey) {
+    const filePath = path.join(cacheDir, `adhoc_${makeHash("fish")}.mp3`);
+    if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/mpeg" };
+    try {
+      const refId = isMaleVoice(voice) ? options.fishMaleVoiceId : options.fishFemaleVoiceId;
+      const mp3 = await synthesizeFishSegment(
+        text,
+        options.fishApiKey,
+        options.fishTtsModel ?? "s3-pro-free",
+        refId,
+      );
+      await writeFileAtomic(filePath, mp3);
+      return { filePath, mimeType: "audio/mpeg" };
+    } catch (err) {
+      console.warn(
+        "[TTS] Ad-hoc Fish Audio TTS failed, falling back to Edge Neural 96k HD:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   } else if (effectiveProvider === "elevenlabs" && options?.elevenlabsApiKey) {
     const filePath = path.join(cacheDir, `adhoc_${makeHash("elevenlabs")}.mp3`);
     if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/mpeg" };
     try {
       const voiceId = ELEVENLABS_VOICE_MAP[voice] ?? ELEVENLABS_VOICE_IDS.Rachel;
-      const mp3 = await synthesizeElevenLabsSegment(text, voiceId, options.elevenlabsApiKey);
+      const mp3 = await synthesizeElevenLabsSegment(
+        text,
+        voiceId,
+        options.elevenlabsApiKey,
+        options.elevenlabsTtsModel ?? "eleven_v4",
+      );
       await writeFileAtomic(filePath, mp3);
       return { filePath, mimeType: "audio/mpeg" };
     } catch (err) {
@@ -1354,10 +1786,14 @@ async function synthesizeAdHocTextInternal(
     const filePath = path.join(cacheDir, `adhoc_${makeHash("custom")}.mp3`);
     if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/mpeg" };
     try {
+      const chosenVoice = isMaleVoice(voice)
+        ? options.customTtsVoice?.trim() || "dm_bernd"
+        : options.customTtsVoiceFemale?.trim() || options.customTtsVoice?.trim() || "df_eva";
       const mp3 = await synthesizeCustomSegment(text, {
         url: options.customTtsUrl.trim(),
-        model: options.customTtsModel?.trim() || "tts-1",
-        voice: options.customTtsVoice?.trim() || "alloy",
+        model: options.customTtsModel?.trim() || "kokoro",
+        voice: chosenVoice,
+        rate: rate ?? options?.rate,
       });
       await writeFileAtomic(filePath, mp3);
       return { filePath, mimeType: "audio/mpeg" };

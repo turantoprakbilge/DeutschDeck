@@ -7,7 +7,15 @@ import type { Server } from "node:http";
 import { createApp } from "../server/app.ts";
 import { getAppSettings, openDatabase, setAppSetting } from "../server/db.ts";
 import { AGY_MODELS, DEFAULT_AGY_MODEL } from "../server/services/agy.ts";
-import { getQuietPauseBuffer, makeSilentMp3Frames, stripId3v2 } from "../server/services/tts.ts";
+import {
+  buildGeminiClipStyle,
+  getMp3DurationSeconds,
+  getQuietPauseBuffer,
+  makeSilentMp3Frames,
+  mapGeminiVoice,
+  resolveEffectiveProvider,
+  stripId3v2,
+} from "../server/services/tts.ts";
 
 describe("Pure-Node MP3 helpers", () => {
   it("strips ID3v2 header when present and leaves raw MPEG frames untouched", () => {
@@ -60,11 +68,40 @@ describe("Local agy defaults & DB migration", () => {
     const db2 = openDatabase(dbPath);
     const settings = getAppSettings(db2);
     assert.equal(settings.agyModel, "gemini-helium-low");
-    assert.equal(settings.edgeVoiceTier, "multilingual_hd");
-    assert.equal(settings.customTtsModel, "tts-1");
-    assert.equal(settings.customTtsVoice, "alloy");
+    assert.equal(settings.edgeVoiceTier, "natural_distinct");
+    assert.equal(settings.geminiTtsModel, "gemini-3.8-flash-tts");
+    assert.equal(settings.fishTtsModel, "s3-pro-free");
+    assert.equal(settings.elevenlabsTtsModel, "eleven_v4");
+    assert.equal(settings.customTtsModel, "kokoro");
+    assert.equal(settings.customTtsVoice, "dm_bernd");
+    assert.equal(settings.customTtsVoiceFemale, "df_eva");
     db2.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("resolves natural TTS fallback chain and parses MP3 frame duration accurately", () => {
+    assert.equal(resolveEffectiveProvider({ provider: "gemini" }), "edge");
+    assert.equal(resolveEffectiveProvider({ provider: "gemini", geminiApiKey: "k" }), "gemini");
+    assert.equal(resolveEffectiveProvider({ provider: "gemini", fishApiKey: "f" }), "fish");
+    assert.equal(
+      resolveEffectiveProvider({ provider: "gemini", customTtsUrl: "http://127.0.0.1:8880/v1/audio/speech" }),
+      "custom",
+    );
+    assert.equal(mapGeminiVoice("de-DE-FlorianMultilingualNeural"), "Charon");
+    assert.equal(mapGeminiVoice("de-DE-SeraphinaMultilingualNeural"), "Sulafat");
+    const silence = makeSilentMp3Frames(960); // 40 * 24ms = 0.96s
+    assert.equal(getMp3DurationSeconds(silence), 0.96);
+    const radioStyle = buildGeminiClipStyle({
+      id: "t",
+      title: "Radiointerview",
+      contextLabel: "Kulturmagazin",
+      playLimitExam: 2,
+      prepSeconds: 30,
+      region: "AT",
+      segments: [],
+    });
+    assert.match(radioStyle, /österreichischem/i);
+    assert.match(radioStyle, /Radiogespräch/i);
   });
 });
 
@@ -220,16 +257,20 @@ describe("API integration tests", () => {
       selectedModel: string;
       edgeTtsAvailable: boolean;
       geminiTtsAvailable: boolean;
+      fishTtsAvailable: boolean;
       elevenlabsTtsAvailable: boolean;
       openaiTtsAvailable: boolean;
       customTtsAvailable: boolean;
+      activeTtsProvider: string;
     };
     assert.equal(body.selectedModel, "gemini-helium-low");
     assert.equal(body.edgeTtsAvailable, true);
     assert.equal(body.geminiTtsAvailable, false);
+    assert.equal(body.fishTtsAvailable, false);
     assert.equal(body.elevenlabsTtsAvailable, false);
     assert.equal(body.openaiTtsAvailable, false);
     assert.equal(body.customTtsAvailable, false);
+    assert.equal(body.activeTtsProvider, "edge");
   });
 
   it("PATCH /api/profile persists Voice Studio settings and POST /api/audio/clear-cache succeeds", async () => {
@@ -237,13 +278,20 @@ describe("API integration tests", () => {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        ttsProvider: "elevenlabs",
+        ttsProvider: "fish",
         edgeVoiceTier: "dach_regional",
+        geminiTtsModel: "gemini-3.8-flash-lite-tts",
+        fishApiKey: "test-fish-key",
+        fishTtsModel: "s3-pro-free",
+        fishMaleVoiceId: "male-ref-1",
+        fishFemaleVoiceId: "female-ref-1",
         elevenlabsApiKey: "test-el-key",
+        elevenlabsTtsModel: "eleven_v4",
         openaiApiKey: "test-oa-key",
         customTtsUrl: "http://127.0.0.1:8880/v1/audio/speech",
         customTtsModel: "kokoro",
-        customTtsVoice: "de_florian",
+        customTtsVoice: "dm_bernd",
+        customTtsVoiceFemale: "df_eva",
       }),
     });
     assert.equal(patchRes.status, 200);
@@ -251,20 +299,34 @@ describe("API integration tests", () => {
       profile: { ttsProvider: string };
       settings: {
         edgeVoiceTier: string;
+        geminiTtsModel: string;
+        fishTtsModel: string;
+        fishMaleVoiceId: string;
+        fishFemaleVoiceId: string;
+        hasFishKey: boolean;
+        elevenlabsTtsModel: string;
         hasElevenlabsKey: boolean;
         hasOpenaiKey: boolean;
         customTtsUrl: string;
         customTtsModel: string;
         customTtsVoice: string;
+        customTtsVoiceFemale: string;
       };
     };
-    assert.equal(patched.profile.ttsProvider, "elevenlabs");
+    assert.equal(patched.profile.ttsProvider, "fish");
     assert.equal(patched.settings.edgeVoiceTier, "dach_regional");
+    assert.equal(patched.settings.geminiTtsModel, "gemini-3.8-flash-lite-tts");
+    assert.equal(patched.settings.fishTtsModel, "s3-pro-free");
+    assert.equal(patched.settings.fishMaleVoiceId, "male-ref-1");
+    assert.equal(patched.settings.fishFemaleVoiceId, "female-ref-1");
+    assert.equal(patched.settings.hasFishKey, true);
+    assert.equal(patched.settings.elevenlabsTtsModel, "eleven_v4");
     assert.equal(patched.settings.hasElevenlabsKey, true);
     assert.equal(patched.settings.hasOpenaiKey, true);
     assert.equal(patched.settings.customTtsUrl, "http://127.0.0.1:8880/v1/audio/speech");
     assert.equal(patched.settings.customTtsModel, "kokoro");
-    assert.equal(patched.settings.customTtsVoice, "de_florian");
+    assert.equal(patched.settings.customTtsVoice, "dm_bernd");
+    assert.equal(patched.settings.customTtsVoiceFemale, "df_eva");
 
     const clearRes = await fetch(`${baseUrl}/api/audio/clear-cache`, { method: "POST" });
     assert.equal(clearRes.status, 200);

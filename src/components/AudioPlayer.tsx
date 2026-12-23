@@ -36,12 +36,22 @@ const WAVE_DELAYS = [
   0.32, 0.04, 0.26, 0.4, 0.16, 0.3, 0.06, 0.2,
 ];
 
-function getQualityBadge(provider?: TtsProvider, edgeTier?: EdgeVoiceTier): string {
+function getQualityBadge(
+  provider?: TtsProvider,
+  edgeTier?: EdgeVoiceTier,
+  requestedProvider?: TtsProvider,
+): string {
   const p = provider ?? "edge";
   if (p === "edge") {
-    return edgeTier === "dach_regional"
-      ? "HD 96k · D-A-CH Regional"
-      : "HD 96k · Multilingual V2";
+    const base =
+      edgeTier === "dach_regional"
+        ? "Edge HD · D-A-CH"
+        : edgeTier === "multilingual_hd"
+          ? "Edge HD · Multilingual"
+          : "Edge HD · Distinct Voices";
+    return requestedProvider && requestedProvider !== "edge"
+      ? `${base} (Fallback)`
+      : base;
   }
   return TTS_PROVIDER_META[p]?.shortLabel ?? "HD Audio";
 }
@@ -58,8 +68,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   compact = false,
   preload,
   className,
-  ttsProvider = "edge",
-  edgeVoiceTier = "multilingual_hd",
+  ttsProvider = "gemini",
+  edgeVoiceTier = "natural_distinct",
 }) => {
   const { isStandard } = useThemeStyle();
   const effectiveLimit = playLimit ?? clip.playLimitExam;
@@ -229,7 +239,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   };
 
   const audioSrc = api.getAudioUrl(clip.id);
-  const qualityBadge = getQualityBadge(resolvedProvider, edgeVoiceTier);
+  const qualityBadge = getQualityBadge(resolvedProvider, edgeVoiceTier, ttsProvider);
 
   return (
     <div

@@ -113,9 +113,15 @@ import {
 import {
   AGY_MODELS,
   DEFAULT_AGY_MODEL,
+  EXT_TO_MIME,
+  cancelActiveChat,
   checkAgyHealth,
+  ensureChatMediaDir,
+  getSafeMediaPath,
   resolveCloudGeminiModel,
+  runAgyChat,
   runAgyStructured,
+  saveChatAttachment,
 } from "./services/agy.ts";
 import { generateFollowupSet } from "./services/followup.ts";
 import {
@@ -468,7 +474,7 @@ const ProfilePatchSchema = z.object({
   examDate: z.string().nullable().optional(),
   dailyGoalMinutes: z.number().int().min(3).max(120).optional(),
   theme: z.enum(["parchment", "moria"]).optional(),
-  ttsProvider: z.enum(["edge", "gemini", "elevenlabs", "openai", "custom"]).optional(),
+  ttsProvider: z.enum(["gemini", "fish", "custom", "edge", "elevenlabs", "openai"]).optional(),
   preferredRegion: z.enum(["DE", "AT", "CH", "D-A-CH"]).optional(),
   defaultVoice: z
     .enum([
@@ -478,6 +484,8 @@ const ProfilePatchSchema = z.object({
       "de-DE-KatjaNeural",
       "de-DE-KillianNeural",
       "de-DE-AmalaNeural",
+      "de-DE-ChristophNeural",
+      "de-DE-TanjaNeural",
       "de-AT-JonasNeural",
       "de-AT-IngridNeural",
       "de-CH-JanNeural",
@@ -487,19 +495,44 @@ const ProfilePatchSchema = z.object({
   audioPlaybackRate: z.number().min(0.5).max(1.8).optional(),
   agyModel: z.string().min(2).max(100).optional(),
   geminiApiKey: z.string().max(300).optional(),
+  geminiTtsModel: z.enum(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]).optional(),
+  fishApiKey: z.string().max(300).optional(),
+  fishTtsModel: z.enum(["s3-pro-free", "s3-pro", "drama-3"]).optional(),
+  fishMaleVoiceId: z.string().max(160).optional(),
+  fishFemaleVoiceId: z.string().max(160).optional(),
   speechRate: z.string().max(16).optional(),
-  edgeVoiceTier: z.enum(["multilingual_hd", "dach_regional"]).optional(),
+  edgeVoiceTier: z.enum(["natural_distinct", "multilingual_hd", "dach_regional"]).optional(),
   elevenlabsApiKey: z.string().max(300).optional(),
+  elevenlabsTtsModel: z
+    .enum(["eleven_v4", "eleven_v4_turbo", "eleven_multilingual_v2"])
+    .optional(),
   openaiApiKey: z.string().max(300).optional(),
   customTtsUrl: z.string().max(500).optional(),
   customTtsModel: z.string().max(120).optional(),
   customTtsVoice: z.string().max(120).optional(),
+  customTtsVoiceFemale: z.string().max(120).optional(),
 });
 
 const AskMentorSchema = z.object({
-  question: z.string().min(1).max(2000),
+  question: z.string().max(2500).default(""),
   conversationId: z.string().max(120).optional(),
   context: z.string().max(3000).optional(),
+  model: z.string().max(80).optional(),
+  webEnabled: z.boolean().optional(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().optional(),
+        filename: z.string(),
+        mimeType: z.string().optional(),
+        size: z.number().optional(),
+        isImage: z.boolean().optional(),
+        url: z.string().optional(),
+      }),
+    )
+    .max(6)
+    .optional(),
 });
 
 const AnswerSchema = z.object({
@@ -557,6 +590,8 @@ const AudioSpeakSchema = z.object({
       "de-DE-KatjaNeural",
       "de-DE-KillianNeural",
       "de-DE-AmalaNeural",
+      "de-DE-ChristophNeural",
+      "de-DE-TanjaNeural",
       "de-AT-JonasNeural",
       "de-AT-IngridNeural",
       "de-CH-JanNeural",
@@ -762,7 +797,15 @@ function createCompressionMiddleware(): express.RequestHandler {
 }
 
   app.use(createCompressionMiddleware());
-  app.use(express.json({ limit: "5mb" }));
+  const defaultJson = express.json({ limit: "5mb" });
+  const uploadJson = express.json({ limit: "24mb" });
+  app.use((req, res, next) => {
+    if (req.path === "/api/ai/upload" || req.path === "/api/ai/ask-mentor") {
+      uploadJson(req, res, next);
+      return;
+    }
+    defaultJson(req, res, next);
+  });
 
   const structuredRateLimit = new Map<string, { count: number; resetAt: number }>();
   const STRUCTURED_RATE_LIMIT_MAX = 30;
@@ -808,23 +851,39 @@ function createCompressionMiddleware(): express.RequestHandler {
   app.get("/api/ai/status", async (_req, res, next) => {
     try {
       const settings = getAppSettings(db);
+      const profile = getUserProfile(db);
       const selectedModel = settings.agyModel || DEFAULT_AGY_MODEL;
+      const hasGeminiKey = Boolean(settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim());
+      const hasFishKey = Boolean(settings.fishApiKey || process.env.FISH_API_KEY?.trim());
+      const hasElevenlabsKey = Boolean(
+        settings.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim(),
+      );
+      const hasOpenaiKey = Boolean(settings.openaiApiKey || process.env.OPENAI_API_KEY?.trim());
+      const hasCustomTtsUrl = Boolean(
+        settings.customTtsUrl.trim() || process.env.CUSTOM_TTS_URL?.trim(),
+      );
+      const activeTtsProvider = resolveEffectiveProvider(
+        resolveTtsOptionsFromSettings(settings, profile.ttsProvider),
+      );
       const health = await checkAgyHealth(false, {
         model: selectedModel,
-        hasGeminiKey: Boolean(settings.geminiApiKey),
-        hasElevenlabsKey: Boolean(settings.elevenlabsApiKey),
-        hasOpenaiKey: Boolean(settings.openaiApiKey),
-        hasCustomTtsUrl: Boolean(settings.customTtsUrl.trim()),
+        hasGeminiKey,
+        hasFishKey,
+        hasElevenlabsKey,
+        hasOpenaiKey,
+        hasCustomTtsUrl,
       });
       res.json({
         ...health,
         model: health.model ?? selectedModel,
         selectedModel: health.selectedModel ?? selectedModel,
         edgeTtsAvailable: true,
-        geminiTtsAvailable: Boolean(settings.geminiApiKey),
-        elevenlabsTtsAvailable: Boolean(settings.elevenlabsApiKey),
-        openaiTtsAvailable: Boolean(settings.openaiApiKey),
-        customTtsAvailable: Boolean(settings.customTtsUrl.trim()),
+        geminiTtsAvailable: hasGeminiKey,
+        fishTtsAvailable: hasFishKey,
+        elevenlabsTtsAvailable: hasElevenlabsKey,
+        openaiTtsAvailable: hasOpenaiKey,
+        customTtsAvailable: hasCustomTtsUrl,
+        activeTtsProvider,
         models: health.models ?? AGY_MODELS,
       });
     } catch (err) {
@@ -1076,12 +1135,19 @@ function createCompressionMiddleware(): express.RequestHandler {
     const formatPublicSettings = (s: ReturnType<typeof getAppSettings>) => ({
       agyModel: s.agyModel,
       edgeVoiceTier: s.edgeVoiceTier as EdgeVoiceTier,
-      hasGeminiKey: Boolean(s.geminiApiKey),
-      hasElevenlabsKey: Boolean(s.elevenlabsApiKey),
-      hasOpenaiKey: Boolean(s.openaiApiKey),
+      geminiTtsModel: s.geminiTtsModel,
+      fishTtsModel: s.fishTtsModel,
+      fishMaleVoiceId: s.fishMaleVoiceId,
+      fishFemaleVoiceId: s.fishFemaleVoiceId,
+      elevenlabsTtsModel: s.elevenlabsTtsModel,
+      hasGeminiKey: Boolean(s.geminiApiKey || process.env.GEMINI_API_KEY?.trim()),
+      hasFishKey: Boolean(s.fishApiKey || process.env.FISH_API_KEY?.trim()),
+      hasElevenlabsKey: Boolean(s.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim()),
+      hasOpenaiKey: Boolean(s.openaiApiKey || process.env.OPENAI_API_KEY?.trim()),
       customTtsUrl: s.customTtsUrl,
       customTtsModel: s.customTtsModel,
       customTtsVoice: s.customTtsVoice,
+      customTtsVoiceFemale: s.customTtsVoiceFemale,
       speechRate: s.speechRate,
     });
 
@@ -1112,13 +1178,20 @@ function createCompressionMiddleware(): express.RequestHandler {
       const {
         agyModel,
         geminiApiKey,
+        geminiTtsModel,
+        fishApiKey,
+        fishTtsModel,
+        fishMaleVoiceId,
+        fishFemaleVoiceId,
         speechRate,
         edgeVoiceTier,
         elevenlabsApiKey,
+        elevenlabsTtsModel,
         openaiApiKey,
         customTtsUrl,
         customTtsModel,
         customTtsVoice,
+        customTtsVoiceFemale,
         ...profileFields
       } = parsed;
 
@@ -1126,13 +1199,20 @@ function createCompressionMiddleware(): express.RequestHandler {
         const s = updateAppSettings(db, {
           agyModel,
           geminiApiKey,
+          geminiTtsModel,
+          fishApiKey,
+          fishTtsModel,
+          fishMaleVoiceId,
+          fishFemaleVoiceId,
           speechRate,
           edgeVoiceTier,
           elevenlabsApiKey,
+          elevenlabsTtsModel,
           openaiApiKey,
           customTtsUrl,
           customTtsModel,
           customTtsVoice,
+          customTtsVoiceFemale,
         });
         const p = updateUserProfile(db, profileFields);
         return { settings: s, profile: p };
@@ -1143,12 +1223,21 @@ function createCompressionMiddleware(): express.RequestHandler {
         settings: {
           agyModel: settings.agyModel,
           edgeVoiceTier: settings.edgeVoiceTier,
-          hasGeminiKey: Boolean(settings.geminiApiKey),
-          hasElevenlabsKey: Boolean(settings.elevenlabsApiKey),
-          hasOpenaiKey: Boolean(settings.openaiApiKey),
+          geminiTtsModel: settings.geminiTtsModel,
+          fishTtsModel: settings.fishTtsModel,
+          fishMaleVoiceId: settings.fishMaleVoiceId,
+          fishFemaleVoiceId: settings.fishFemaleVoiceId,
+          elevenlabsTtsModel: settings.elevenlabsTtsModel,
+          hasGeminiKey: Boolean(settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim()),
+          hasFishKey: Boolean(settings.fishApiKey || process.env.FISH_API_KEY?.trim()),
+          hasElevenlabsKey: Boolean(
+            settings.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim(),
+          ),
+          hasOpenaiKey: Boolean(settings.openaiApiKey || process.env.OPENAI_API_KEY?.trim()),
           customTtsUrl: settings.customTtsUrl,
           customTtsModel: settings.customTtsModel,
           customTtsVoice: settings.customTtsVoice,
+          customTtsVoiceFemale: settings.customTtsVoiceFemale,
           speechRate: settings.speechRate,
         },
       });
@@ -1913,16 +2002,111 @@ function createCompressionMiddleware(): express.RequestHandler {
   // AI Tutor, Mentor, Writing & Speaking
   // -------------------------------------------------------------------------
 
+  app.post("/api/ai/upload", (req, res, next) => {
+    try {
+      const body = req.body as {
+        name?: string;
+        mimeType?: string;
+        dataBase64?: string;
+        dataUrl?: string;
+      };
+      const saved = saveChatAttachment(body || {});
+      res.json({ ok: true, ...saved });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/ai/cancel", (_req, res) => {
+    res.json({ ok: true, cancelled: cancelActiveChat() });
+  });
+
+  app.get("/api/ai/media/:filename", (req, res) => {
+    const filename = decodeURIComponent(String(req.params.filename || ""));
+    const full = getSafeMediaPath(filename);
+    if (!full || !fs.existsSync(full)) {
+      res.status(404).json({ error: "Media not found." });
+      return;
+    }
+    const ext = path.extname(full).toLowerCase();
+    res.setHeader("Content-Type", EXT_TO_MIME[ext] || "application/octet-stream");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.sendFile(full);
+  });
+
   app.post("/api/ai/ask-mentor", async (req, res, next) => {
     try {
       const body = AskMentorSchema.parse(req.body);
       const settings = getAppSettings(db);
-      const model = settings.agyModel || DEFAULT_AGY_MODEL;
+      const model = body.model?.trim() || settings.agyModel || DEFAULT_AGY_MODEL;
+      const webEnabled = body.webEnabled !== false;
+      const validAttachments = (body.attachments ?? []).filter(
+        (a) => a.filename && getSafeMediaPath(a.filename),
+      );
+
+      if (!body.question.trim() && validAttachments.length === 0) {
+        res.status(400).json({ error: "Question or attachment required." });
+        return;
+      }
 
       const contextBlock = body.context?.trim()
         ? `\nLearner's current context:\n${body.context.trim().slice(0, 1500)}\n`
         : "";
+      const attachBlock = validAttachments.length
+        ? `\nATTACHED USER FILES (call read_file on each path you need to inspect — images, worksheets, handwritten letters, PDFs, audio):\n${validAttachments
+            .map((a) => `- ${a.name || a.filename} (${a.mimeType || "file"}): ${getSafeMediaPath(a.filename)}`)
+            .join("\n")}\n`
+        : "";
+      const mediaDir = ensureChatMediaDir();
 
+      // Use full-package local agy chat (web search, MCP, file I/O, image-generator, multi-turn)
+      if (!(process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim())) {
+        const toolBlock = webEnabled
+          ? `You have the FULL local Antigravity Desktop toolset enabled:
+- Live web search (\`search_web\`) — look up current telc B1 / Goethe exam dates, rules, Duden grammar/spelling, German news, vocabulary nuances, or real-world examples.
+- All configured MCP servers & plugins.
+- Multimodal file reading (\`read_file\` works on images, PDFs, handwritten Briefe, audio, docs).
+- Visuals & image generation (\`invoke_subagent\` with \`TypeName: "image-generator"\`): if the learner asks for a visual mnemonic, diagram, or illustration, save/copy it to \`${mediaDir}\` and embed with \`![alt](/api/ai/media/<filename>)\`.
+- Cite any web sources as clickable Markdown links \`[Source](https://...)\`.`
+          : "Context-only mode: answer from your German B1 knowledge, the learner context, and attached files.";
+
+        const chatPrompt = `Du bist "Meister Gandor", ein warmer, präziser telc Deutsch B1 Tutor mit vollem Antigravity-Werkzeugset.
+${toolBlock}
+${contextBlock}${attachBlock}
+Frage / Aufgabe des Lernenden: "${(body.question.trim() || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.").slice(0, 2200)}"
+
+Antworte in sauberem, gut lesbarem Markdown:
+- Gib eine klare Erklärung auf natürlichem B1-Deutsch + kurze englische Zusammenfassung (oder in der Sprache des Lernenden, wenn gefragt).
+- Nutze Tabellen, Aufzählungen, Code/Markierungen, Beispielsätze und ggf. Links/Bilder.
+- Beende die Antwort mit einem kurzen, merkbaren ★ **Prüfungstipp**.
+Gib KEIN JSON zurück.`;
+
+        const chatRes = await runAgyChat({
+          prompt: chatPrompt,
+          model,
+          conversationId: body.conversationId,
+          webEnabled,
+          timeoutMs: 180_000,
+        });
+
+        const reply: MentorReply = {
+          answerDe: chatRes.text,
+          answerEn: "",
+          quickExamples: [],
+          tipDe: "",
+          markdown: chatRes.text,
+          images: chatRes.images,
+          sources: chatRes.sources,
+          webEnabled,
+          conversationId: chatRes.conversationId,
+          model: chatRes.model,
+          durationMs: chatRes.durationMs,
+        };
+        res.json(reply);
+        return;
+      }
+
+      // Cloud Gemini fallback when AI_PROVIDER=gemini
       const prompt = `Du bist "Meister Gandor", ein warmer, präziser und ermutigender telc Deutsch B1 Tutor.
 Beantworte die Frage des Lernenden klar und praxisnah auf B1-Niveau. Halte die Antworten prägnant und direkt prüfungsrelevant.${contextBlock}
 Frage: "${body.question.trim()}"

@@ -3,7 +3,9 @@ import {
   CheckCircle2,
   Download,
   Loader2,
+  Monitor,
   RefreshCw,
+  ShieldCheck,
   Sliders,
   Trash2,
   Upload,
@@ -11,8 +13,15 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { GERMAN_VOICES, TTS_PROVIDER_META } from "../../shared/constants.ts";
-import type { EdgeVoiceTier, ThemeId, TtsProvider } from "../../shared/types.ts";
+import { GERMAN_VOICES, TTS_PROVIDER_META, TTS_PROVIDER_ORDER } from "../../shared/constants.ts";
+import type {
+  EdgeVoiceTier,
+  ElevenLabsTtsModel,
+  FishTtsModel,
+  GeminiTtsModel,
+  ThemeId,
+  TtsProvider,
+} from "../../shared/types.ts";
 import {
   IS_STATIC_MODE,
   api,
@@ -22,6 +31,11 @@ import {
 } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { useThemeStyle, type ThemeStyle } from "../lib/themeStyle.tsx";
+import {
+  loadAmbientConfig,
+  saveAmbientConfig,
+  type AmbientConfig,
+} from "../lib/ambientConfig.ts";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -29,16 +43,11 @@ interface SettingsDialogProps {
   onClose: () => void;
   onThemeChange: (theme: ThemeId) => void;
   onRefreshDashboard: () => void;
+  onOpenAmbient?: () => void;
   onToast: (msg: string, tone?: "info" | "success" | "error") => void;
 }
 
-const PROVIDER_ORDER: readonly TtsProvider[] = [
-  "edge",
-  "gemini",
-  "elevenlabs",
-  "openai",
-  "custom",
-];
+const PROVIDER_ORDER = TTS_PROVIDER_ORDER;
 
 export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   open,
@@ -46,9 +55,18 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onClose,
   onThemeChange,
   onRefreshDashboard,
+  onOpenAmbient,
   onToast,
 }) => {
   const { themeStyle, isStandard, setThemeStyle } = useThemeStyle();
+  const [ambientCfg, setAmbientCfg] = useState<AmbientConfig>(loadAmbientConfig);
+  const updateAmbient = (patch: Partial<AmbientConfig>) => {
+    setAmbientCfg((prev) => {
+      const next = { ...prev, ...patch };
+      saveAmbientConfig(next);
+      return next;
+    });
+  };
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -75,7 +93,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const [theme, setTheme] = useState<ThemeId>(dashboard.profile.theme);
   const [ttsProvider, setTtsProvider] = useState<TtsProvider>(dashboard.profile.ttsProvider);
   const [edgeVoiceTier, setEdgeVoiceTier] = useState<EdgeVoiceTier>(
-    dashboard.settings?.edgeVoiceTier ?? "multilingual_hd",
+    dashboard.settings?.edgeVoiceTier ?? "natural_distinct",
   );
   const [defaultVoice, setDefaultVoice] = useState(dashboard.profile.defaultVoice);
   const [agyModel, setAgyModel] = useState(
@@ -84,11 +102,34 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const [aiProxyUrl, setAiProxyUrl] = useState(dashboard.settings?.aiProxyUrl ?? "");
 
   const [geminiKey, setGeminiKey] = useState("");
+  const [geminiTtsModel, setGeminiTtsModel] = useState<GeminiTtsModel>(
+    dashboard.settings?.geminiTtsModel ?? "gemini-3.8-flash-tts",
+  );
+  const [fishKey, setFishKey] = useState("");
+  const [fishTtsModel, setFishTtsModel] = useState<FishTtsModel>(
+    dashboard.settings?.fishTtsModel ?? "s3-pro-free",
+  );
+  const [fishMaleVoiceId, setFishMaleVoiceId] = useState(
+    dashboard.settings?.fishMaleVoiceId ?? "",
+  );
+  const [fishFemaleVoiceId, setFishFemaleVoiceId] = useState(
+    dashboard.settings?.fishFemaleVoiceId ?? "",
+  );
   const [elevenlabsKey, setElevenlabsKey] = useState("");
+  const [elevenlabsTtsModel, setElevenlabsTtsModel] = useState<ElevenLabsTtsModel>(
+    dashboard.settings?.elevenlabsTtsModel ?? "eleven_v4",
+  );
   const [openaiKey, setOpenaiKey] = useState("");
   const [customTtsUrl, setCustomTtsUrl] = useState(dashboard.settings?.customTtsUrl ?? "");
-  const [customTtsModel, setCustomTtsModel] = useState(dashboard.settings?.customTtsModel ?? "");
-  const [customTtsVoice, setCustomTtsVoice] = useState(dashboard.settings?.customTtsVoice ?? "");
+  const [customTtsModel, setCustomTtsModel] = useState(
+    dashboard.settings?.customTtsModel ?? "kokoro",
+  );
+  const [customTtsVoice, setCustomTtsVoice] = useState(
+    dashboard.settings?.customTtsVoice ?? "dm_bernd",
+  );
+  const [customTtsVoiceFemale, setCustomTtsVoiceFemale] = useState(
+    dashboard.settings?.customTtsVoiceFemale ?? "df_eva",
+  );
 
   const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
   const [testingAi, setTestingAi] = useState(false);
@@ -107,15 +148,21 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setDailyGoal(dashboard.profile.dailyGoalMinutes);
       setTheme(dashboard.profile.theme);
       setTtsProvider(dashboard.profile.ttsProvider);
-      setEdgeVoiceTier(dashboard.settings?.edgeVoiceTier ?? "multilingual_hd");
+      setEdgeVoiceTier(dashboard.settings?.edgeVoiceTier ?? "natural_distinct");
+      setGeminiTtsModel(dashboard.settings?.geminiTtsModel ?? "gemini-3.8-flash-tts");
+      setFishTtsModel(dashboard.settings?.fishTtsModel ?? "s3-pro-free");
+      setFishMaleVoiceId(dashboard.settings?.fishMaleVoiceId ?? "");
+      setFishFemaleVoiceId(dashboard.settings?.fishFemaleVoiceId ?? "");
+      setElevenlabsTtsModel(dashboard.settings?.elevenlabsTtsModel ?? "eleven_v4");
       setDefaultVoice(dashboard.profile.defaultVoice);
       setAgyModel(
         dashboard.settings?.agyModel ?? (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low"),
       );
       setAiProxyUrl(dashboard.settings?.aiProxyUrl ?? "");
       setCustomTtsUrl(dashboard.settings?.customTtsUrl ?? "");
-      setCustomTtsModel(dashboard.settings?.customTtsModel ?? "");
-      setCustomTtsVoice(dashboard.settings?.customTtsVoice ?? "");
+      setCustomTtsModel(dashboard.settings?.customTtsModel ?? "kokoro");
+      setCustomTtsVoice(dashboard.settings?.customTtsVoice ?? "dm_bernd");
+      setCustomTtsVoiceFemale(dashboard.settings?.customTtsVoiceFemale ?? "df_eva");
       setConfirmReset(false);
       if (!dialog.open) dialog.showModal();
 
@@ -146,18 +193,26 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         theme,
         ttsProvider,
         edgeVoiceTier,
+        geminiTtsModel,
+        fishTtsModel,
+        fishMaleVoiceId: fishMaleVoiceId.trim(),
+        fishFemaleVoiceId: fishFemaleVoiceId.trim(),
+        elevenlabsTtsModel,
         defaultVoice,
         agyModel: agyModel || (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low"),
         ...(IS_STATIC_MODE ? { aiProxyUrl: aiProxyUrl.trim() } : {}),
         ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
+        ...(fishKey.trim() ? { fishApiKey: fishKey.trim() } : {}),
         ...(elevenlabsKey.trim() ? { elevenlabsApiKey: elevenlabsKey.trim() } : {}),
         ...(openaiKey.trim() ? { openaiApiKey: openaiKey.trim() } : {}),
         customTtsUrl: customTtsUrl.trim(),
         customTtsModel: customTtsModel.trim(),
         customTtsVoice: customTtsVoice.trim(),
+        customTtsVoiceFemale: customTtsVoiceFemale.trim(),
       });
       onThemeChange(theme);
       setGeminiKey("");
+      setFishKey("");
       setElevenlabsKey("");
       setOpenaiKey("");
       onRefreshDashboard();
@@ -493,21 +548,25 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           )}
         </section>
 
-        {/* Upgraded Voice Forge (5 Engines) */}
+        {/* Upgraded Voice Forge (6 Engines) */}
         <section className="card-recessed stack-sm">
           <div className="row-between">
             <div>
               <h2 style={{ fontSize: "var(--text-sm)", fontWeight: 800 }}>
-                Voice Forge · German HD Speech Engine
+                Voice Forge · German Natural Speech Engine
               </h2>
               <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                Choose from 5 engines for Hören listening clips &amp; live Sprechen playback.
+                Choose from 6 engines for Hören listening clips &amp; live Sprechen playback.
               </p>
             </div>
-            <span className="badge badge-sky">{activeProviderMeta?.qualityLabel}</span>
+            <span className="badge badge-sky">
+              {aiStatus?.activeTtsProvider && aiStatus.activeTtsProvider !== ttsProvider
+                ? `Fallback: ${TTS_PROVIDER_META[aiStatus.activeTtsProvider]?.shortLabel ?? aiStatus.activeTtsProvider}`
+                : activeProviderMeta?.qualityLabel}
+            </span>
           </div>
 
-          {/* 5 Engine Selector Cards */}
+          {/* 6 Engine Selector Cards */}
           <div className="grid-2" style={{ gap: "0.55rem" }} role="radiogroup" aria-label="TTS Voice Engine">
             {PROVIDER_ORDER.map((id) => {
               const meta = TTS_PROVIDER_META[id];
@@ -551,8 +610,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   value={edgeVoiceTier}
                   onChange={(e) => setEdgeVoiceTier(e.target.value as EdgeVoiceTier)}
                 >
-                  <option value="multilingual_hd">Multilingual V2 HD (Florian &amp; Seraphina)</option>
-                  <option value="dach_regional">D-A-CH Regional 96k (DE / AT / CH accents)</option>
+                  <option value="natural_distinct">Distinct Native Voices (Default · No Pitch Warp)</option>
+                  <option value="multilingual_hd">Multilingual V2 (Florian &amp; Seraphina)</option>
+                  <option value="dach_regional">D-A-CH Regional (DE / AT / CH accents)</option>
                 </select>
               </div>
               <div className="field">
@@ -572,34 +632,127 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           )}
 
           {ttsProvider === "gemini" && (
-            <div className="field">
-              <label className="field-label" htmlFor="set-gemini-key">
-                Gemini API Key (gemini-3.8-flash-tts)
-              </label>
-              <input
-                id="set-gemini-key"
-                type="password"
-                className="input"
-                value={geminiKey}
-                onChange={(e) => setGeminiKey(e.target.value)}
-                placeholder={dashboard.settings?.hasGeminiKey ? "•••••••• (Key saved)" : "AIza..."}
-              />
+            <div className="stack-sm">
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-gemini-key">
+                    Gemini API Key (Google AI Studio Free Tier)
+                  </label>
+                  <input
+                    id="set-gemini-key"
+                    type="password"
+                    className="input"
+                    value={geminiKey}
+                    onChange={(e) => setGeminiKey(e.target.value)}
+                    placeholder={dashboard.settings?.hasGeminiKey ? "•••••••• (Key saved)" : "AIza..."}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-gemini-tts-model">Gemini TTS Model</label>
+                  <select
+                    id="set-gemini-tts-model"
+                    className="select"
+                    value={geminiTtsModel}
+                    onChange={(e) => setGeminiTtsModel(e.target.value as GeminiTtsModel)}
+                  >
+                    <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (Best Natural Quality)</option>
+                    <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (Fast / Bulk)</option>
+                  </select>
+                </div>
+              </div>
+              {!dashboard.settings?.hasGeminiKey && (
+                <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                  Free tier key from Google AI Studio unlocks native 2-speaker German dialogues and natural pacing. Until a key is added, DeutschDeck automatically falls back to Fish / Local / Edge HD (distinct voices, no pitch warp).
+                </p>
+              )}
+            </div>
+          )}
+
+          {ttsProvider === "fish" && (
+            <div className="stack-sm">
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-fish-key">
+                    Fish Audio API Key
+                  </label>
+                  <input
+                    id="set-fish-key"
+                    type="password"
+                    className="input"
+                    value={fishKey}
+                    onChange={(e) => setFishKey(e.target.value)}
+                    placeholder={dashboard.settings?.hasFishKey ? "•••••••• (Key saved)" : "fish_..."}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-fish-model">Fish Audio Model</label>
+                  <select
+                    id="set-fish-model"
+                    className="select"
+                    value={fishTtsModel}
+                    onChange={(e) => setFishTtsModel(e.target.value as FishTtsModel)}
+                  >
+                    <option value="s3-pro-free">s3-pro-free ($0 Free Dev Tier)</option>
+                    <option value="s3-pro">s3-pro ($15 / 1M bytes · Production)</option>
+                    <option value="drama-3">drama-3 ($50 / 1M bytes · Expressive)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-fish-male">Male Reference ID (optional)</label>
+                  <input
+                    id="set-fish-male"
+                    type="text"
+                    className="input"
+                    value={fishMaleVoiceId}
+                    onChange={(e) => setFishMaleVoiceId(e.target.value)}
+                    placeholder="Default Fish voice"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-fish-female">Female Reference ID (optional)</label>
+                  <input
+                    id="set-fish-female"
+                    type="text"
+                    className="input"
+                    value={fishFemaleVoiceId}
+                    onChange={(e) => setFishFemaleVoiceId(e.target.value)}
+                    placeholder="Default Fish voice"
+                  />
+                </div>
+              </div>
             </div>
           )}
 
           {ttsProvider === "elevenlabs" && (
-            <div className="field">
-              <label className="field-label" htmlFor="set-eleven-key">
-                ElevenLabs API Key (eleven_multilingual_v2)
-              </label>
-              <input
-                id="set-eleven-key"
-                type="password"
-                className="input"
-                value={elevenlabsKey}
-                onChange={(e) => setElevenlabsKey(e.target.value)}
-                placeholder={dashboard.settings?.hasElevenlabsKey ? "•••••••• (Key saved)" : "sk_..."}
-              />
+            <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+              <div className="field">
+                <label className="field-label" htmlFor="set-eleven-key">
+                  ElevenLabs API Key
+                </label>
+                <input
+                  id="set-eleven-key"
+                  type="password"
+                  className="input"
+                  value={elevenlabsKey}
+                  onChange={(e) => setElevenlabsKey(e.target.value)}
+                  placeholder={dashboard.settings?.hasElevenlabsKey ? "•••••••• (Key saved)" : "sk_..."}
+                />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="set-eleven-model">ElevenLabs Model</label>
+                <select
+                  id="set-eleven-model"
+                  className="select"
+                  value={elevenlabsTtsModel}
+                  onChange={(e) => setElevenlabsTtsModel(e.target.value as ElevenLabsTtsModel)}
+                >
+                  <option value="eleven_v4">Eleven v4 (#1 Elo · Best Quality)</option>
+                  <option value="eleven_v4_turbo">Eleven v4 Turbo (Low Latency)</option>
+                  <option value="eleven_multilingual_v2">Multilingual v2 (Legacy)</option>
+                </select>
+              </div>
             </div>
           )}
 
@@ -621,20 +774,20 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
           {ttsProvider === "custom" && (
             <div className="stack-sm">
-              <div className="field">
-                <label className="field-label" htmlFor="set-custom-url">
-                  Custom Local TTS Server URL (OpenAI-compatible)
-                </label>
-                <input
-                  id="set-custom-url"
-                  type="url"
-                  className="input"
-                  value={customTtsUrl}
-                  onChange={(e) => setCustomTtsUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:8880/v1/audio/speech"
-                />
-              </div>
               <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-custom-url">
+                    Local TTS Server URL (OpenAI-compatible)
+                  </label>
+                  <input
+                    id="set-custom-url"
+                    type="url"
+                    className="input"
+                    value={customTtsUrl}
+                    onChange={(e) => setCustomTtsUrl(e.target.value)}
+                    placeholder="http://127.0.0.1:8880/v1/audio/speech"
+                  />
+                </div>
                 <div className="field">
                   <label className="field-label" htmlFor="set-custom-model">Model Name</label>
                   <input
@@ -646,18 +799,34 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     placeholder="kokoro / qwen3-tts"
                   />
                 </div>
+              </div>
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
                 <div className="field">
-                  <label className="field-label" htmlFor="set-custom-voice">Voice ID</label>
+                  <label className="field-label" htmlFor="set-custom-voice">Male Voice ID</label>
                   <input
                     id="set-custom-voice"
                     type="text"
                     className="input"
                     value={customTtsVoice}
                     onChange={(e) => setCustomTtsVoice(e.target.value)}
-                    placeholder="de_male_1"
+                    placeholder="dm_bernd"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-custom-voice-female">Female Voice ID</label>
+                  <input
+                    id="set-custom-voice-female"
+                    type="text"
+                    className="input"
+                    value={customTtsVoiceFemale}
+                    onChange={(e) => setCustomTtsVoiceFemale(e.target.value)}
+                    placeholder="df_eva"
                   />
                 </div>
               </div>
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                Recommended offline German servers: Kokoro-German v1.1 (r1di/kokoro-fastapi-german, fast on CPU with dm_bernd &amp; df_eva) or Qwen3-TTS (Apache 2.0, GPU recommended).
+              </p>
             </div>
           )}
 
@@ -800,6 +969,103 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 <option value={15}>15 min (Focused)</option>
               </select>
             </div>
+          </div>
+        </section>
+
+        {/* Ambient · Ekran Koruyucu & OLED Koruması */}
+        <section className="stack-sm">
+          <div className="row-between">
+            <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
+              <ShieldCheck size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
+              Ambient Screen-Deck &amp; OLED Koruması
+            </h2>
+            {onOpenAmbient && (
+              <button type="button" className="btn btn-gold btn-sm" onClick={onOpenAmbient}>
+                <Monitor size={13} /> Şimdi Başlat
+              </button>
+            )}
+          </div>
+
+          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem" }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Otomatik Ekran Koruyucu (Boşta Kalınca)</div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                DeutschDeck açıkken belirli süre işlem yapılmazsa 363 dev B1 Learning Nugget slaytı otomatik açılır.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={ambientCfg.idleEnabled}
+              onChange={(e) => updateAmbient({ idleEnabled: e.target.checked })}
+              style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+            />
+          </label>
+
+          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem" }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>OLED Yanma Koruması (#000000 + Pixel Shift)</div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                Saf siyah arka plan, 67 sn orbital piksel kaydırma, köşe değiştiren saat, düşük parlaklık ve kademeli karartma.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={ambientCfg.oledProtection}
+              onChange={(e) => updateAmbient({ oledProtection: e.target.checked })}
+              style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+            />
+          </label>
+
+          <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+            <div className="field">
+              <label className="field-label" htmlFor="set-idle-min">Boşta Açılış Süresi</label>
+              <select
+                id="set-idle-min"
+                className="select"
+                value={ambientCfg.idleMinutes}
+                onChange={(e) => updateAmbient({ idleMinutes: Number(e.target.value) })}
+              >
+                <option value={1}>1 dakika</option>
+                <option value={2}>2 dakika (Önerilen)</option>
+                <option value={3}>3 dakika</option>
+                <option value={5}>5 dakika</option>
+                <option value={10}>10 dakika</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="set-curtain-min">OLED Uyku Perdesi</label>
+              <select
+                id="set-curtain-min"
+                className="select"
+                value={ambientCfg.sleepCurtainMinutes}
+                onChange={(e) => updateAmbient({ sleepCurtainMinutes: Number(e.target.value) })}
+              >
+                <option value={0}>Kapalı</option>
+                <option value={15}>15 dk sonra</option>
+                <option value={30}>30 dk sonra (Önerilen)</option>
+                <option value={60}>60 dk sonra</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="row" style={{ gap: "1rem", fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={ambientCfg.preventSleep}
+                onChange={(e) => updateAmbient({ preventSleep: e.target.checked })}
+              />
+              Aktifken ekranı uyanık tut (WakeLock)
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={ambientCfg.skipDuringExam}
+                onChange={(e) => updateAmbient({ skipDuringExam: e.target.checked })}
+              />
+              Deneme sınavı sırasında açma
+            </label>
           </div>
         </section>
 

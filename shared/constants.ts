@@ -475,6 +475,20 @@ export const GERMAN_VOICES: readonly GermanVoiceMeta[] = [
     roleHint: "Bright expressive voice for interviews, opinions, or radio tips",
   },
   {
+    id: "de-DE-ChristophNeural",
+    label: "Christoph (DE)",
+    region: "DE",
+    gender: "male",
+    roleHint: "Natural calm German male voice for dialogues and news reports",
+  },
+  {
+    id: "de-DE-TanjaNeural",
+    label: "Tanja (DE)",
+    region: "DE",
+    gender: "female",
+    roleHint: "Friendly clear German female voice for everyday messages and podcasts",
+  },
+  {
     id: "de-AT-JonasNeural",
     label: "Jonas (AT)",
     region: "AT",
@@ -533,36 +547,59 @@ export interface TtsProviderMeta {
 }
 
 export const TTS_PROVIDER_META: Record<TtsProvider, TtsProviderMeta> = {
+  gemini: {
+    id: "gemini",
+    label: "Gemini 3.8 Flash TTS",
+    shortLabel: "Gemini 3.8",
+    badge: "Free Tier · Default",
+    qualityLabel: "24 kHz Studio WAV · ~1,289 Elo",
+    description:
+      "Best free natural German quality in Google AI Studio: single-pass 2-speaker dialogues, real breathing & pausing, and per-scene Hochdeutsch / D-A-CH style direction. Auto-falls back to Fish / Local / Edge HD if no key is set.",
+    requiresApiKey: true,
+    supportsMultiSpeaker: true,
+  },
+  fish: {
+    id: "fish",
+    label: "Fish Audio S3 Pro",
+    shortLabel: "Fish S3 Pro",
+    badge: "Free Dev Tier",
+    qualityLabel: "MP3 · ~95.8% Pronunciation",
+    description:
+      "Top pronunciation accuracy across 68 languages including German. Supports s3-pro-free ($0 fair-use dev tier), s3-pro, and expressive Drama 3.",
+    requiresApiKey: true,
+    supportsMultiSpeaker: true,
+  },
+  custom: {
+    id: "custom",
+    label: "Local Open-Source TTS",
+    shortLabel: "Local TTS",
+    badge: "100% Free · Offline",
+    qualityLabel: "Kokoro-German / Qwen3-TTS",
+    description:
+      "Self-hosted OpenAI-compatible /v1/audio/speech server with separate male & female voices: Kokoro-82M German v1.1 (fast CPU: dm_bernd / df_eva) or Qwen3-TTS (Apache 2.0, GPU recommended).",
+    requiresApiKey: false,
+    requiresUrl: true,
+    supportsMultiSpeaker: true,
+  },
   edge: {
     id: "edge",
     label: "Edge Neural 96k HD",
     shortLabel: "Edge HD",
-    badge: "Free · Default",
-    qualityLabel: "24 kHz · 96 kbps CBR MP3",
+    badge: "No Key Fallback",
+    qualityLabel: "24 kHz · Distinct Voices",
     description:
-      "Microsoft Multilingual V2 HD voices (Florian & Seraphina) plus authentic Austrian & Swiss D-A-CH voices with zero API key needed.",
+      "Zero-key Microsoft neural German voices with no artificial pitch shifting — authentic DE / AT / CH speaker separation whenever no cloud key or local server is configured.",
     requiresApiKey: false,
-    supportsMultiSpeaker: true,
-  },
-  gemini: {
-    id: "gemini",
-    label: "Gemini 3.8 Flash TTS",
-    shortLabel: "Gemini TTS",
-    badge: "Studio Multi-Speaker",
-    qualityLabel: "Native Multi-Speaker WAV",
-    description:
-      "Expressive single- and dual-speaker German listening exams via Google Gemini 3.8 Flash TTS (v1beta Interactions API).",
-    requiresApiKey: true,
     supportsMultiSpeaker: true,
   },
   elevenlabs: {
     id: "elevenlabs",
-    label: "ElevenLabs Multilingual v2",
-    shortLabel: "ElevenLabs",
-    badge: "Ultra-Natural",
-    qualityLabel: "44.1 kHz · 128 kbps MP3",
+    label: "ElevenLabs v4",
+    shortLabel: "ElevenLabs v4",
+    badge: "Paid · #1 Elo",
+    qualityLabel: "44.1 kHz · ~1,327 Elo",
     description:
-      "Premium studio German realism with eleven_multilingual_v2 across distinct male and female voice personas.",
+      "Benchmark-leading commercial realism with eleven_v4 (or eleven_v4_turbo / eleven_multilingual_v2) across distinct male and female German personas.",
     requiresApiKey: true,
     supportsMultiSpeaker: true,
   },
@@ -570,23 +607,20 @@ export const TTS_PROVIDER_META: Record<TtsProvider, TtsProviderMeta> = {
     id: "openai",
     label: "OpenAI gpt-4o-mini-tts",
     shortLabel: "OpenAI TTS",
-    badge: "Directed Hochdeutsch",
-    qualityLabel: "MP3 · Instructed Prosody",
+    badge: "Paid · Instructed",
+    qualityLabel: "MP3 · Directed Hochdeutsch",
     description:
       "Natural B1 Hochdeutsch steered by German prosody instructions across contrasting speaker voices (onyx, coral, ash, nova, echo, sage).",
     requiresApiKey: true,
     supportsMultiSpeaker: true,
   },
-  custom: {
-    id: "custom",
-    label: "Custom Local TTS",
-    shortLabel: "Local TTS",
-    badge: "Self-Hosted",
-    qualityLabel: "OpenAI-Compatible MP3",
-    description:
-      "Connect any local OpenAI-compatible /v1/audio/speech server such as Kokoro, Qwen3-TTS, or Chatterbox.",
-    requiresApiKey: false,
-    requiresUrl: true,
-    supportsMultiSpeaker: false,
-  },
 };
+
+export const TTS_PROVIDER_ORDER: readonly TtsProvider[] = [
+  "gemini",
+  "fish",
+  "custom",
+  "edge",
+  "elevenlabs",
+  "openai",
+] as const;

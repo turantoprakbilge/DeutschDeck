@@ -7,11 +7,15 @@ import type {
   DashboardSummary,
   DrillSet,
   EdgeVoiceTier,
+  ElevenLabsTtsModel,
   ExamSession,
   ExamSessionMode,
+  FishTtsModel,
+  GeminiTtsModel,
   GeneratedSet,
   GermanNeuralVoice,
   GrammarTag,
+  ChatAttachment,
   MentorReply,
   MistakeEntry,
   MistakeExplanation,
@@ -60,9 +64,11 @@ export interface AiStatusResponse extends AgyHealthStatus {
   selectedModel: string;
   edgeTtsAvailable: boolean;
   geminiTtsAvailable: boolean;
+  fishTtsAvailable?: boolean;
   elevenlabsTtsAvailable?: boolean;
   openaiTtsAvailable?: boolean;
   customTtsAvailable?: boolean;
+  activeTtsProvider?: TtsProvider;
 }
 
 export interface AiTestResponse {
@@ -121,12 +127,19 @@ export interface DashboardSettings {
   agyModel: string;
   aiProxyUrl?: string;
   edgeVoiceTier?: EdgeVoiceTier;
+  geminiTtsModel?: GeminiTtsModel;
+  fishTtsModel?: FishTtsModel;
+  fishMaleVoiceId?: string;
+  fishFemaleVoiceId?: string;
+  elevenlabsTtsModel?: ElevenLabsTtsModel;
   hasGeminiKey: boolean;
+  hasFishKey?: boolean;
   hasElevenlabsKey?: boolean;
   hasOpenaiKey?: boolean;
   customTtsUrl?: string;
   customTtsModel?: string;
   customTtsVoice?: string;
+  customTtsVoiceFemale?: string;
   speechRate: string;
 }
 
@@ -147,11 +160,18 @@ export interface ProfilePatch {
   aiProxyUrl?: string;
   edgeVoiceTier?: EdgeVoiceTier;
   geminiApiKey?: string;
+  geminiTtsModel?: GeminiTtsModel;
+  fishApiKey?: string;
+  fishTtsModel?: FishTtsModel;
+  fishMaleVoiceId?: string;
+  fishFemaleVoiceId?: string;
   elevenlabsApiKey?: string;
+  elevenlabsTtsModel?: ElevenLabsTtsModel;
   openaiApiKey?: string;
   customTtsUrl?: string;
   customTtsModel?: string;
   customTtsVoice?: string;
+  customTtsVoiceFemale?: string;
   speechRate?: string;
 }
 
@@ -241,10 +261,30 @@ const serverApi = {
   getHealth: () => requestJson<{ ok: boolean }>("/api/health"),
   getAiStatus: () => requestJson<AiStatusResponse>("/api/ai/status"),
   testAi: () => requestJson<AiTestResponse>("/api/ai/test", { method: "POST" }),
-  askMentor: (body: { question: string; conversationId?: string; context?: string }) =>
+  askMentor: (body: {
+    question: string;
+    conversationId?: string;
+    context?: string;
+    model?: string;
+    webEnabled?: boolean;
+    attachments?: ChatAttachment[];
+  }) =>
     requestJson<MentorReply>("/api/ai/ask-mentor", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  uploadAiAttachment: (body: {
+    name: string;
+    mimeType?: string;
+    dataUrl: string;
+  }) =>
+    requestJson<ChatAttachment & { ok: boolean }>("/api/ai/upload", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  cancelAiChat: () =>
+    requestJson<{ ok: boolean; cancelled: boolean }>("/api/ai/cancel", {
+      method: "POST",
     }),
 
   /* Content */
@@ -493,6 +533,10 @@ const lazyStaticApi: typeof serverApi = {
   getAiStatus: () => loadStaticApi().then((s) => s.getAiStatus()),
   testAi: () => loadStaticApi().then((s) => s.testAi()),
   askMentor: (body) => loadStaticApi().then((s) => s.askMentor(body)),
+  uploadAiAttachment: async () => {
+    throw new Error("File uploads require the local DeutschDeck desktop server.");
+  },
+  cancelAiChat: async () => ({ ok: true, cancelled: false }),
   getContentSummary: () => loadStaticApi().then((s) => s.getContentSummary()),
   getExam: (id) => loadStaticApi().then((s) => s.getExam(id)),
   getDrill: (id) => loadStaticApi().then((s) => s.getDrill(id)),

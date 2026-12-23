@@ -25,6 +25,8 @@ const VALID_VOICES: GermanNeuralVoice[] = [
   "de-DE-KatjaNeural",
   "de-DE-KillianNeural",
   "de-DE-AmalaNeural",
+  "de-DE-ChristophNeural",
+  "de-DE-TanjaNeural",
   "de-AT-JonasNeural",
   "de-AT-IngridNeural",
   "de-CH-JanNeural",

@@ -11,8 +11,11 @@ import type {
   DachRegion,
   DailyActivity,
   EdgeVoiceTier,
+  ElevenLabsTtsModel,
   ExamSession,
   ExamSessionMode,
+  FishTtsModel,
+  GeminiTtsModel,
   GeneratedSet,
   GermanNeuralVoice,
   GrammarTag,
@@ -38,13 +41,20 @@ import type {
 export interface AppSettings {
   agyModel: string;
   geminiApiKey: string;
+  geminiTtsModel: GeminiTtsModel;
+  fishApiKey: string;
+  fishTtsModel: FishTtsModel;
+  fishMaleVoiceId: string;
+  fishFemaleVoiceId: string;
   speechRate: string;
   edgeVoiceTier: EdgeVoiceTier;
   elevenlabsApiKey: string;
+  elevenlabsTtsModel: ElevenLabsTtsModel;
   openaiApiKey: string;
   customTtsUrl: string;
   customTtsModel: string;
   customTtsVoice: string;
+  customTtsVoiceFemale: string;
 }
 
 export interface StoredDailyQuestItem {
@@ -95,9 +105,14 @@ export interface BackupPayload {
 
 export const DEFAULT_AGY_MODEL = "gemini-helium-low";
 export const DEFAULT_SPEECH_RATE = "+0%";
-export const DEFAULT_EDGE_VOICE_TIER: EdgeVoiceTier = "multilingual_hd";
-export const DEFAULT_CUSTOM_TTS_MODEL = "tts-1";
-export const DEFAULT_CUSTOM_TTS_VOICE = "alloy";
+export const DEFAULT_TTS_PROVIDER: TtsProvider = "gemini";
+export const DEFAULT_GEMINI_TTS_MODEL: GeminiTtsModel = "gemini-3.8-flash-tts";
+export const DEFAULT_FISH_TTS_MODEL: FishTtsModel = "s3-pro-free";
+export const DEFAULT_ELEVENLABS_TTS_MODEL: ElevenLabsTtsModel = "eleven_v4";
+export const DEFAULT_EDGE_VOICE_TIER: EdgeVoiceTier = "natural_distinct";
+export const DEFAULT_CUSTOM_TTS_MODEL = "kokoro";
+export const DEFAULT_CUSTOM_TTS_VOICE = "dm_bernd";
+export const DEFAULT_CUSTOM_TTS_VOICE_FEMALE = "df_eva";
 export const DEFAULT_PROFILE_ID = "default";
 
 export function todayIsoDate(now: Date = new Date()): string {
@@ -225,6 +240,27 @@ function migrateAppSettings(db: DatabaseSync): void {
       "UPDATE app_settings SET value = ?, updated_at = ? WHERE key = ?",
     ).run(DEFAULT_AGY_MODEL, new Date().toISOString(), "agy_model");
   }
+
+  // One-time upgrade to natural v3 TTS defaults (Gemini 3.8 Flash TTS with auto Edge fallback)
+  const migratedV3 = db
+    .prepare("SELECT value FROM app_settings WHERE key = ?")
+    .get("tts_defaults_v3_migrated") as DbRow | undefined;
+  if (!migratedV3) {
+    const profileRow = db
+      .prepare("SELECT tts_provider FROM user_profile WHERE id = ?")
+      .get(DEFAULT_PROFILE_ID) as DbRow | undefined;
+    const edgeTierRow = db
+      .prepare("SELECT value FROM app_settings WHERE key = ?")
+      .get("edge_voice_tier") as DbRow | undefined;
+    if (profileRow && asString(profileRow.tts_provider) === "edge" && !edgeTierRow) {
+      db.prepare("UPDATE user_profile SET tts_provider = ?, updated_at = ? WHERE id = ?").run(
+        DEFAULT_TTS_PROVIDER,
+        new Date().toISOString(),
+        DEFAULT_PROFILE_ID,
+      );
+    }
+    setAppSetting(db, "tts_defaults_v3_migrated", "1");
+  }
 }
 
 function initSchema(db: DatabaseSync): void {
@@ -235,7 +271,7 @@ function initSchema(db: DatabaseSync): void {
       exam_date TEXT,
       daily_goal_minutes INTEGER NOT NULL DEFAULT 10,
       theme TEXT NOT NULL DEFAULT 'parchment',
-      tts_provider TEXT NOT NULL DEFAULT 'edge',
+      tts_provider TEXT NOT NULL DEFAULT 'gemini',
       preferred_region TEXT NOT NULL DEFAULT 'D-A-CH',
       default_voice TEXT NOT NULL DEFAULT 'de-DE-FlorianMultilingualNeural',
       audio_playback_rate REAL NOT NULL DEFAULT 1.0,
@@ -403,7 +439,7 @@ function ensureDefaultProfile(db: DatabaseSync): void {
     null,
     10,
     "parchment",
-    "edge",
+    DEFAULT_TTS_PROVIDER,
     "D-A-CH",
     "de-DE-FlorianMultilingualNeural",
     1.0,
@@ -428,7 +464,7 @@ function mapUserProfile(row: DbRow): UserProfile {
     examDate: asNullableString(row.exam_date),
     dailyGoalMinutes: asNumber(row.daily_goal_minutes, 10),
     theme: asString(row.theme, "parchment") as ThemeId,
-    ttsProvider: asString(row.tts_provider, "edge") as TtsProvider,
+    ttsProvider: asString(row.tts_provider, DEFAULT_TTS_PROVIDER) as TtsProvider,
     preferredRegion: asString(row.preferred_region, "D-A-CH") as DachRegion,
     defaultVoice: asString(
       row.default_voice,
@@ -551,7 +587,30 @@ export function setAppSetting(db: DatabaseSync, key: string, value: string): voi
 }
 
 function normalizeEdgeVoiceTier(value: string | null): EdgeVoiceTier {
-  return value === "dach_regional" ? "dach_regional" : DEFAULT_EDGE_VOICE_TIER;
+  if (value === "dach_regional" || value === "multilingual_hd" || value === "natural_distinct") {
+    return value;
+  }
+  return DEFAULT_EDGE_VOICE_TIER;
+}
+
+function normalizeGeminiTtsModel(value: string | null): GeminiTtsModel {
+  return value === "gemini-3.8-flash-lite-tts"
+    ? "gemini-3.8-flash-lite-tts"
+    : DEFAULT_GEMINI_TTS_MODEL;
+}
+
+function normalizeFishTtsModel(value: string | null): FishTtsModel {
+  if (value === "s3-pro" || value === "drama-3" || value === "s3-pro-free") {
+    return value;
+  }
+  return DEFAULT_FISH_TTS_MODEL;
+}
+
+function normalizeElevenLabsTtsModel(value: string | null): ElevenLabsTtsModel {
+  if (value === "eleven_v4_turbo" || value === "eleven_multilingual_v2" || value === "eleven_v4") {
+    return value;
+  }
+  return DEFAULT_ELEVENLABS_TTS_MODEL;
 }
 
 export function getAppSettings(db: DatabaseSync): AppSettings {
@@ -563,13 +622,21 @@ export function getAppSettings(db: DatabaseSync): AppSettings {
   return {
     agyModel: values.get("agy_model") || DEFAULT_AGY_MODEL,
     geminiApiKey: values.get("gemini_api_key") || "",
+    geminiTtsModel: normalizeGeminiTtsModel(values.get("gemini_tts_model") ?? null),
+    fishApiKey: values.get("fish_api_key") || "",
+    fishTtsModel: normalizeFishTtsModel(values.get("fish_tts_model") ?? null),
+    fishMaleVoiceId: values.get("fish_male_voice_id") || "",
+    fishFemaleVoiceId: values.get("fish_female_voice_id") || "",
     speechRate: values.get("speech_rate") || DEFAULT_SPEECH_RATE,
     edgeVoiceTier: normalizeEdgeVoiceTier(values.get("edge_voice_tier") ?? null),
     elevenlabsApiKey: values.get("elevenlabs_api_key") || "",
+    elevenlabsTtsModel: normalizeElevenLabsTtsModel(values.get("elevenlabs_tts_model") ?? null),
     openaiApiKey: values.get("openai_api_key") || "",
     customTtsUrl: values.get("custom_tts_url") || "",
     customTtsModel: values.get("custom_tts_model") || DEFAULT_CUSTOM_TTS_MODEL,
     customTtsVoice: values.get("custom_tts_voice") || DEFAULT_CUSTOM_TTS_VOICE,
+    customTtsVoiceFemale:
+      values.get("custom_tts_voice_female") || DEFAULT_CUSTOM_TTS_VOICE_FEMALE,
   };
 }
 
@@ -579,12 +646,32 @@ export function updateAppSettings(
 ): AppSettings {
   if (patch.agyModel !== undefined) setAppSetting(db, "agy_model", patch.agyModel);
   if (patch.geminiApiKey !== undefined) setAppSetting(db, "gemini_api_key", patch.geminiApiKey);
+  if (patch.geminiTtsModel !== undefined) {
+    setAppSetting(db, "gemini_tts_model", normalizeGeminiTtsModel(patch.geminiTtsModel));
+  }
+  if (patch.fishApiKey !== undefined) setAppSetting(db, "fish_api_key", patch.fishApiKey);
+  if (patch.fishTtsModel !== undefined) {
+    setAppSetting(db, "fish_tts_model", normalizeFishTtsModel(patch.fishTtsModel));
+  }
+  if (patch.fishMaleVoiceId !== undefined) {
+    setAppSetting(db, "fish_male_voice_id", patch.fishMaleVoiceId.trim());
+  }
+  if (patch.fishFemaleVoiceId !== undefined) {
+    setAppSetting(db, "fish_female_voice_id", patch.fishFemaleVoiceId.trim());
+  }
   if (patch.speechRate !== undefined) setAppSetting(db, "speech_rate", patch.speechRate);
   if (patch.edgeVoiceTier !== undefined) {
     setAppSetting(db, "edge_voice_tier", normalizeEdgeVoiceTier(patch.edgeVoiceTier));
   }
   if (patch.elevenlabsApiKey !== undefined) {
     setAppSetting(db, "elevenlabs_api_key", patch.elevenlabsApiKey);
+  }
+  if (patch.elevenlabsTtsModel !== undefined) {
+    setAppSetting(
+      db,
+      "elevenlabs_tts_model",
+      normalizeElevenLabsTtsModel(patch.elevenlabsTtsModel),
+    );
   }
   if (patch.openaiApiKey !== undefined) {
     setAppSetting(db, "openai_api_key", patch.openaiApiKey);
@@ -597,6 +684,13 @@ export function updateAppSettings(
   }
   if (patch.customTtsVoice !== undefined) {
     setAppSetting(db, "custom_tts_voice", patch.customTtsVoice.trim() || DEFAULT_CUSTOM_TTS_VOICE);
+  }
+  if (patch.customTtsVoiceFemale !== undefined) {
+    setAppSetting(
+      db,
+      "custom_tts_voice_female",
+      patch.customTtsVoiceFemale.trim() || DEFAULT_CUSTOM_TTS_VOICE_FEMALE,
+    );
   }
   return getAppSettings(db);
 }

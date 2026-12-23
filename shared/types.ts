@@ -19,6 +19,8 @@ export type GermanNeuralVoice =
   | "de-DE-KatjaNeural"
   | "de-DE-KillianNeural"
   | "de-DE-AmalaNeural"
+  | "de-DE-ChristophNeural"
+  | "de-DE-TanjaNeural"
   | "de-AT-JonasNeural"
   | "de-AT-IngridNeural"
   | "de-CH-JanNeural"
@@ -48,9 +50,15 @@ export type GrammarTag =
 
 export type ThemeId = "parchment" | "moria";
 
-export type TtsProvider = "edge" | "gemini" | "elevenlabs" | "openai" | "custom";
+export type TtsProvider = "gemini" | "fish" | "custom" | "edge" | "elevenlabs" | "openai";
 
-export type EdgeVoiceTier = "multilingual_hd" | "dach_regional";
+export type GeminiTtsModel = "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts";
+
+export type FishTtsModel = "s3-pro-free" | "s3-pro" | "drama-3";
+
+export type ElevenLabsTtsModel = "eleven_v4" | "eleven_v4_turbo" | "eleven_multilingual_v2";
+
+export type EdgeVoiceTier = "natural_distinct" | "multilingual_hd" | "dach_regional";
 
 export type RealmId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
@@ -646,11 +654,25 @@ export interface DashboardSummary {
   latestResult: TelcExamResult | null;
 }
 
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  isImage: boolean;
+  url: string;
+}
+
 export interface MentorReply {
   answerDe: string;
   answerEn: string;
   quickExamples: Array<{ de: string; en: string }>;
   tipDe: string;
+  markdown?: string;
+  images?: Array<{ url: string; alt: string; filename?: string }>;
+  sources?: Array<{ title: string; url: string }>;
+  webEnabled?: boolean;
   conversationId: string;
   model: string;
   durationMs: number;
@@ -665,9 +687,11 @@ export interface AgyHealthStatus {
   ttsAvailable: boolean;
   edgeTtsAvailable: boolean;
   geminiTtsAvailable: boolean;
+  fishTtsAvailable?: boolean;
   elevenlabsTtsAvailable?: boolean;
   openaiTtsAvailable?: boolean;
   customTtsAvailable?: boolean;
+  activeTtsProvider?: TtsProvider;
   error?: string;
   checkedAt: string;
 }

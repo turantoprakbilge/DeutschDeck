@@ -35,8 +35,11 @@ import type {
   DailyActivity,
   DailyQuestItem,
   EdgeVoiceTier,
+  ElevenLabsTtsModel,
   ExamSession,
   ExamSessionMode,
+  FishTtsModel,
+  GeminiTtsModel,
   GeneratedSet,
   GermanNeuralVoice,
   GrammarTag,
@@ -116,6 +119,8 @@ const VALID_VOICES: GermanNeuralVoice[] = [
   "de-DE-KatjaNeural",
   "de-DE-KillianNeural",
   "de-DE-AmalaNeural",
+  "de-DE-ChristophNeural",
+  "de-DE-TanjaNeural",
   "de-AT-JonasNeural",
   "de-AT-IngridNeural",
   "de-CH-JanNeural",
@@ -157,13 +162,20 @@ interface StaticSettingsState {
   aiModel: string;
   aiProxyUrl: string;
   geminiApiKey: string;
+  geminiTtsModel: GeminiTtsModel;
+  fishApiKey: string;
+  fishTtsModel: FishTtsModel;
+  fishMaleVoiceId: string;
+  fishFemaleVoiceId: string;
   edgeVoiceTier: EdgeVoiceTier;
   speechRate: string;
   elevenlabsApiKey: string;
+  elevenlabsTtsModel: ElevenLabsTtsModel;
   openaiApiKey: string;
   customTtsUrl: string;
   customTtsModel: string;
   customTtsVoice: string;
+  customTtsVoiceFemale: string;
 }
 
 interface StaticState {
@@ -252,7 +264,7 @@ function createDefaultState(): StaticState {
       examDate: null,
       dailyGoalMinutes: 10,
       theme: "parchment",
-      ttsProvider: "edge",
+      ttsProvider: "gemini",
       preferredRegion: "D-A-CH",
       defaultVoice: "de-DE-FlorianMultilingualNeural",
       audioPlaybackRate: 1,
@@ -268,13 +280,20 @@ function createDefaultState(): StaticState {
       aiModel: DEFAULT_CLOUD_MODEL,
       aiProxyUrl: envProxy,
       geminiApiKey: "",
-      edgeVoiceTier: "multilingual_hd",
+      geminiTtsModel: "gemini-3.8-flash-tts",
+      fishApiKey: "",
+      fishTtsModel: "s3-pro-free",
+      fishMaleVoiceId: "",
+      fishFemaleVoiceId: "",
+      edgeVoiceTier: "natural_distinct",
       speechRate: "+0%",
       elevenlabsApiKey: "",
+      elevenlabsTtsModel: "eleven_v4",
       openaiApiKey: "",
       customTtsUrl: "",
-      customTtsModel: "",
-      customTtsVoice: "",
+      customTtsModel: "kokoro",
+      customTtsVoice: "dm_bernd",
+      customTtsVoiceFemale: "df_eva",
     },
     attempts: [],
     mistakes: {},
@@ -414,13 +433,20 @@ function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
   return {
     agyModel: s.aiModel || DEFAULT_CLOUD_MODEL,
     aiProxyUrl: effectiveProxy,
-    edgeVoiceTier: s.edgeVoiceTier,
+    edgeVoiceTier: s.edgeVoiceTier || "natural_distinct",
+    geminiTtsModel: s.geminiTtsModel || "gemini-3.8-flash-tts",
+    fishTtsModel: s.fishTtsModel || "s3-pro-free",
+    fishMaleVoiceId: s.fishMaleVoiceId || "",
+    fishFemaleVoiceId: s.fishFemaleVoiceId || "",
+    elevenlabsTtsModel: s.elevenlabsTtsModel || "eleven_v4",
     hasGeminiKey: Boolean(s.geminiApiKey.trim()),
+    hasFishKey: Boolean((s.fishApiKey || "").trim()),
     hasElevenlabsKey: Boolean(s.elevenlabsApiKey.trim()),
     hasOpenaiKey: Boolean(s.openaiApiKey.trim()),
     customTtsUrl: s.customTtsUrl,
     customTtsModel: s.customTtsModel,
     customTtsVoice: s.customTtsVoice,
+    customTtsVoiceFemale: s.customTtsVoiceFemale || "",
     speechRate: s.speechRate || "+0%",
   };
 }
@@ -1244,9 +1270,11 @@ export const staticApi = {
             ttsAvailable: true,
             edgeTtsAvailable: true,
             geminiTtsAvailable: hasGeminiKey,
+            fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
             elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
             openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
             customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
+            activeTtsProvider: "edge",
             models: CLOUD_AI_MODELS,
             checkedAt,
           };
@@ -1291,9 +1319,11 @@ export const staticApi = {
         ttsAvailable: true,
         edgeTtsAvailable: true,
         geminiTtsAvailable: true,
+        fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
         elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
         openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
         customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
+        activeTtsProvider: "edge",
         models: CLOUD_AI_MODELS,
         checkedAt,
       };
@@ -1577,13 +1607,22 @@ Liefere:
     if (patch.agyModel !== undefined) state.settings.aiModel = patch.agyModel;
     if (patch.aiProxyUrl !== undefined) state.settings.aiProxyUrl = patch.aiProxyUrl.trim();
     if (patch.geminiApiKey !== undefined) state.settings.geminiApiKey = patch.geminiApiKey.trim();
+    if (patch.geminiTtsModel !== undefined) state.settings.geminiTtsModel = patch.geminiTtsModel;
+    if (patch.fishApiKey !== undefined) state.settings.fishApiKey = patch.fishApiKey.trim();
+    if (patch.fishTtsModel !== undefined) state.settings.fishTtsModel = patch.fishTtsModel;
+    if (patch.fishMaleVoiceId !== undefined) state.settings.fishMaleVoiceId = patch.fishMaleVoiceId.trim();
+    if (patch.fishFemaleVoiceId !== undefined) state.settings.fishFemaleVoiceId = patch.fishFemaleVoiceId.trim();
     if (patch.edgeVoiceTier !== undefined) state.settings.edgeVoiceTier = patch.edgeVoiceTier;
     if (patch.speechRate !== undefined) state.settings.speechRate = patch.speechRate;
     if (patch.elevenlabsApiKey !== undefined) state.settings.elevenlabsApiKey = patch.elevenlabsApiKey.trim();
+    if (patch.elevenlabsTtsModel !== undefined) state.settings.elevenlabsTtsModel = patch.elevenlabsTtsModel;
     if (patch.openaiApiKey !== undefined) state.settings.openaiApiKey = patch.openaiApiKey.trim();
     if (patch.customTtsUrl !== undefined) state.settings.customTtsUrl = patch.customTtsUrl.trim();
     if (patch.customTtsModel !== undefined) state.settings.customTtsModel = patch.customTtsModel.trim();
     if (patch.customTtsVoice !== undefined) state.settings.customTtsVoice = patch.customTtsVoice.trim();
+    if (patch.customTtsVoiceFemale !== undefined) {
+      state.settings.customTtsVoiceFemale = patch.customTtsVoiceFemale.trim();
+    }
 
     saveState(state);
     return state.profile;
@@ -1598,6 +1637,7 @@ Liefere:
         ...state.settings,
         // Keep keys blank in exported backups unless intentionally re-added
         geminiApiKey: "",
+        fishApiKey: "",
         elevenlabsApiKey: "",
         openaiApiKey: "",
       },

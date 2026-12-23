@@ -19,6 +19,7 @@ import type {
   McQuestion,
   WordOrderChallenge,
 } from "../../data/cheatSheet/index.ts";
+import { QUIZ_SENTENCE_EN, TRAP_SENTENCE_EN } from "../../data/cheatSheet/translationsEn.ts";
 import { speakGerman } from "../../lib/cheatSheetProgress.ts";
 
 function shuffleArray<T>(arr: T[]): T[] {
@@ -262,9 +263,14 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
             </p>
           )}
           <p style={{ fontSize: "var(--text-sm)" }}>{q.explain[lang]}</p>
+          {(QUIZ_SENTENCE_EN[q.id] ?? TRAP_SENTENCE_EN[q.id]) && (
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 700 }}>
+              EN: {QUIZ_SENTENCE_EN[q.id] ?? TRAP_SENTENCE_EN[q.id]}
+            </p>
+          )}
           {lang !== "en" && q.explain.en && (
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
-              EN: {q.explain.en}
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", fontWeight: 500 }}>
+              EN note: {q.explain.en}
             </p>
           )}
           <p className="cs-merktipp">★ Merktipp: {q.tip}</p>
@@ -732,9 +738,14 @@ export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lan
             <span>{fixCorrect ? "Tam isabet!" : `Doğru düzeltme: ${q.correctedWord}`}</span>
           </div>
           <p style={{ fontSize: "var(--text-sm)" }}>{q.explain[lang]}</p>
+          {(QUIZ_SENTENCE_EN[q.id] ?? TRAP_SENTENCE_EN[q.id]) && (
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 700 }}>
+              EN: {QUIZ_SENTENCE_EN[q.id] ?? TRAP_SENTENCE_EN[q.id]}
+            </p>
+          )}
           {lang !== "en" && q.explain.en && (
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--accent-sky)", fontWeight: 600 }}>
-              EN: {q.explain.en}
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", fontWeight: 500 }}>
+              EN note: {q.explain.en}
             </p>
           )}
           <p className="cs-merktipp">★ {q.tip}</p>

@@ -1373,7 +1373,7 @@
                 <div class="trap-box trap-good"><span class="trap-mark">✓</span><span lang="de">${goodHtml}</span></div>
               </div>
               <p class="note">${esc(slide.note[state.lang])}</p>
-              ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
+              ${slide.rightEn ? `<p class="en-note">EN: ${esc(slide.rightEn)}</p>` : state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
               <div class="merktipp">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "pair") {
@@ -1387,7 +1387,7 @@
               </div>
               <div class="hero-german" lang="de">${esc(slide.exampleDe)}</div>
               <p class="note">${esc(slide.note[state.lang])}</p>
-              ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
+              ${slide.exampleEn ? `<p class="en-note">EN: ${esc(slide.exampleEn)}</p>` : state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
               <div class="merktipp">★ ${esc(slide.tip)}</div>
             </article>`;
         } else if (slide.kind === "verb") {
@@ -1417,8 +1417,8 @@
               <div id="quizRevealDock" class="reveal-dock">
                 <div class="reveal-wait">⏳ Doğru cevap ve açıklama birazdan açılıyor…</div>
                 <div class="reveal-content">
+                  ${slide.sentenceEn ? `<p class="en-note">EN: ${esc(slide.sentenceEn)}</p>` : state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
                   <p class="note">${esc(slide.note[state.lang])}</p>
-                  ${state.lang !== "en" && slide.note.en ? `<p class="en-note">EN: ${esc(slide.note.en)}</p>` : ""}
                   <div class="merktipp">★ ${esc(slide.tip)}</div>
                 </div>
               </div>
@@ -1437,8 +1437,8 @@
                 <div class="reveal-wait">⏳ ${isAutoRuleCard ? "Kısa kural birazdan açılacak…" : "Örnek cümle cevapla birlikte açılacak…"}</div>
                 <div class="reveal-content">
                   <div class="en-note">${isAutoRuleCard
-                    ? `${esc(slide.explainTr || "")}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`
-                    : `${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`}</div>
+                    ? `${esc(slide.explainTr || "")}${slide.exampleEn ? ` · EN: ${esc(slide.exampleEn)}` : slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`
+                    : `${esc(slide.exampleDe)}${slide.exampleEn ? ` · EN: ${esc(slide.exampleEn)}` : slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`}</div>
                 </div>
               </div>
             </article>`;

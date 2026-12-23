@@ -338,7 +338,7 @@ export const MC_QUESTIONS_PART_1: McQuestion[] = [
   },
   {
     id: "q-neb-12", topicId: "nebensaetze", subtag: "verb-verb", difficulty: 2,
-    sentence: "Wenn du Lust hast, ___ wir heute Abend zusammen kochen.",
+    sentence: "Wenn du Lust hast, ___ heute Abend zusammen kochen.",
     prompt: "Verb-Verb-Regel:",
     options: [{ key: "a", text: "wir können" }, { key: "b", text: "können wir" }, { key: "c", text: "wir kochen können" }, { key: "d", text: "gekonnt wir" }],
     answer: "b",

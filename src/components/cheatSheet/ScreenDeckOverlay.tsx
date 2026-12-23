@@ -9,6 +9,13 @@ import {
   IRREGULAR_VERBS,
   type ExplainLang,
 } from "../../data/cheatSheet/index.ts";
+import {
+  FLASH_EXAMPLE_EN,
+  PAIR_EXAMPLE_EN,
+  QUIZ_SENTENCE_EN,
+  TRAP_SENTENCE_EN,
+  VERB_EXAMPLE_EN,
+} from "../../data/cheatSheet/translationsEn.ts";
 import { DEFAULT_AMBIENT_CONFIG, type AmbientConfig } from "../../lib/ambientConfig.ts";
 import { speakGerman, stopGermanAudio } from "../../lib/cheatSheetProgress.ts";
 import "./cheatSheet.css";
@@ -53,7 +60,7 @@ type TvSlide =
   | { kind: "trap"; topic: string; wrong: string; badWord: string; right: string; note: string; enNote: string; tip: string }
   | { kind: "rule"; topic: string; badge: string; title: string; de: string; note: string; enNote: string; tip: string }
   | { kind: "pair"; topic: string; first: string; second: string; de: string; note: string; enNote: string; tip: string }
-  | { kind: "verb"; topic: string; inf: string; pres: string; prat: string; p2: string; aux: string; mean: string; enMean: string; de: string }
+  | { kind: "verb"; topic: string; inf: string; pres: string; prat: string; p2: string; aux: string; mean: string; enMean: string; de: string; enNote?: string }
   | { kind: "quiz"; topic: string; sentence: string; filledDe: string; options: Array<{ key: string; text: string }>; answer: string; note: string; enNote: string; tip: string }
   | { kind: "flash"; id: string; topic: string; front: string; prompt: string; answer: string; de: string; trNote: string; enNote: string; tip: string };
 
@@ -89,7 +96,7 @@ function fillGap(sentence: string, options: Array<{ key: string; text: string }>
     if (!out.includes("___")) break;
     out = out.replace("___", part === "—" ? "" : part);
   }
-  return out.replace(/\s+/g, " ").replace(/\s+([.,?!])/g, "$1").trim();
+  return out.replace(/\s+/g, " ").replace(/\s+([.,?!])/g, "$1").replace(/\.\.+/g, ".").trim();
 }
 
 interface WakeLockSentinelLike {
@@ -173,7 +180,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         badWord: e.words[e.wrongIndex],
         right: e.correctedSentence ?? fixed.filter(Boolean).join(" ").replace(/\s+([.,?!])/g, "$1"),
         note: e.explain[lang],
-        enNote: e.explain.en,
+        enNote: TRAP_SENTENCE_EN[e.id] ?? e.explain.en,
         tip: e.tip,
       };
     });
@@ -198,7 +205,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       second: p.second,
       de: p.example,
       note: p.verbRule[lang],
-      enNote: `${p.en} — ${p.verbRule.en}`,
+      enNote: PAIR_EXAMPLE_EN[`pair-${p.id}`] ?? `${p.en} — ${p.verbRule.en}`,
       tip: p.trap[lang],
     }));
     const verbs: TvSlide[] = IRREGULAR_VERBS.map((v) => ({
@@ -212,6 +219,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       mean: lang === "en" ? v.en : v.tr,
       enMean: v.en,
       de: v.example,
+      enNote: VERB_EXAMPLE_EN[v.infinitiv],
     }));
     const quizzes: TvSlide[] = ALL_MC_QUESTIONS.filter((q) => q.sentence).map((q) => {
       const sentence = (q.sentence ?? "").replace(/\n/g, " ");
@@ -224,7 +232,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         options: balanced.options,
         answer: balanced.answer,
         note: q.explain[lang],
-        enNote: q.explain.en,
+        enNote: QUIZ_SENTENCE_EN[q.id] ?? q.explain.en,
         tip: q.tip,
       };
     });
@@ -237,7 +245,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       answer: f.backAnswer,
       de: f.exampleDe,
       trNote: f.explainTr,
-      enNote: f.explainEn,
+      enNote: FLASH_EXAMPLE_EN[f.id] ?? f.explainEn,
       tip: f.tip,
     }));
 
@@ -670,7 +678,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                   <div className="cs-tv-trap-bad" lang="de">✗ {slide.wrong}</div>
                   <div className="cs-tv-trap-good" lang="de">✓ {slide.right}</div>
                   <p className="cs-tv-note">{slide.note}</p>
-                  {lang !== "en" && slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+                  {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
                   <span className="cs-tv-tip">★ {slide.tip}</span>
                 </>
               )}
@@ -684,7 +692,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                   </div>
                   <p className="cs-tv-hero" lang="de">{slide.de}</p>
                   <p className="cs-tv-note">{slide.note}</p>
-                  {lang !== "en" && slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+                  {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
                   <span className="cs-tv-tip">★ {slide.tip}</span>
                 </>
               )}
@@ -704,6 +712,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                     <span>{getVerbAuxWord(slide.aux, slide.de)} {slide.p2}</span>
                   </div>
                   <p className="cs-tv-hero" lang="de">{slide.de}</p>
+                  {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
                 </>
               )}
 
@@ -762,10 +771,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                   <div className={`cs-tv-reveal-dock ${revealed ? "is-shown" : ""}`}>
                     <div className="cs-tv-reveal-wait">⏳ Doğru cevap ve açıklama birazdan açılıyor…</div>
                     <div className="cs-tv-reveal-content">
+                      {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
                       <p className="cs-tv-note">{slide.note}</p>
-                      {lang !== "en" && slide.enNote && (
-                        <p className="cs-tv-en">EN: {slide.enNote}</p>
-                      )}
                       <span className="cs-tv-tip">★ {slide.tip}</span>
                     </div>
                   </div>

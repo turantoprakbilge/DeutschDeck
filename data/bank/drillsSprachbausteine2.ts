@@ -17,7 +17,7 @@ const t1Block1: SprachbausteineT1Block = {
 
 du hast bestimmt schon gehört, dass ich mich seit zwei Tagen intensiv ___1___ das Bewerbungsgespräch bei der Firma Keller in München vorbereite. Ich bin ziemlich nervös, weil es meine erste richtige Vollzeitstelle nach dem Studium wäre.
 
-Kannst du mir vielleicht sagen, ___2___ ich einen dunklen Anzug oder lieber ein einfaches Hemd mit Sakko tragen soll? An deiner Stelle ___3___ ich ja wahrscheinlich noch einmal auf der Website der Firma nachschauen, wie sich die Mitarbeiter dort kleiden. Außerdem weiß ich nicht genau, ___4___ lange das Gespräch normalerweise dauert.
+Kannst du mir vielleicht sagen, ___2___ ich einen dunklen Anzug oder lieber ein einfaches Hemd mit Sakko tragen soll? Du würdest wahrscheinlich sagen: „An deiner Stelle ___3___ ich ja wahrscheinlich noch einmal auf der Website der Firma nachschauen, wie sich die Mitarbeiter dort kleiden.“ Außerdem weiß ich nicht genau, ___4___ lange das Gespräch normalerweise dauert.
 
 Ich hoffe sehr, dass ich ruhig bleibe und gut ___5___ die Fragen zur Teamarbeit antworten kann. Es ___6___ wirklich sehr lieb von dir, wenn wir heute Abend kurz telefonieren könnten. Ich möchte auch noch herausfinden, ___7___ ich dort am besten mit dem Fahrrad oder mit der U-Bahn hinfahre.
 
@@ -263,7 +263,7 @@ const t1Block2: SprachbausteineT1Block = {
 
 viele Grüße aus Österreich! Letzten Samstag ___1___ wir endlich mit dem Fahrrad von Passau nach Wien losgefahren. Gleich am ersten Abend haben wir ___2___ einem kleinen Campingplatz direkt am Fluss übernachtet.
 
-___3___ es am Sonntagmorgen ziemlich kühl war, schien ab Mittag die Sonne. Gestern ___4___ wir über fünfzig Kilometer durch das schöne Donautal bis nach Linz. Abends stellten wir unsere Räder sicher ___5___ die Garage unserer kleinen Pension.
+___3___ es am Sonntagmorgen ziemlich kühl war, schien ab Mittag die Sonne. Am Montag ___4___ wir über fünfzig Kilometer durch das schöne Donautal bis nach Linz. Abends stellten wir unsere Räder sicher ___5___ die Garage unserer kleinen Pension.
 
 Wir blieben dort gleich zwei Nächte, ___6___ wir uns einmal richtig ausruhen konnten. In der Wachau ___7___ wir zum ersten Mal frische Marillenknödel probiert – sie waren unglaublich lecker! Danach lagen wir noch eine ganze Stunde ___8___ einer großen Wiese und schauten den Schiffen zu.
 
@@ -358,7 +358,7 @@ Elena`,
       explanationEn:
         "The past time marker 'Gestern' ('yesterday') requires the simple past (Präteritum): 'fuhren'.",
       evidenceQuote:
-        "Gestern ___4___ wir über fünfzig Kilometer durch das schöne Donautal bis nach Linz.",
+        "Am Montag ___4___ wir über fünfzig Kilometer durch das schöne Donautal bis nach Linz.",
       passageId: "dsb2-t1-02-letter",
     },
     {
@@ -1287,7 +1287,7 @@ Jana`,
       prompt: "Lücke 2",
       options: [
         { key: "a", text: "bin" },
-        { key: "b", text: "hatte" },
+        { key: "b", text: "war" },
         { key: "c", text: "habe" },
       ],
       answer: "c",
@@ -2188,7 +2188,7 @@ ich schreibe Ihnen wegen eines Schadens in meiner Wohnung in der Gartenstraße 1
 
 Außerdem schließt die Haustür im Erdgeschoss nicht mehr richtig, ___4___ die Dichtung auf der linken Seite locker ist. ___5___ es abends draußen kälter wird, zieht es im gesamten Treppenhaus unangenehm.
 
-___6___ ich gestern keine telefonische Antwort von unserem Hausmeister erhalten hatte, sende ich Ihnen heute diese schriftliche Mitteilung. Ich bitte Sie ___7___ um einen baldigen Termin mit einem Heizungstechniker. Es wäre gut, wenn die Reparatur ___8___ spätestens Ende nächster Woche durchgeführt werden könnte. Geben Sie mir bitte kurz Bescheid, ___9___ ich den Handwerker in meine Wohnung lassen kann.
+___6___ ich gestern keine telefonische Antwort von unserem Hausmeister erhalten habe, sende ich Ihnen heute diese schriftliche Mitteilung. Ich bitte Sie ___7___ um einen baldigen Termin mit einem Heizungstechniker. Es wäre gut, wenn die Reparatur ___8___ spätestens Ende nächster Woche durchgeführt werden könnte. Geben Sie mir bitte kurz Bescheid, ___9___ ich den Handwerker in meine Wohnung lassen kann.
 
 Vielen Dank im Voraus! Die letzte Reparatur an der Gegensprechanlage ___10___ ja ebenfalls sehr schnell erledigt.
 
@@ -2298,11 +2298,11 @@ Nora Klein`,
       grammarTags: ["nebensaetze", "tempus_perfekt_praeteritum"],
       topicTags: ["hausmeister", "kommunikation"],
       explanationDe:
-        "Der Nebensatz steht im Plusquamperfekt („erhalten hatte“), der Hauptsatz im Präsens („sende ich“). Diese Vorzeitigkeit markiert „Nachdem“.",
+        "Der Nebensatz steht im Perfekt („erhalten habe“), der Hauptsatz im Präsens („sende ich“). Diese Vorzeitigkeit markiert „Nachdem“.",
       explanationEn:
-        "The past perfect ('erhalten hatte') preceding the present main clause ('sende ich') marks anteriority, requiring 'Nachdem' ('after').",
+        "The Perfekt ('erhalten habe') preceding the present main clause ('sende ich') marks anteriority, requiring 'Nachdem' ('after').",
       evidenceQuote:
-        "___6___ ich gestern keine telefonische Antwort von unserem Hausmeister erhalten hatte, sende ich Ihnen heute diese schriftliche Mitteilung.",
+        "___6___ ich gestern keine telefonische Antwort von unserem Hausmeister erhalten habe, sende ich Ihnen heute diese schriftliche Mitteilung.",
       passageId: "dsb2-t2-04-letter",
     },
     {

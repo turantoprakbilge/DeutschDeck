@@ -134,7 +134,7 @@ Daniela Berger`,
       "Sie haben sich beim Sport den Fuß verstaucht und können eine Woche lang kaum laufen. Ihr netter Nachbar hat Ihnen angeboten zu helfen.",
     stimulusTextDe: `Hallo!
 
-ich habe gestern im Treppenhaus gesehen, dass du auf Krücken läufst. Das tut mir total leid! Wenn du Hilfe beim Einkaufen, beim Müll oder beim Gassigehen brauchst, sag mir einfach Bescheid. Ich habe diese Woche nach der Arbeit genug Zeit.
+Ich habe gestern im Treppenhaus gesehen, dass du auf Krücken läufst. Das tut mir total leid! Wenn du Hilfe beim Einkaufen, beim Müll oder beim Gassigehen brauchst, sag mir einfach Bescheid. Ich habe diese Woche nach der Arbeit genug Zeit.
 
 Alles Gute und liebe Grüße
 Tobias`,
@@ -237,7 +237,7 @@ wir erinnern Sie an Ihren Vorsorgetermin am Mittwoch, 22. April, um 10:15 Uhr. S
       "Liebes Praxisteam, / Sehr geehrte Damen und Herren,",
       "vielen Dank für die Erinnerung an meinen Termin am …",
       "Leider muss ich diesen Termin aus beruflichen Gründen verschieben.",
-      "Es tut mir leid für die Umstände.",
+      "Es tut mir leid wegen der Umstände.",
       "Wäre bei Ihnen stattdessen am … oder am … noch etwas frei?",
       "Am besten passt es mir nachmittags ab … Uhr.",
       "Bitte bestätigen Sie mir den neuen Termin kurz per E-Mail.",
@@ -246,7 +246,7 @@ wir erinnern Sie an Ihren Vorsorgetermin am Mittwoch, 22. April, um 10:15 Uhr. S
 
 vielen Dank für die freundliche Erinnerung an meinen Vorsorgetermin am Mittwoch, dem 22. April, um 10:15 Uhr. Leider kann ich diesen Termin nicht wahrnehmen und muss Sie bitten, ihn zu verschieben.
 
-Mein Arbeitgeber hat mir heute Morgen überraschend mitgeteilt, dass ich von Dienstag bis Donnerstag auf eine wichtige Schulung nach Frankfurt fahren muss. Es tut mir sehr leid für die kurzfristigen Umstände. Da es sich um eine regelmäßige Kontrolle handelt, würde ich den Termin aber gerne zeitnah nachholen.
+Mein Arbeitgeber hat mir heute Morgen überraschend mitgeteilt, dass ich von Dienstag bis Donnerstag auf eine wichtige Schulung nach Frankfurt fahren muss. Es tut mir sehr leid wegen der kurzfristigen Umstände. Da es sich um eine regelmäßige Kontrolle handelt, würde ich den Termin aber gerne zeitnah nachholen.
 
 Wäre bei Ihnen stattdessen am Freitag, dem 24. April, nachmittags ab 15:00 Uhr noch ein Termin frei? Alternativ hätte ich auch am darauffolgenden Dienstag, dem 28. April, vormittags zwischen 8:00 und 11:00 Uhr Zeit.
 
@@ -469,7 +469,7 @@ export const extraSpeakingScenarios2: SpeakingScenario[] = [
       ],
       part2: [
         "Laut meinem Text hat das Online-Lernen den Vorteil, dass …",
-        "Ich stimme dir zu, dass die Motivation zu Hause oft schwerer ist.",
+        "Ich stimme dir zu, dass es zu Hause oft schwerer ist, motiviert zu bleiben.",
         "Gerade bei Fremdsprachen braucht man echten Austausch.",
         "Welche Erfahrung hast du mit Videokursen gemacht?",
         "Vielleicht wäre ein Hybrid-Kurs die beste Kombination.",
@@ -619,7 +619,7 @@ export const extraSpeakingScenarios2: SpeakingScenario[] = [
       ],
       part2: [
         "Mein Text spricht sich klar für … aus.",
-        "Ein wichtiges Argument ist der Geschmack und der Klimaschutz.",
+        "Wichtige Argumente sind der Geschmack und der Klimaschutz.",
         "Trotzdem verstehe ich, dass das Budget bei vielen knapp ist.",
         "Kaufst du lieber im Supermarkt oder auf dem Markt ein?",
         "Ein guter Kompromiss wäre, Obst und Gemüse lokal zu kaufen.",
@@ -697,7 +697,7 @@ export const extraSpeakingScenarios2: SpeakingScenario[] = [
         "Für Menschen ohne Kinder kann Schichtarbeit sogar attraktiv sein.",
         "Andererseits leidet das Familienleben stark unter Nacht- und Wochenendschichten.",
         "Hättest du lieber feste Bürozeiten oder wechselnde Schichten?",
-        "Wichtig ist vor allem eine gerechte Bezahlung und genug Erholungszeit.",
+        "Wichtig sind vor allem eine gerechte Bezahlung und genug Erholungszeit.",
       ],
       part3: [
         "Am besten suchen wir uns ein flexibles Angebot ohne feste Kurszeiten.",

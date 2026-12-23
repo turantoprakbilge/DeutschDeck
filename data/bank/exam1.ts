@@ -77,7 +77,7 @@ export const exam1: MockExam = {
       },
       {
         id: "e1-lt1-t3",
-        body: "Nach Jahren des Rückgangs erleben europäische Bahnreisen über Nacht einen deutlichen Aufschwung. Abends in Hamburg, München oder Wien einsteigen, im Liegewagen die Augen schließen und morgens ausgeruht mitten in Paris, Mailand oder Amsterdam ankommen – dieses Konzept überzeugt vor allem umweltbewusste Urlauber und Geschäftsreisende. Neue Waggons bieten abschließbare Abteile, Steckdosen am Bett und ein einfaches Frühstück vor der Ankunft. Zwar sind die Tickets auf beliebten Strecken oft Wochen im Voraus ausgebucht, doch Reisende schätzen die entspannte Alternative zum frühen Flughafenstress und kurzen Inlandsflügen.",
+        body: "Nach Jahren des Rückgangs erleben europäische Bahnreisen über Nacht einen deutlichen Aufschwung. Abends in Hamburg, München oder Wien einsteigen, im Liegewagen die Augen schließen und morgens ausgeruht mitten in Paris, Mailand oder Amsterdam ankommen – dieses Konzept überzeugt vor allem umweltbewusste Urlauber und Geschäftsreisende. Neue Waggons bieten abschließbare Abteile, Steckdosen am Bett und ein einfaches Frühstück vor der Ankunft. Zwar sind die Tickets auf beliebten Strecken oft Wochen im Voraus ausgebucht, doch Reisende schätzen die entspannte Alternative zum frühen Flughafenstress und zu kurzen Flügen.",
       },
       {
         id: "e1-lt1-t4",
@@ -207,11 +207,11 @@ export const exam1: MockExam = {
         realmId: 4,
         prompt: "Was war das Besondere an dem deutschen Pilotprojekt?",
         options: [
-          { key: "a", text: "Nur große internationale Konzerne durften teilnehmen." },
-          { key: "b", text: "Die Arbeitszeit wurde gekürzt, ohne dass die Löhne sanken." },
+          { key: "a", text: "Die Arbeitszeit wurde gekürzt, ohne dass die Löhne sanken." },
+          { key: "b", text: "Nur große internationale Konzerne durften teilnehmen." },
           { key: "c", text: "Die Beschäftigten mussten an vier Tagen zehn Stunden täglich arbeiten." },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
         topicTags: ["arbeitswelt", "vier-tage-woche", "gesellschaft"],
         explanationDe:
@@ -231,10 +231,10 @@ export const exam1: MockExam = {
         prompt: "Wie gelang es vielen Teams, ihre Aufgaben in kürzerer Zeit zu erledigen?",
         options: [
           { key: "a", text: "Sie stellten sofort zusätzliche Teilzeitkräfte ein." },
-          { key: "b", text: "Sie verzichteten komplett auf jede schriftliche Kommunikation." },
-          { key: "c", text: "Sie strafften Meetings und führten störungsfreie Arbeitsphasen ein." },
+          { key: "b", text: "Sie strafften Meetings und führten störungsfreie Arbeitsphasen ein." },
+          { key: "c", text: "Sie verzichteten komplett auf jede schriftliche Kommunikation." },
         ],
-        answer: "c",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "passiv", "wortschatz_beruf"],
         topicTags: ["arbeitswelt", "produktivität", "organisation"],
         explanationDe:
@@ -253,11 +253,11 @@ export const exam1: MockExam = {
         realmId: 4,
         prompt: "Welchen Vorteil erlebten die Unternehmen selbst während des Projekts?",
         options: [
-          { key: "a", text: "Sie bekamen deutlich mehr Bewerbungen und fanden leichter Personal." },
-          { key: "b", text: "Ihre Miet- und Energiekosten sanken um mehr als die Hälfte." },
-          { key: "c", text: "Alle Beschäftigten verzichteten freiwillig auf ihren Jahresurlaub." },
+          { key: "a", text: "Ihre Miet- und Energiekosten sanken um mehr als die Hälfte." },
+          { key: "b", text: "Alle Beschäftigten verzichteten freiwillig auf ihren Jahresurlaub." },
+          { key: "c", text: "Sie bekamen deutlich mehr Bewerbungen und fanden leichter Personal." },
         ],
-        answer: "a",
+        answer: "c",
         grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
         topicTags: ["arbeitswelt", "personal", "studie"],
         explanationDe:
@@ -300,10 +300,10 @@ export const exam1: MockExam = {
         prompt: "Wie fällt das Fazit des Artikels aus?",
         options: [
           { key: "a", text: "Das Modell wird schon nächstes Jahr für alle Firmen gesetzlich Pflicht." },
-          { key: "b", text: "Die meisten Betriebe kehrten wegen des Zeitdrucks zur 40-Stunden-Woche zurück." },
-          { key: "c", text: "Die Mehrheit der Firmen möchte das Modell beibehalten oder leicht anpassen." },
+          { key: "b", text: "Die Mehrheit der Firmen möchte das Modell beibehalten oder leicht anpassen." },
+          { key: "c", text: "Die meisten Betriebe kehrten wegen des Zeitdrucks zur 40-Stunden-Woche zurück." },
         ],
-        answer: "c",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
         topicTags: ["arbeitswelt", "zukunft", "flexibilität"],
         explanationDe:
@@ -327,7 +327,7 @@ export const exam1: MockExam = {
       {
         id: "e1-lt3-a",
         label: "a",
-        title: "Zuverlässige Kinderbetreuung gesucht – oder angeboten?",
+        title: "Zuverlässige Kinderbetreuung für Nachmittage angeboten",
         body: "Erfahrene Erzieherin (34, Erste-Hilfe-Kurs vorhanden) betreut ab sofort Ihr Kind bei Ihnen zu Hause im Raum Südvorstadt. Zeiten: Montag bis Donnerstag von 14:00 bis 19:00 Uhr, gelegentlich auch nach Absprache am Wochenende. Ideal für Grundschul- oder Kindergartenkinder: Hausaufgabenhilfe, gemeinsames Basteln und Abholen von der Kita. Nichtraucherhaushalt, sehr gute Referenzen vorhanden. Vergütung 16 €/Std. Kontakt: miriam.keller@beispiel.de",
       },
       {
@@ -598,7 +598,7 @@ export const exam1: MockExam = {
     letter: {
       id: "e1-sb1-letter",
       title: "Neuanfang in Leipzig",
-      body: "Liebe Hanna,\n\nentschuldige bitte, dass ich mich erst heute bei dir melde! In den letzten Wochen war bei mir wirklich viel los, ___21___ ich mich kaum um meine privaten E-Mails kümmern konnte.\n\nWie du weißt, habe ich vor zwei Monaten eine neue Stelle in Leipzig angenommen und bin deshalb aus Hamburg hierher gezogen. Die Wohnung, ___22___ ich nach langer Suche gefunden habe, liegt im Westen der Stadt und hat sogar einen kleinen Balkon. Die meisten Kartons habe ich bereits ausgepackt, aber die Bücherregale müssen noch ___23___ die Wand im Wohnzimmer gestellt werden.\n\nMit meinem neuen Team bin ich bisher sehr zufrieden. Meine Kollegen sind hilfsbereit und freuen sich immer ___24___ gemeinsame Mittagspausen im Park. Natürlich vermisse ich manchmal unsere langen Spaziergänge an der Elbe. Wenn du nicht so weit weg wohnen würdest, ___25___ wir uns schon längst mal wieder auf einen Kaffee getroffen!\n\nIn meiner alten Firma ___26___ die meisten Projekte noch per Telefon abgestimmt, hier arbeiten wir fast komplett digital. Daran musste ich mich erst gewöhnen, aber es ist tatsächlich viel übersichtlicher. Außerdem ist es nicht mehr so schwer, Beruf und Freizeit ___27___.\n\nSag mal, hast du im nächsten Monat vielleicht ein Wochenende frei? Ich würde dir gern meine neue Umgebung zeigen und zusammen mit ___28___ Freundinnen in dem netten Café an der Ecke frühstücken. Sag mir doch kurz Bescheid, ___29___ dir der 14. oder der 21. Mai besser passt.\n\nIch freue mich schon sehr auf ein Wiedersehen mit dir und auf ___30___ guten Gespräche!\n\nHerzliche Grüße\nMiriam",
+      body: "Liebe Hanna,\n\nentschuldige bitte, dass ich mich erst heute bei dir melde! In den letzten Wochen war bei mir wirklich viel los, ___21___ ich mich kaum um meine privaten E-Mails kümmern konnte.\n\nWie du weißt, habe ich vor zwei Monaten eine neue Stelle in Leipzig angenommen und bin deshalb aus Hamburg hierher gezogen. Die Wohnung, ___22___ ich nach langer Suche gefunden habe, liegt im Westen der Stadt und hat sogar einen kleinen Balkon. Die meisten Kartons habe ich bereits ausgepackt, aber die Bücherregale müssen noch ___23___ die Wand im Wohnzimmer gestellt werden.\n\nMit meinem neuen Team bin ich bisher sehr zufrieden. Meine Kollegen sind hilfsbereit und freuen sich montags immer schon ___24___ die gemeinsame Mittagspause am Freitag im Park. Natürlich vermisse ich manchmal unsere langen Spaziergänge an der Elbe. Wenn du nicht so weit weg wohnen würdest, ___25___ wir uns schon längst mal wieder auf einen Kaffee getroffen!\n\nIn meiner alten Firma ___26___ die meisten Projekte noch per Telefon abgestimmt, hier arbeiten wir fast komplett digital. Daran musste ich mich erst gewöhnen, aber es ist tatsächlich viel übersichtlicher. Außerdem ist es nicht mehr so schwer, Beruf und Freizeit ___27___.\n\nSag mal, hast du im nächsten Monat vielleicht ein Wochenende frei? Ich würde dir gern meine neue Umgebung zeigen und zusammen mit ___28___ Freundinnen in dem netten Café an der Ecke frühstücken. Sag mir doch kurz Bescheid, ___29___ dir der 14. oder der 21. Mai besser passt.\n\nIch freue mich schon sehr auf ein Wiedersehen mit dir und auf ___30___ guten Gespräche!\n\nHerzliche Grüße\nMiriam",
     },
     items: [
       {
@@ -610,10 +610,10 @@ export const exam1: MockExam = {
         prompt: "Lücke 21",
         options: [
           { key: "a", text: "obwohl" },
-          { key: "b", text: "sodass" },
-          { key: "c", text: "damit" },
+          { key: "b", text: "damit" },
+          { key: "c", text: "sodass" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["konnektoren", "nebensaetze"],
         topicTags: ["umzug", "brief", "folge"],
         explanationDe:
@@ -631,11 +631,11 @@ export const exam1: MockExam = {
         realmId: 3,
         prompt: "Lücke 22",
         options: [
-          { key: "a", text: "die" },
-          { key: "b", text: "der" },
-          { key: "c", text: "den" },
+          { key: "a", text: "der" },
+          { key: "b", text: "den" },
+          { key: "c", text: "die" },
         ],
-        answer: "a",
+        answer: "c",
         grammarTags: ["relativsaetze"],
         topicTags: ["wohnen", "relativpronomen"],
         explanationDe:
@@ -683,10 +683,10 @@ export const exam1: MockExam = {
         grammarTags: ["verben_mit_praepositionen"],
         topicTags: ["arbeit", "kollegen"],
         explanationDe:
-          "„sich freuen auf + Akkusativ“ drückt Vorfreude auf etwas Zukünftiges oder Regelmäßiges aus. „sich freuen über“ verwendet man für etwas bereits Passiertes.",
+          "„sich freuen auf + Akkusativ“ drückt Vorfreude auf etwas Zukünftiges aus. „sich freuen über“ verwendet man für etwas Gegenwärtiges, Regelmäßiges oder bereits Passiertes.",
         explanationEn:
-          "'sich freuen auf + Acc' means looking forward to something coming up, whereas 'über' refers to something that has already happened.",
-        evidenceQuote: "freuen sich immer ___24___ gemeinsame Mittagspausen im Park.",
+          "'sich freuen auf + Acc' means looking forward to something coming up, whereas 'über' refers to something present, regular, or already past.",
+        evidenceQuote: "freuen sich montags immer schon ___24___ die gemeinsame Mittagspause am Freitag im Park.",
         passageId: "e1-sb1-letter",
       },
       {
@@ -697,17 +697,17 @@ export const exam1: MockExam = {
         realmId: 3,
         prompt: "Lücke 25",
         options: [
-          { key: "a", text: "haben" },
-          { key: "b", text: "hätten" },
+          { key: "a", text: "hätten" },
+          { key: "b", text: "haben" },
           { key: "c", text: "werden" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["konjunktiv_ii", "nebensaetze"],
         topicTags: ["freundschaft", "wunsch"],
         explanationDe:
-          "Irrealer Bedingungssatz der Vergangenheit (mit „würdest“ im Wenn-Satz): „hätten wir uns ... getroffen“.",
+          "Gemischter irrealer Bedingungssatz: Die Bedingung im Wenn-Satz gilt für die Gegenwart („wohnen würdest“), die Folge bezieht sich auf die Vergangenheit („hätten wir uns ... getroffen“).",
         explanationEn:
-          "This is an unreal conditional clause referring to a past meeting that didn't happen, requiring Konjunktiv II 'hätten' + past participle.",
+          "Mixed unreal conditional: the 'wenn'-clause expresses a present ongoing condition ('wohnen würdest'), while the main clause expresses a past result ('hätten wir uns ... getroffen').",
         evidenceQuote: "Wenn du nicht so weit weg wohnen würdest, ___25___ wir uns schon längst mal wieder auf einen Kaffee getroffen!",
         passageId: "e1-sb1-letter",
       },
@@ -719,11 +719,11 @@ export const exam1: MockExam = {
         realmId: 3,
         prompt: "Lücke 26",
         options: [
-          { key: "a", text: "wurden" },
-          { key: "b", text: "worden" },
+          { key: "a", text: "worden" },
+          { key: "b", text: "wurden" },
           { key: "c", text: "waren" },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["passiv", "tempus_perfekt_praeteritum"],
         topicTags: ["arbeit", "projekte"],
         explanationDe:
@@ -741,11 +741,11 @@ export const exam1: MockExam = {
         realmId: 3,
         prompt: "Lücke 27",
         options: [
-          { key: "a", text: "verbinden" },
-          { key: "b", text: "zu verbinden" },
+          { key: "a", text: "zu verbinden" },
+          { key: "b", text: "verbinden" },
           { key: "c", text: "verbunden" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["infinitiv_mit_zu"],
         topicTags: ["work-life-balance", "arbeit"],
         explanationDe:
@@ -764,10 +764,10 @@ export const exam1: MockExam = {
         prompt: "Lücke 28",
         options: [
           { key: "a", text: "meiner" },
-          { key: "b", text: "meinen" },
-          { key: "c", text: "meine" },
+          { key: "b", text: "meine" },
+          { key: "c", text: "meinen" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["adjektivdeklination"],
         topicTags: ["freizeit", "freundschaft"],
         explanationDe:
@@ -786,10 +786,10 @@ export const exam1: MockExam = {
         prompt: "Lücke 29",
         options: [
           { key: "a", text: "dass" },
-          { key: "b", text: "ob" },
-          { key: "c", text: "wann" },
+          { key: "b", text: "wann" },
+          { key: "c", text: "ob" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["indirekte_fragen", "nebensaetze"],
         topicTags: ["termin", "einladung"],
         explanationDe:
@@ -1437,7 +1437,7 @@ export const exam1: MockExam = {
         subtest: "hoeren_t2",
         examId: "exam-1",
         realmId: 5,
-        prompt: "Immer mehr Menschen über sechzig Jahren fahren mit dem E-Bike.",
+        prompt: "Immer mehr Menschen über sechzig fahren mit dem E-Bike.",
         options: rfOptions,
         answer: "richtig",
         grammarTags: ["hoerverstehen_detail", "wortschatz_alltag"],
@@ -1489,7 +1489,7 @@ export const exam1: MockExam = {
           {
             speaker: "Bahnhofsansage",
             voice: "de-DE-ConradNeural",
-            text: "Achtung an Gleis 7: Der ICE 592 nach Berlin Hauptbahnhof, planmäßige Abfahrt 14 Uhr 18, fährt heute wegen einer Signalstörung nicht von Gleis 7 ab. Bitte begeben Sie sich zu Gleis 11. Der Zug wird dort mit etwa 15 Minuten Verspätung erwartet. Reisende der ersten Klasse finden ihren Wagen im Abschnitt A und B. Vielen Dank für Ihr Verständnis.",
+            text: "Achtung an Gleis 7: Der ICE 592 nach Berlin Hauptbahnhof, planmäßige Abfahrt 14 Uhr 18, fährt heute wegen einer Signalstörung nicht von Gleis 7 ab. Bitte begeben Sie sich zu Gleis 11. Der Zug wird dort mit etwa 15 Minuten Verspätung erwartet. Reisende der ersten Klasse finden ihren Wagen in den Abschnitten A und B. Vielen Dank für Ihr Verständnis.",
           },
         ],
       },
@@ -1504,7 +1504,7 @@ export const exam1: MockExam = {
           {
             speaker: "Zahnarztpraxis",
             voice: "de-AT-IngridNeural",
-            text: "Grüß Gott, hier ist die Zahnarztpraxis Dr. Lindner. Leider müssen wir Ihren Termin morgen, Dienstag um 10 Uhr 30, verschieben, da Frau Doktor kurzfristig erkrankt ist. Wir könnten Ihnen stattdessen diesen Freitag um 15 Uhr 15 oder nächsten Montag um 8 Uhr 45 anbieten. Bitte rufen Sie uns bis morgen Mittag unter 01 402 33 19 zurück, damit wir den neuen Termin bestätigen können. Vielen Dank!",
+            text: "Grüß Gott, hier ist die Zahnarztpraxis Dr. Lindner. Leider müssen wir Ihren Termin morgen, Dienstag, um 10 Uhr 30, verschieben, da Frau Doktor kurzfristig erkrankt ist. Wir könnten Ihnen stattdessen diesen Freitag um 15 Uhr 15 oder nächsten Montag um 8 Uhr 45 anbieten. Bitte rufen Sie uns bis morgen Mittag unter 01 402 33 19 zurück, damit wir den neuen Termin bestätigen können. Vielen Dank!",
           },
         ],
       },
@@ -1679,7 +1679,7 @@ export const exam1: MockExam = {
       "Ich würde mich wirklich freuen, dich bald wiederzusehen!",
     ],
     musterloesungDe:
-      "Lieber Thomas,\n\nvielen Dank für deine nette Nachricht! Beim Umzug hat zum Glück fast alles gut geklappt. Zwei Stühle mussten wir noch nachkaufen, aber jetzt ist alles eingerichtet. Meine neue Wohnung ist hell, ruhig und hat einen kleinen Balkon – ich fühle mich hier schon richtig wohl.\n\nDeshalb möchte ich dich herzlich zu meiner Einweihungsfeier einladen! Sie findet am Samstag, dem 18. Mai, ab 19 Uhr in der Gartenstraße 14 (dritter Stock links) statt. Ein paar Freunde aus dem Sportverein kommen auch.\n\nFür Essen und Getränke ist gesorgt: Ich koche Lasagne und verschiedene Salate. Du musst nichts Großes mitbringen, aber vielleicht hast du Lust, eine Kleinigkeit für den Nachtisch mitzunehmen.\n\nDa du früher oft in diesem Viertel warst, hast du sicher gute Tipps für mich. Welches Café oder Restaurant kannst du mir hier empfehlen?\n\nGib mir bitte bis Mittwoch kurz Bescheid, ob es bei dir klappt. Ich freue mich auf dich!\n\nLiebe Grüße\nMiriam",
+      "Lieber Thomas,\n\nvielen Dank für deine nette Nachricht! Beim Umzug hat zum Glück fast alles gut geklappt. Zwei Stühle mussten wir noch nachkaufen, aber jetzt ist alles eingerichtet. Meine neue Wohnung ist hell, ruhig und hat einen kleinen Balkon – ich fühle mich hier schon richtig wohl.\n\nDeshalb möchte ich dich herzlich zu meiner Einweihungsfeier einladen! Sie findet am Samstag, dem 18. Mai, ab 19 Uhr in der Gartenstraße 14 (dritter Stock links) statt. Ein paar Freunde aus dem Sportverein kommen auch.\n\nFür Essen und Getränke ist gesorgt: Ich koche Lasagne und verschiedene Salate, und es gibt Wein, Bier und verschiedene Säfte. Du musst nichts Großes mitbringen, aber vielleicht hast du Lust, eine Kleinigkeit für den Nachtisch mitzubringen.\n\nDa du früher oft in diesem Viertel warst, hast du sicher gute Tipps für mich. Welches Café oder Restaurant kannst du mir hier empfehlen?\n\nGib mir bitte bis Mittwoch kurz Bescheid, ob es bei dir klappt. Ich freue mich auf dich!\n\nLiebe Grüße\nMiriam",
   },
 
   sprechen: {

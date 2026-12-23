@@ -30,7 +30,7 @@ const t1Set1: LesenT1Block = {
     {
       id: "dl-t1-01-text1",
       label: "Text 1",
-      body: "Jeden ersten Samstag im Monat öffnen sich die Türen des alten Gemeindesaals in der Bergstraße für alle, deren Toaster, Fahrrad oder Winterjacke kaputt ist. Rentnerinnen, Elektriker und Hobbynäherinnen helfen dort ohne Bezahlung beim Reparieren. Besucher zahlen höchstens die Kosten für ein neues Ersatzteil und trinken während der Wartezeit eine Tasse Kaffee. Die Organisatoren freuen sich besonders, dass immer mehr junge Leute vorbeikommen, um ihre Geräte zu retten statt sie wegzuwerfen.",
+      body: "Jeden ersten Samstag im Monat öffnen sich die Türen des alten Gemeindesaals in der Bergstraße für alle, deren Toaster, Fahrrad oder Winterjacke kaputt ist. Rentnerinnen, Elektriker und Hobbynäherinnen helfen dort ohne Bezahlung beim Reparieren. Besucher zahlen höchstens die Kosten für ein neues Ersatzteil und trinken während der Wartezeit eine Tasse Kaffee. Die Organisatoren freuen sich besonders, dass immer mehr junge Leute vorbeikommen, um ihre Geräte zu retten, statt sie wegzuwerfen.",
     },
     {
       id: "dl-t1-01-text2",
@@ -307,11 +307,11 @@ Ganz ohne Konflikte verläuft der Wandel also nicht. Dennoch zeigt das Beispiel 
       realmId: 4,
       prompt: "Wer darf in der autofreien Straße in München noch fahren?",
       options: [
-        { key: "a", text: "Alle Anwohner, wenn sie eine Sondergenehmigung besitzen." },
-        { key: "b", text: "Lieferfahrzeuge am Vormittag sowie Busse und Rettungsdienste." },
+        { key: "a", text: "Lieferfahrzeuge am Vormittag sowie Busse und Rettungsdienste." },
+        { key: "b", text: "Alle Anwohner, wenn sie eine Sondergenehmigung besitzen." },
         { key: "c", text: "Nur Fahrräder und private Elektroautos." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
       topicTags: ["stadt", "verkehr"],
       explanationDe:
@@ -328,11 +328,11 @@ Ganz ohne Konflikte verläuft der Wandel also nicht. Dennoch zeigt das Beispiel 
       realmId: 4,
       prompt: "Warum waren viele Händler zu Beginn gegen das Projekt?",
       options: [
-        { key: "a", text: "Sie hatten Angst, weniger Kundschaft zu bekommen." },
-        { key: "b", text: "Sie mussten die neuen Holzbänke und Bäume selbst bezahlen." },
+        { key: "a", text: "Sie mussten die neuen Holzbänke und Bäume selbst bezahlen." },
+        { key: "b", text: "Sie hatten Angst, weniger Kundschaft zu bekommen." },
         { key: "c", text: "Sie durften morgens keine Waren mehr anliefern lassen." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_detail", "nebensaetze"],
       topicTags: ["handel", "stadt"],
       explanationDe:
@@ -349,11 +349,11 @@ Ganz ohne Konflikte verläuft der Wandel also nicht. Dennoch zeigt das Beispiel 
       realmId: 4,
       prompt: "Was zeigte die Auswertung nach einem Jahr?",
       options: [
-        { key: "a", text: "Die Umsätze sanken in fast allen Geschäften deutlich." },
-        { key: "b", text: "Deutlich mehr Menschen hielten sich in der Straße auf." },
+        { key: "a", text: "Deutlich mehr Menschen hielten sich in der Straße auf." },
+        { key: "b", text: "Die Umsätze sanken in fast allen Geschäften deutlich." },
         { key: "c", text: "Die Stadt musste die Straße für Autos wieder öffnen." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["stadt", "wirtschaft"],
       explanationDe:
@@ -417,7 +417,7 @@ const t2Set2: LesenT2Block = {
   article: {
     id: "dl-t2-02-article",
     title: "Nie zu alt für den Hörsaal: Warum Seniorinnen und Senioren wieder lernen",
-    body: `Lange Zeit galt das Bild, dass man in jungen Jahren lernt, dann arbeitet und in der Rente vor allem ausruht. Dieses Bild hat sich in den letzten Jahrzehnten grundlegend gewandelt. An deutschen und österreichischen Universitäten sowie Volkshochschulen melden sich immer mehr Menschen über sechzig für Kurse, Workshops und sogenannte Seniorenstudien an.
+    body: `Lange Zeit galt das Bild, dass man in jungen Jahren lernt, dann arbeitet und sich in der Rente vor allem ausruht. Dieses Bild hat sich in den letzten Jahrzehnten grundlegend gewandelt. An deutschen und österreichischen Universitäten sowie Volkshochschulen melden sich immer mehr Menschen über sechzig für Kurse, Workshops und sogenannte Seniorenstudien an.
 
 Die Gründe dafür sind sehr unterschiedlich. Manche möchten endlich Themen vertiefen, für die während des Berufslebens keine Zeit blieb, etwa Kunstgeschichte, Philosophie oder eine neue Fremdsprache. Andere wollen beruflich und technisch nicht den Anschluss verlieren und besuchen Kurse über Smartphones, Datensicherheit oder Online-Banking. Dabei geht es den meisten nicht um Prüfungsnoten oder ein neues Diplom, sondern um Neugier und Freude am Verstehen.
 
@@ -456,11 +456,11 @@ Natürlich stehen nicht alle älteren Lernenden vor leichten Bedingungen. Manchm
       realmId: 4,
       prompt: "Welche Bedeutung haben die Kurse laut Text für das soziale Leben?",
       options: [
-        { key: "a", text: "Sie helfen, nach der Berufstätigkeit neue Kontakte zu knüpfen." },
-        { key: "b", text: "Sie ersetzen den Kontakt zur eigenen Familie vollständig." },
-        { key: "c", text: "Sie finden meistens allein vor dem Computer zu Hause statt." },
+        { key: "a", text: "Sie ersetzen den Kontakt zur eigenen Familie vollständig." },
+        { key: "b", text: "Sie finden meistens allein vor dem Computer zu Hause statt." },
+        { key: "c", text: "Sie helfen, nach der Berufstätigkeit neue Kontakte zu knüpfen." },
       ],
-      answer: "a",
+      answer: "c",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["gesellschaft", "freundschaft"],
       explanationDe:
@@ -552,7 +552,7 @@ const t3Ads = [
   {
     id: "dl-t3-01-ad-c",
     label: "c",
-    title: "Klavierunterricht für Erwachsene Anfänger",
+    title: "Klavierunterricht für erwachsene Anfänger",
     body: "Dipl.-Musikpädagogin bietet individuellen Einzelunterricht am Flügel. Flexible Termine vormittags oder abends, auch ohne Vorkenntnisse. Erste Probestunde gratis!",
   },
   {

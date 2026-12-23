@@ -88,7 +88,7 @@ const t1Set1Clips: AudioClip[] = [
       {
         speaker: "Sprecherin",
         voice: "de-AT-IngridNeural",
-        text: "Meine Tochter meint immer, ich soll mir englische Serien ohne Untertitel ansehen, damit ich schneller lerne. Aber wenn ich zu viel nicht verstehe, schalte ich frustriert ab. Deshalb lasse ich am Anfang lieber die englischen Untertitel laufen und notiere mir höchstens fünf neue Ausdrücke pro Folge. Außerdem höre ich beim Bügeln gern englische Musik und lese den Text mit, das verbessert meine Aussprache spürbar.",
+        text: "Meine Tochter meint immer, ich soll mir englische Serien ohne Untertitel ansehen, damit ich schneller lerne. Aber wenn ich zu viel nicht verstehe, schalte ich frustriert ab. Deshalb lasse ich am Anfang lieber die englischen Untertitel laufen und notiere mir höchstens fünf neue Ausdrücke pro Folge. Außerdem höre ich beim Bügeln gern englische Musik und lese den Text mit. Das verbessert meine Aussprache spürbar.",
       },
     ],
   },
@@ -203,7 +203,7 @@ const t1Set2Clips: AudioClip[] = [
       {
         speaker: "Sprecher",
         voice: "de-DE-FlorianMultilingualNeural",
-        text: "Seit unsere Firma Gleitzeit eingeführt hat, bin ich morgens viel entspannter. Ich gehöre zu den Leuten, die früh wach sind, deshalb sitze ich oft schon um halb acht am Schreibtisch. Der große Vorteil ist, dass ich nachmittags um vier gehen kann und noch genug Zeit für Sport oder einen Arzttermin habe. Nur die Kernzeit zwischen zehn und fünfzehn Uhr müssen alle im Team einhalten.",
+        text: "Seit unsere Firma Gleitzeit eingeführt hat, bin ich morgens viel entspannter. Ich gehöre zu den Leuten, die früh wach sind. Deshalb sitze ich oft schon um halb acht am Schreibtisch. Der große Vorteil ist, dass ich nachmittags um vier gehen kann und noch genug Zeit für Sport oder einen Arzttermin habe. Nur die Kernzeit zwischen zehn und fünfzehn Uhr müssen alle im Team einhalten.",
       },
     ],
   },
@@ -378,7 +378,7 @@ const t1Set3Clips: AudioClip[] = [
       {
         speaker: "Sprecher",
         voice: "de-DE-ConradNeural",
-        text: "Unser Mietshaus hat seit einem Jahr eine gemeinsame Chatgruppe. Am Anfang dachte ich, da wird den ganzen Tag nur gemeckert, wenn jemand im Flur Schuhe stehen lässt. Zum Glück ist das gar nicht so. Meistens leiht sich jemand Werkzeug aus, fragt nach einem freien Parkplatz oder gibt übrig gebliebenes Brot weiter. Letzte Woche hat mir eine Nachbarin sogar spontan meine Pakete angenommen, als mein Zug Verspätung hatte.",
+        text: "Unser Mietshaus hat seit einem Jahr eine gemeinsame Chatgruppe. Am Anfang dachte ich, da wird den ganzen Tag nur gemeckert, wenn jemand im Flur Schuhe stehen lässt. Zum Glück ist das gar nicht so. Meistens leiht sich jemand Werkzeug aus, fragt nach einem freien Parkplatz oder gibt übrig gebliebenes Brot weiter. Letzte Woche hat eine Nachbarin sogar spontan meine Pakete angenommen, als mein Zug Verspätung hatte.",
       },
     ],
   },
@@ -650,7 +650,7 @@ const t1Set4: HoerenT1Block = {
       number: 2,
       subtest: "hoeren_t1",
       realmId: 7,
-      prompt: "Der Sprecher spart sich ein Wohnmobil zu kaufen, weil er im Urlaub am liebsten im Hotel übernachtet.",
+      prompt: "Der Sprecher verzichtet darauf, ein Wohnmobil zu kaufen, weil er im Urlaub am liebsten im Hotel übernachtet.",
       options: rfOptions,
       answer: "falsch",
       grammarTags: ["hoerverstehen_global", "konjunktiv_ii"],
@@ -816,7 +816,7 @@ const t2Set1: HoerenT2Block = {
       grammarTags: ["hoerverstehen_detail", "wortschatz_beruf"],
       topicTags: ["architektur", "umwelt"],
       explanationDe:
-        "Die Moderatorin stellt ihn als Architekt aus Graz vor, der sich seit zwölf Jahren auf nachhaltiges Bauen mit Holz spezialisiert hat.",
+        "Die Moderatorin stellt ihn als Architekten aus Graz vor, der sich seit zwölf Jahren auf nachhaltiges Bauen mit Holz spezialisiert hat.",
       explanationEn:
         "The host introduces him as an architect in Graz specializing in sustainable timber construction for 12 years.",
       evidenceQuote: "der Architekt Markus Lindner aus Graz, der sich seit zwölf Jahren auf nachhaltiges Bauen mit Holz spezialisiert hat.",
@@ -1007,7 +1007,7 @@ const t2Set2Clip: AudioClip = {
     {
       speaker: "Nora Keller",
       voice: "de-CH-LeniNeural",
-      text: "Nein, überhaupt nicht! Ich fahre zwar im Alltag jeden Tag ins Büro, aber mehr als zehn Kilometer war ich vorher selten am Stück unterwegs. Deshalb habe ich meine Etappen bewusst kurz geplant, meistens zwischen dreißig und fünfzig Kilometer am Tag. Und wenn ein Pass wirklich zu steil war, durfte das Velo auch mal im Zug oder im Postauto mitfahren.",
+      text: "Nein, überhaupt nicht! Ich fahre zwar im Alltag jeden Tag ins Büro, aber mehr als zehn Kilometer war ich vorher selten am Stück unterwegs. Deshalb habe ich meine Etappen bewusst kurz geplant, meistens zwischen dreißig und fünfzig Kilometern am Tag. Und wenn ein Pass wirklich zu steil war, durfte das Velo auch mal im Zug oder im Postauto mitfahren.",
       pauseAfterMs: 450,
     },
     {
@@ -2050,7 +2050,7 @@ const t3Set4Clips: AudioClip[] = [
       {
         speaker: "Werkstatt",
         voice: "de-DE-FlorianMultilingualNeural",
-        text: "Hallo Frau Yılmaz, hier ist die Fahrradwerkstatt Speiche. Die Bremsen und die Gangschaltung an Ihrem Rad sind wieder komplett repariert. Die Rechnung beträgt insgesamt 78 Euro. Sie können es ab sofort bis Freitag 18 Uhr 30 bei uns abholen. Bitte beachten Sie, dass wir abends leider keine EC-Kartenlesegeräte benutzen können, bringen Sie also am besten Bargeld mit.",
+        text: "Hallo Frau Yılmaz, hier ist die Fahrradwerkstatt Speiche. Die Bremsen und die Gangschaltung an Ihrem Rad sind wieder komplett repariert. Die Rechnung beträgt insgesamt 78 Euro. Sie können es ab sofort bis Freitag 18 Uhr 30 bei uns abholen. Bitte beachten Sie, dass wir abends leider keine EC-Kartenlesegeräte benutzen können. Bringen Sie also am besten Bargeld mit.",
       },
     ],
   },
@@ -2141,7 +2141,7 @@ const t3Set4: HoerenT3Block = {
         "Abends funktionieren keine EC-Kartenlesegeräte, deshalb bittet die Werkstatt um Bargeld.",
       explanationEn:
         "They cannot use card readers in the evening, so she should bring cash.",
-      evidenceQuote: "dass wir abends leider keine EC-Kartenlesegeräte benutzen können, bringen Sie also am besten Bargeld mit.",
+      evidenceQuote: "dass wir abends leider keine EC-Kartenlesegeräte benutzen können. Bringen Sie also am besten Bargeld mit.",
       audioClipId: "dh2-t3-04-clip2",
     },
     {

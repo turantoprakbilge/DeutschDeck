@@ -35,7 +35,7 @@ const e6SbT2WordBank: TextOption[] = [
   { key: "c", text: "Ausflug" },
   { key: "d", text: "Beschwerde" },
   { key: "e", text: "Buchung" },
-  { key: "f", text: "Entschädigung" },
+  { key: "f", text: "Bestätigung" },
   { key: "g", text: "Erstattung" },
   { key: "h", text: "Frist" },
   { key: "i", text: "gebucht" },
@@ -81,7 +81,7 @@ export const exam6: MockExam = {
       },
       {
         id: "e6-lt1-t4",
-        body: "Morgens sitzen auf dem Weg ins Industriegebiet noch immer in den meisten Autos nur eine einzige Person. Um Staus und Abgase zu verringern, testen mehrere kleinere Städte inzwischen eigene Mitfahr-Apps für die Nachbarschaft. Wer regelmäßig dieselbe Strecke fährt, gibt einfach Abfahrtszeit und Zielort ein und nimmt Kolleginnen, Nachbarn oder Studierende mit. Die Fahrtkosten werden fair über die App geteilt. Viele Nutzende loben, dass sie durch die gemeinsamen Fahrten nicht nur Geld sparen, sondern auf dem Arbeitsweg auch nette Gespräche führen.",
+        body: "Morgens sitzt auf dem Weg ins Industriegebiet noch immer in den meisten Autos nur eine einzige Person. Um Staus und Abgase zu verringern, testen mehrere kleinere Städte inzwischen eigene Mitfahr-Apps für die Nachbarschaft. Wer regelmäßig dieselbe Strecke fährt, gibt einfach Abfahrtszeit und Zielort ein und nimmt Kolleginnen, Nachbarn oder Studierende mit. Die Fahrtkosten werden fair über die App geteilt. Viele Nutzende loben, dass sie durch die gemeinsamen Fahrten nicht nur Geld sparen, sondern auf dem Arbeitsweg auch nette Gespräche führen.",
       },
       {
         id: "e6-lt1-t5",
@@ -207,11 +207,11 @@ export const exam6: MockExam = {
         realmId: 4,
         prompt: "Welchen Vorteil sehen viele Beschäftigte beim Einsatz von KI im Büro?",
         options: [
-          { key: "a", text: "Sie müssen keine Meetings mehr mit ihren Kolleginnen und Kollegen abhalten." },
-          { key: "b", text: "Routinearbeiten gehen schneller, sodass mehr Zeit für anspruchsvolle Aufgaben bleibt." },
+          { key: "a", text: "Routinearbeiten gehen schneller, sodass mehr Zeit für anspruchsvolle Aufgaben bleibt." },
+          { key: "b", text: "Sie müssen keine Meetings mehr mit ihren Kolleginnen und Kollegen abhalten." },
           { key: "c", text: "Die Programme ersetzen ab sofort jede Entscheidung der Geschäftsführung." },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
         topicTags: ["ki", "arbeitswelt", "büro"],
         explanationDe:
@@ -230,11 +230,11 @@ export const exam6: MockExam = {
         realmId: 4,
         prompt: "Was kritisiert die Umfrage des Wirtschaftsinstituts?",
         options: [
-          { key: "a", text: "In fast der Hälfte der Betriebe fehlen klare Regeln und Schulungen für KI." },
-          { key: "b", text: "Die meisten Angestellten weigern sich grundsätzlich, Computer zu nutzen." },
+          { key: "a", text: "Die meisten Angestellten weigern sich grundsätzlich, Computer zu nutzen." },
+          { key: "b", text: "In fast der Hälfte der Betriebe fehlen klare Regeln und Schulungen für KI." },
           { key: "c", text: "Künstliche Intelligenz darf in Deutschland nur von Großkonzernen verwendet werden." },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
         topicTags: ["schulung", "datenschutz", "unternehmen"],
         explanationDe:
@@ -254,10 +254,10 @@ export const exam6: MockExam = {
         prompt: "Warum muss man Texte aus KI-Programmen immer kontrollieren?",
         options: [
           { key: "a", text: "Weil die Programme grundsätzlich nur auf Englisch antworten können." },
-          { key: "b", text: "Weil sie zwar gut klingen, aber manchmal falsche Fakten oder Zahlen erfinden." },
-          { key: "c", text: "Weil sie nach fünf Minuten automatisch wieder vom Bildschirm verschwinden." },
+          { key: "b", text: "Weil sie nach fünf Minuten automatisch wieder vom Bildschirm verschwinden." },
+          { key: "c", text: "Weil sie zwar gut klingen, aber manchmal falsche Fakten oder Zahlen erfinden." },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["leseverstehen_detail", "konnektoren"],
         topicTags: ["ki", "qualität", "fehler"],
         explanationDe:
@@ -300,10 +300,10 @@ export const exam6: MockExam = {
         prompt: "Wie gehen manche Vorreiterbetriebe laut Schlussabsatz mit dem Thema um?",
         options: [
           { key: "a", text: "Sie verbieten sämtliche KI-Programme auf den Firmencomputern." },
-          { key: "b", text: "Sie lassen nur Auszubildende unter 25 Jahren die neuen Werkzeuge testen." },
-          { key: "c", text: "Sie erarbeiten gemeinsam in Projektgruppen Leitlinien und schulen alle Generationen." },
+          { key: "b", text: "Sie erarbeiten gemeinsam in Projektgruppen Leitlinien und schulen alle Generationen." },
+          { key: "c", text: "Sie lassen nur Auszubildende unter 25 Jahren die neuen Werkzeuge testen." },
         ],
-        answer: "c",
+        answer: "b",
         grammarTags: ["leseverstehen_global", "wortschatz_beruf"],
         topicTags: ["teamarbeit", "leitlinien", "betriebsrat"],
         explanationDe:
@@ -376,7 +376,7 @@ export const exam6: MockExam = {
         id: "e6-lt3-i",
         label: "i",
         title: "Tiefgaragenstellplatz mit E-Auto-Ladestation frei",
-        body: "Ab sofort vermiete ich einen sicheren, trockenen Einzelstellplatz in einer abgeschlossenen Tiefgarage im Zentrum (nähe Stadtpark). Die Garage ist rund um die Uhr per Funkfernbedienung zugänglich und verfügt über eine eigene Wallbox mit 11 kW Ladeleistung für Elektrofahrzeuge. Strom wird separat über einen eigenen Zähler abgerechnet. Monatliche Miete: 110 €. Auch für größere Kombis oder SUVs gut geeignet. Besichtigung jederzeit nach kurzer Absprache.",
+        body: "Ab sofort vermiete ich einen sicheren, trockenen Einzelstellplatz in einer abgeschlossenen Tiefgarage im Zentrum (Nähe Stadtpark). Die Garage ist rund um die Uhr per Funkfernbedienung zugänglich und verfügt über eine eigene Wallbox mit 11 kW Ladeleistung für Elektrofahrzeuge. Strom wird separat über einen eigenen Zähler abgerechnet. Monatliche Miete: 110 €. Auch für größere Kombis oder SUVs gut geeignet. Besichtigung jederzeit nach kurzer Absprache.",
       },
       {
         id: "e6-lt3-j",
@@ -597,7 +597,7 @@ export const exam6: MockExam = {
     letter: {
       id: "e6-sb1-letter",
       title: "Neues Hobby: Gitarrenkurs",
-      body: "Lieber Marco,\n\nwie geht es dir? Ich wollte dir endlich von meinem neuen Hobby erzählen! Vor einem Monat habe ich mich ___21___ einen Gitarrenkurs an der Musikschule angemeldet, ___22___ ich schon seit Jahren ein Instrument lernen wollte.\n\nAm Anfang hatte ich etwas Angst, ___23___ ich überhaupt keine Noten lesen kann. Aber unsere Lehrerin erklärt alles sehr geduldig, und in unserer Gruppe sind lauter nette Erwachsene, ___24___ genauso neu anfangen wie ich. Jeden Dienstagabend üben wir zusammen einfache Akkorde und singen manchmal sogar ein bekanntes Lied dazu.\n\nNatürlich tun mir die Finger nach dem Üben manchmal noch weh, ___25___ macht es mir riesigen Spaß! Meine alte Gitarre hatte ich zuerst ___26___ dem Dachboden stehen, aber jetzt liegt sie immer griffbereit ___27___ dem Wohnzimmertisch.\n\nWenn ich weiter jeden Tag zwanzig Minuten übe, ___28___ ich dir beim nächsten Besuch bestimmt schon ein kleines Stück vorspielen. Hast du eigentlich Lust, nächsten Monat einmal ___29___ einem kleinen Schülerkonzert in der Musikschule vorbeizukommen? Sag mir einfach Bescheid, ___30___ du an dem Freitagabend Zeit hast.\n\nViele liebe Grüße\nSofia",
+      body: "Lieber Marco,\n\nwie geht es dir? Ich wollte dir endlich von meinem neuen Hobby erzählen! Vor einem Monat habe ich mich ___21___ einen Gitarrenkurs an der Musikschule angemeldet, ___22___ ich schon seit Jahren ein Instrument lernen wollte.\n\nAm Anfang hatte ich etwas Angst, ___23___ ich überhaupt keine Noten lesen kann. Aber unsere Lehrerin erklärt alles sehr geduldig, und in unserer Gruppe sind lauter nette Erwachsene, ___24___ genauso neu anfangen wie ich. Jeden Dienstagabend üben wir zusammen einfache Akkorde und singen manchmal sogar ein bekanntes Lied dazu.\n\nNatürlich tun mir die Finger nach dem Üben manchmal noch weh; ___25___ macht es mir riesigen Spaß! Meine alte Gitarre hatte ich zuerst ___26___ dem Dachboden stehen, aber jetzt liegt sie immer griffbereit ___27___ dem Wohnzimmertisch.\n\nWenn ich weiter jeden Tag zwanzig Minuten übe, ___28___ ich dir beim nächsten Besuch bestimmt schon ein kleines Stück vorspielen. Hast du eigentlich Lust, nächsten Monat einmal ___29___ einem kleinen Schülerkonzert in der Musikschule vorbeizukommen? Sag mir einfach Bescheid, ___30___ du an dem Freitagabend Zeit hast.\n\nViele liebe Grüße\nSofia",
     },
     items: [
       {
@@ -609,10 +609,10 @@ export const exam6: MockExam = {
         prompt: "Lücke 21",
         options: [
           { key: "a", text: "an" },
-          { key: "b", text: "für" },
-          { key: "c", text: "auf" },
+          { key: "b", text: "auf" },
+          { key: "c", text: "für" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["verben_mit_praepositionen"],
         topicTags: ["kurs", "anmeldung"],
         explanationDe:
@@ -631,10 +631,10 @@ export const exam6: MockExam = {
         prompt: "Lücke 22",
         options: [
           { key: "a", text: "obwohl" },
-          { key: "b", text: "weil" },
-          { key: "c", text: "sodass" },
+          { key: "b", text: "sodass" },
+          { key: "c", text: "weil" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["nebensaetze", "konnektoren"],
         topicTags: ["hobby", "grund"],
         explanationDe:
@@ -652,11 +652,11 @@ export const exam6: MockExam = {
         realmId: 3,
         prompt: "Lücke 23",
         options: [
-          { key: "a", text: "dass" },
-          { key: "b", text: "ob" },
-          { key: "c", text: "weil" },
+          { key: "a", text: "weil" },
+          { key: "b", text: "dass" },
+          { key: "c", text: "ob" },
         ],
-        answer: "c",
+        answer: "a",
         grammarTags: ["nebensaetze", "konnektoren"],
         topicTags: ["angst", "musik"],
         explanationDe:
@@ -696,18 +696,18 @@ export const exam6: MockExam = {
         realmId: 3,
         prompt: "Lücke 25",
         options: [
-          { key: "a", text: "deshalb" },
-          { key: "b", text: "trotzdem" },
+          { key: "a", text: "trotzdem" },
+          { key: "b", text: "deshalb" },
           { key: "c", text: "außerdem" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["konnektoren"],
         topicTags: ["kontrast", "üben"],
         explanationDe:
           "Gegensatz zwischen schmerzenden Fingern und großem Spaß → „trotzdem“.",
         explanationEn:
           "'trotzdem' (nevertheless) signals contrast between sore fingers and having great fun.",
-        evidenceQuote: "manchmal noch weh, ___25___ macht es mir riesigen Spaß!",
+        evidenceQuote: "manchmal noch weh; ___25___ macht es mir riesigen Spaß!",
         passageId: "e6-sb1-letter",
       },
       {
@@ -718,11 +718,11 @@ export const exam6: MockExam = {
         realmId: 3,
         prompt: "Lücke 26",
         options: [
-          { key: "a", text: "auf" },
-          { key: "b", text: "in" },
+          { key: "a", text: "in" },
+          { key: "b", text: "auf" },
           { key: "c", text: "an" },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["wechselpraepositionen"],
         topicTags: ["wohnung", "ort"],
         explanationDe:
@@ -763,10 +763,10 @@ export const exam6: MockExam = {
         prompt: "Lücke 28",
         options: [
           { key: "a", text: "konnte" },
-          { key: "b", text: "kann" },
-          { key: "c", text: "müsse" },
+          { key: "b", text: "müsse" },
+          { key: "c", text: "kann" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["nebensaetze", "wortschatz_alltag"],
         topicTags: ["zukunft", "musik"],
         explanationDe:
@@ -784,12 +784,12 @@ export const exam6: MockExam = {
         realmId: 3,
         prompt: "Lücke 29",
         options: [
-          { key: "a", text: "bei" },
-          { key: "b", text: "über" },
-          { key: "c", text: "mit" },
+          { key: "a", text: "über" },
+          { key: "b", text: "mit" },
+          { key: "c", text: "bei" },
         ],
-        answer: "a",
-        grammarTags: ["wechselpraepositionen", "wortschatz_alltag"],
+        answer: "c",
+        grammarTags: ["wortschatz_alltag"],
         topicTags: ["veranstaltung", "konzert"],
         explanationDe:
           "Bei Veranstaltungen verwendet man „bei“ (+ Dativ) → „bei einem kleinen Schülerkonzert“.",
@@ -806,11 +806,11 @@ export const exam6: MockExam = {
         realmId: 3,
         prompt: "Lücke 30",
         options: [
-          { key: "a", text: "dass" },
-          { key: "b", text: "ob" },
+          { key: "a", text: "ob" },
+          { key: "b", text: "dass" },
           { key: "c", text: "wann" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["indirekte_fragen", "nebensaetze"],
         topicTags: ["termin", "einladung"],
         explanationDe:
@@ -832,7 +832,7 @@ export const exam6: MockExam = {
     letter: {
       id: "e6-sb2-letter",
       title: "Reklamation zu unserer Pauschalreise nach Kreta",
-      body: "Sehr geehrte Damen und Herren,\n\nwir haben über Ihr Reisebüro eine einwöchige Urlaubsreise nach Kreta (Buchungsnummer: KR-4082) ___31___. Leider müssen wir uns heute mit einer formellen ___32___ an Sie wenden, da unser ___33___ überhaupt nicht den Angaben im Katalog entsprochen hat.\n\nZunächst hatte unser Rückflug mehr als vier Stunden ___34___. Noch unangenehmer war jedoch die Situation im Hotel: In unserem ___35___ funktionierte die ___36___ während der gesamten Woche nicht, obwohl es nachts fast 30 Grad warm war. Außerdem war das versprochene Frühstücksbuffet ___37___ sehr klein und oft schon um neun Uhr leer.\n\nWir haben alle ___38___ sofort am ersten Tag unserer ___39___ vor Ort gemeldet und mit Fotos dokumentiert, doch eine Lösung wurde uns nicht angeboten.\n\nAus diesem Grund bitten wir Sie um eine angemessene ___40___ von 25 Prozent des Reisepreises und erwarten Ihre Antwort bis zum 15. Oktober.\n\nMit freundlichen Grüßen\nKatrin und Tobias Neumann",
+      body: "Sehr geehrte Damen und Herren,\n\nwir haben über Ihr Reisebüro eine einwöchige Urlaubsreise nach Kreta (Buchungsnummer: KR-4082) ___31___. Leider müssen wir uns heute mit einer formellen ___32___ an Sie wenden, da unser ___33___ überhaupt nicht den Angaben im Katalog entsprochen hat.\n\nZunächst hatte unser Hinflug mehr als vier Stunden ___34___. Noch unangenehmer war jedoch die Situation im Hotel: In unserem ___35___ funktionierte die ___36___ während der gesamten Woche nicht, obwohl es nachts fast 30 Grad warm war. Außerdem war das versprochene Frühstücksbuffet ___37___ sehr klein und oft schon um neun Uhr leer.\n\nWir haben alle ___38___ sofort am ersten Tag unserer ___39___ vor Ort gemeldet und mit Fotos dokumentiert, doch eine Lösung wurde uns nicht angeboten.\n\nAus diesem Grund bitten wir Sie um eine angemessene ___40___ von 25 Prozent des Reisepreises und erwarten Ihre Antwort bis zum 15. Oktober.\n\nMit freundlichen Grüßen\nKatrin und Tobias Neumann",
     },
     wordBank: e6SbT2WordBank,
     items: [
@@ -905,7 +905,7 @@ export const exam6: MockExam = {
           "Die feste Wendung lautet „Verspätung haben“ → „vier Stunden Verspätung“.",
         explanationEn:
           "The collocation for a delayed flight is 'Verspätung haben'.",
-        evidenceQuote: "hatte unser Rückflug mehr als vier Stunden ___34___.",
+        evidenceQuote: "hatte unser Hinflug mehr als vier Stunden ___34___.",
         passageId: "e6-sb2-letter",
       },
       {

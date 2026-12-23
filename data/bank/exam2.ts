@@ -8,7 +8,7 @@ const e2LesenT1Headings: TextOption[] = [
   { key: "e", text: "Gelesene Bücher einfach gegen neuen Lesestoff eintauschen" },
   { key: "f", text: "Direkt vom Bauernhof: Regionale Einkäufe unter freiem Himmel" },
   { key: "g", text: "Online-Shops ersetzen klassische Buchhandlungen in der Innenstadt" },
-  { key: "h", text: "Seltene Werkzeuge im Viertel kostenlos ausleihen statt kaufen" },
+  { key: "h", text: "Selten genutzte Werkzeuge im Viertel kostenlos ausleihen statt kaufen" },
   { key: "i", text: "Warum Mietverträge künftig jede Solaranlage verbieten dürfen" },
   { key: "j", text: "Kochschulen warnen vor dem Einfrieren von frischem Gemüse" },
 ];
@@ -254,10 +254,10 @@ export const exam2: MockExam = {
         prompt: "Für welches Produkt gilt das 14-tägige Widerrufsrecht in der Regel NICHT?",
         options: [
           { key: "a", text: "Für ein T-Shirt in einer Standardgröße." },
-          { key: "b", text: "Für ein speziell mit Namen graviertes Armband." },
-          { key: "c", text: "Für einen einfachen Wasserkocher aus dem Sonderangebot." },
+          { key: "b", text: "Für einen einfachen Wasserkocher aus dem Sonderangebot." },
+          { key: "c", text: "Für ein speziell mit Namen graviertes Armband." },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
         topicTags: ["ausnahmen", "widerruf", "einkaufen"],
         explanationDe:
@@ -277,10 +277,10 @@ export const exam2: MockExam = {
         prompt: "Was stimmt über die gesetzliche Gewährleistung bei Neuwaren?",
         options: [
           { key: "a", text: "Sie ist freiwillig und wird nur von großen Marken angeboten." },
-          { key: "b", text: "Sie gilt sechs Monate lang und nur für Elektrogeräte." },
-          { key: "c", text: "Sie beträgt zwei Jahre und verpflichtet den Händler zu Reparatur oder Ersatz." },
+          { key: "b", text: "Sie beträgt zwei Jahre und verpflichtet den Händler zu Reparatur oder Ersatz." },
+          { key: "c", text: "Sie gilt sechs Monate lang und nur für Elektrogeräte." },
         ],
-        answer: "c",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
         topicTags: ["gewährleistung", "garantie", "verbraucherrechte"],
         explanationDe:
@@ -299,11 +299,11 @@ export const exam2: MockExam = {
         realmId: 4,
         prompt: "Welchen Rat geben Verbraucherschützer am Ende des Artikels?",
         options: [
-          { key: "a", text: "Bei Defekten zuerst die Gewährleistung beim Verkäufer prüfen und Belege aufbewahren." },
-          { key: "b", text: "Immer eine teure Zusatzgarantie abschließen, statt dem Händler zu schreiben." },
+          { key: "a", text: "Immer eine teure Zusatzgarantie abschließen, statt dem Händler zu schreiben." },
+          { key: "b", text: "Bei Defekten zuerst die Gewährleistung beim Verkäufer prüfen und Belege aufbewahren." },
           { key: "c", text: "Den Originalkarton nach dem Auspacken sofort entsorgen." },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
         topicTags: ["tipps", "verbraucherschutz", "einkaufen"],
         explanationDe:
@@ -608,11 +608,11 @@ export const exam2: MockExam = {
         realmId: 3,
         prompt: "Lücke 21",
         options: [
-          { key: "a", text: "der" },
-          { key: "b", text: "den" },
-          { key: "c", text: "dem" },
+          { key: "a", text: "den" },
+          { key: "b", text: "dem" },
+          { key: "c", text: "der" },
         ],
-        answer: "a",
+        answer: "c",
         grammarTags: ["relativsaetze"],
         topicTags: ["möbel", "lieferung", "reklamation"],
         explanationDe:
@@ -631,10 +631,10 @@ export const exam2: MockExam = {
         prompt: "Lücke 22",
         options: [
           { key: "a", text: "im" },
-          { key: "b", text: "in" },
-          { key: "c", text: "auf" },
+          { key: "b", text: "auf" },
+          { key: "c", text: "in" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["wechselpraepositionen"],
         topicTags: ["wohnung", "umzug"],
         explanationDe:
@@ -652,11 +652,11 @@ export const exam2: MockExam = {
         realmId: 3,
         prompt: "Lücke 23",
         options: [
-          { key: "a", text: "Kunde" },
-          { key: "b", text: "Mitarbeiter" },
+          { key: "a", text: "Mitarbeiter" },
+          { key: "b", text: "Kunde" },
           { key: "c", text: "Kollegen" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["wortschatz_alltag", "n_deklination"],
         topicTags: ["telefon", "service"],
         explanationDe:
@@ -696,11 +696,11 @@ export const exam2: MockExam = {
         realmId: 3,
         prompt: "Lücke 25",
         options: [
-          { key: "a", text: "ob" },
-          { key: "b", text: "dass" },
+          { key: "a", text: "dass" },
+          { key: "b", text: "ob" },
           { key: "c", text: "weil" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["nebensaetze", "konnektoren"],
         topicTags: ["wunsch", "kommunikation"],
         explanationDe:
@@ -718,11 +718,11 @@ export const exam2: MockExam = {
         realmId: 3,
         prompt: "Lücke 26",
         options: [
-          { key: "a", text: "Wenn" },
-          { key: "b", text: "Obwohl" },
+          { key: "a", text: "Obwohl" },
+          { key: "b", text: "Wenn" },
           { key: "c", text: "Nachdem" },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["konjunktiv_ii", "nebensaetze"],
         topicTags: ["reklamation", "bedingung"],
         explanationDe:
@@ -763,10 +763,10 @@ export const exam2: MockExam = {
         prompt: "Lücke 28",
         options: [
           { key: "a", text: "um" },
-          { key: "b", text: "damit" },
-          { key: "c", text: "trotzdem" },
+          { key: "b", text: "trotzdem" },
+          { key: "c", text: "damit" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["konnektoren", "nebensaetze"],
         topicTags: ["termin", "zweck"],
         explanationDe:
@@ -785,10 +785,10 @@ export const exam2: MockExam = {
         prompt: "Lücke 29",
         options: [
           { key: "a", text: "weil" },
-          { key: "b", text: "sodass" },
-          { key: "c", text: "bevor" },
+          { key: "b", text: "bevor" },
+          { key: "c", text: "sodass" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["konnektoren", "nebensaetze"],
         topicTags: ["familie", "folge"],
         explanationDe:
@@ -831,7 +831,7 @@ export const exam2: MockExam = {
       "Lesen Sie den folgenden Text und entscheiden Sie, welches Wort (a–o) in jede Lücke (31–40) passt. Sie können jedes Wort nur einmal verwenden. Nicht alle Wörter passen in den Text.",
     letter: {
       id: "e2-sb2-letter",
-      title: "Bewerbung als Mitarbeiter im Kundenservice",
+      title: "Bewerbung als Mitarbeiterin im Kundenservice",
       body: "Sehr geehrte Frau Sommer,\n\nmit großem Interesse habe ich Ihre ___31___ auf dem Karriereportal gelesen. Da ich mich beruflich weiterentwickeln möchte, ___32___ ich mich hiermit um die ausgeschriebene Stelle im Bereich Kundenservice.\n\nIn den vergangenen drei Jahren konnte ich bereits umfangreiche ___33___ in der telefonischen und schriftlichen Beratung sammeln. Zu meinen täglichen Aufgaben gehörte es, Bestellungen zu bearbeiten, Fragen zu Rechnungen freundlich zu beantworten und Reklamationen lösungsorientiert zu klären. Dabei arbeite ich stets zuverlässig, geduldig und ___34___.\n\nZudem ___35___ ich über sehr gute Kenntnisse im Umgang mit gängigen Büroprogrammen sowie über fließende Deutsch- und Englischkenntnisse. Eine offene Kommunikation und eine gute ___36___ sind mir besonders wichtig, da ich überzeugt bin, dass man die besten Ergebnisse gemeinsam erreicht.\n\nAuf Ihr Unternehmen bin ich durch einen Bekannten ___37___ geworden, der mir sehr positiv von dem modernen Arbeitsklima berichtet hat. Gern möchte ich meine Fähigkeiten künftig in Ihrem Team einbringen.\n\nIm Anhang sende ich Ihnen meine vollständigen ___38___ inklusive Lebenslauf und Arbeitszeugnissen. Über eine Einladung zu einem ___39___ Gespräch würde ich mich sehr freuen. Für Rückfragen stehe ich Ihnen natürlich jederzeit als ___40___ zur Verfügung – Sie erreichen mich telefonisch oder per E-Mail.\n\nMit freundlichen Grüßen\nHannah Richter",
     },
     wordBank: e2SbT2WordBank,
@@ -1548,7 +1548,7 @@ export const exam2: MockExam = {
           {
             speaker: "Bankfiliale",
             voice: "de-DE-KatjaNeural",
-            text: "Guten Tag Herr Wagner, hier ist Frau Klein von Ihrer Bankfiliale am Schillerplatz. Ich möchte kurz Ihren Beratungstermin für die neue Kreditkarte bestätigen. Wir treffen uns am Mittwoch um 11 Uhr im Beratungsraum 2 im Erdgeschoss. Bitte bringen Sie Ihren gültigen Personalausweis sowie die letzten zwei Gehaltsabrechnungen mit. Falls etwas dazwischenkommt, sagen Sie bitte kurz telefonisch Bescheid.",
+            text: "Guten Tag, Herr Wagner, hier ist Frau Klein von Ihrer Bankfiliale am Schillerplatz. Ich möchte kurz Ihren Beratungstermin für die neue Kreditkarte bestätigen. Wir treffen uns am Mittwoch um 11 Uhr im Beratungsraum 2 im Erdgeschoss. Bitte bringen Sie Ihren gültigen Personalausweis sowie die letzten zwei Gehaltsabrechnungen mit. Falls etwas dazwischenkommt, sagen Sie bitte kurz telefonisch Bescheid.",
           },
         ],
       },
@@ -1678,7 +1678,7 @@ export const exam2: MockExam = {
       "Mit freundlichen Grüßen",
     ],
     musterloesungDe:
-      "Sehr geehrte Damen und Herren,\n\nhiermit möchte ich mich über den Ablauf meines Abendkurses „Deutsch B2 Abend“ (dienstags und donnerstags, 18:30–20:30 Uhr) beschweren, für den ich 320 Euro bezahlt habe.\n\nIn den vergangenen drei Wochen sind insgesamt vier Termine kurzfristig ausgefallen. Einmal erhielt ich erst eine Stunde vor Kursbeginn eine Nachricht, zweimal stand ich sogar vergeblich vor dem geschlossenen Kursraum. Eine angekündigte Vertretung gab es in keinem dieser Fälle.\n\nDas ist für mich sehr ärgerlich, da ich extra pünktlich Feierabend mache und lange mit der Bahn anreise. Außerdem möchte ich im nächsten Monat meine B2-Prüfung ablegen und kann mir diesen Lernverlust nicht leisten.\n\nIch bitte Sie daher dringend, für die ausgefallenen Stunden Nachholtermine anzubieten oder mir einen entsprechenden Teil der Kursgebühr zurückzuerstatten. Bitte geben Sie mir bis zum 15. Mai schriftlich Bescheid, wie Sie weiter vorgehen möchten.\n\nMit freundlichen Grüßen\nNora Hoffmann",
+      "Sehr geehrte Damen und Herren,\n\nhiermit möchte ich mich über den Ablauf meines Abendkurses „Deutsch B2 Abend“ (dienstags und donnerstags, 18:30–20:30 Uhr) beschweren, für den ich 320 Euro bezahlt habe.\n\nIn den vergangenen drei Wochen sind insgesamt drei Termine kurzfristig ausgefallen. Einmal erhielt ich erst eine Stunde vor Kursbeginn eine Nachricht, zweimal stand ich sogar vergeblich vor dem geschlossenen Kursraum. Eine angekündigte Vertretung gab es in keinem dieser Fälle.\n\nDas ist für mich sehr ärgerlich, da ich extra pünktlich Feierabend mache und lange mit der Bahn anreise. Außerdem möchte ich im nächsten Monat meine B2-Prüfung ablegen und kann mir diesen Lernverlust nicht leisten.\n\nIch bitte Sie daher dringend, für die ausgefallenen Stunden Nachholtermine anzubieten oder mir einen entsprechenden Teil der Kursgebühr zurückzuerstatten. Bitte geben Sie mir bis zum 15. Mai schriftlich Bescheid, wie Sie weiter vorgehen möchten.\n\nMit freundlichen Grüßen\nNora Hoffmann",
   },
 
   sprechen: {

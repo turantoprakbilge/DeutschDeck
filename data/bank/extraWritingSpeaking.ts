@@ -10,7 +10,7 @@ export const extraWritingPrompts: WritingPrompt[] = [
       "Ein guter Freund hat Sie zu seiner Geburtstagsfeier am nächsten Samstag eingeladen. Leider können Sie nicht kommen.",
     stimulusTextDe: `Hallo!
 
-ich feiere am nächsten Samstag ab 19 Uhr meinen Geburtstag bei mir zu Hause im Garten. Es gibt Gegrilltes, Salate und gute Musik. Ich würde mich riesig freuen, wenn du kommst! Sag mir bitte kurz Bescheid, ob du Zeit hast und was du eventuell mitbringen kannst.
+Ich feiere am nächsten Samstag ab 19 Uhr meinen Geburtstag bei mir zu Hause im Garten. Es gibt Gegrilltes, Salate und gute Musik. Ich würde mich riesig freuen, wenn du kommst! Sag mir bitte kurz Bescheid, ob du Zeit hast und was du eventuell mitbringen kannst.
 
 Liebe Grüße
 Jonas`,
@@ -35,7 +35,7 @@ Jonas`,
 
 vielen Dank für deine liebe Einladung zu deiner Geburtstagsfeier! Ich habe mich wirklich sehr darüber gefreut und hätte gerne mit dir im Garten gefeiert. Leider muss ich dir absagen, weil meine Schwester an genau diesem Wochenende umzieht und ich ihr fest versprochen habe, beim Tragen der Möbel zu helfen. Wir fahren schon am Freitagabend zu ihr in die neue Wohnung.
 
-Es tut mir sehr leid, dass ich nicht dabei sein kann. Wie wäre es, wenn wir deinen Geburtstag am nächsten Freitag zusammen nachfeiern? Wir könnten in dein Lieblingsrestaurant gehen, und ich lade dich auf das Essen ein. Außerdem habe ich schon ein kleines Buchgeschenk für dich besorgt, das ich dir dann persönlich übergebe.
+Es tut mir sehr leid, dass ich nicht dabei sein kann. Wie wäre es, wenn wir deinen Geburtstag am nächsten Freitag zusammen nachfeiern? Wir könnten in dein Lieblingsrestaurant gehen, und ich lade dich zum Essen ein. Außerdem habe ich schon ein kleines Buchgeschenk für dich besorgt, das ich dir dann persönlich übergebe.
 
 Ich wünsche dir schon jetzt eine wunderbare Feier mit gutem Wetter!
 
@@ -45,7 +45,7 @@ Lena`,
   {
     id: "xw-02",
     realmId: 6,
-    title: "Bewerbung um ein Praktikum im Café",
+    title: "Bewerbung als Aushilfe im Café",
     register: "formell",
     contextDe:
       "Sie suchen einen Nebenjob oder ein Praktikum und haben eine Anzeige eines Cafés in der Nähe gesehen.",
@@ -71,7 +71,7 @@ Für unser gemütliches Café in der Innenstadt suchen wir ab dem nächsten Mona
     ],
     musterloesungDe: `Sehr geehrte Damen und Herren,
 
-mit großem Interesse habe ich Ihre Anzeige für eine Aushilfe am Wochenende gelesen und möchte mich hiermit herzlich bei Ihnen bewerben.
+mit großem Interesse habe ich Ihre Anzeige für eine Aushilfe am Wochenende gelesen und möchte mich hiermit sehr gerne bei Ihnen bewerben.
 
 Mein Name ist Emre Kaya, ich bin 26 Jahre alt und besuche zurzeit unter der Woche einen Deutschkurs auf dem Niveau B1. In meinem Heimatland habe ich bereits ein Jahr lang in einer kleinen Bäckerei gearbeitet und dort gelernt, freundlich mit Kundinnen und Kunden umzugehen, Getränke zuzubereiten und die Kasse zu bedienen.
 
@@ -126,7 +126,7 @@ Sabine Hoffmann`,
     title: "Bitte an die Hausverwaltung wegen Lärm",
     register: "halbformell",
     contextDe:
-      "In Ihrer Wohnung über Ihnen finden seit zwei Wochen späte Bauarbeiten statt. Außerdem funktioniert die Lampe im Treppenhaus nicht.",
+      "In der Wohnung über Ihnen finden seit zwei Wochen späte Bauarbeiten statt. Außerdem funktioniert die Lampe im Treppenhaus nicht.",
     stimulusTextDe: `Hausverwaltung Weber & Partner
 
 Liebe Mieterinnen und Mieter, bitte informieren Sie uns per E-Mail über Mängel im Gebäude oder Störungen im Hausalltag, damit wir uns zeitnah darum kümmern können.`,

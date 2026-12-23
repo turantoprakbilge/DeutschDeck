@@ -207,11 +207,11 @@ export const exam5: MockExam = {
         realmId: 4,
         prompt: "Was hat sich durch das Deutschlandticket vor allem verbessert?",
         options: [
-          { key: "a", text: "Fahrgäste können jetzt ohne Aufpreis auch im ICE durch ganz Deutschland reisen." },
-          { key: "b", text: "Man braucht für den gesamten Nahverkehr in Deutschland nur noch ein einziges Abo." },
+          { key: "a", text: "Man braucht für den gesamten Nahverkehr in Deutschland nur noch ein einziges Abo." },
+          { key: "b", text: "Fahrgäste können jetzt ohne Aufpreis auch im ICE durch ganz Deutschland reisen." },
           { key: "c", text: "Alle Verkehrsverbünde wurden abgeschafft und durch eine neue Airline ersetzt." },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
         topicTags: ["nahverkehr", "deutschlandticket", "mobilität"],
         explanationDe:
@@ -254,10 +254,10 @@ export const exam5: MockExam = {
         prompt: "Warum nutzen auf dem Land weniger Menschen das Deutschlandticket?",
         options: [
           { key: "a", text: "Weil das Ticket in ländlichen Gemeinden doppelt so teuer ist." },
-          { key: "b", text: "Weil dort häufig zuverlässige Bus- und Bahnverbindungen fehlen." },
-          { key: "c", text: "Weil das Smartphone-Netz dort nur am Wochenende eingeschaltet ist." },
+          { key: "b", text: "Weil das Smartphone-Netz dort nur am Wochenende eingeschaltet ist." },
+          { key: "c", text: "Weil dort häufig zuverlässige Bus- und Bahnverbindungen fehlen." },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["leseverstehen_detail", "konnektoren"],
         topicTags: ["landleben", "mobilität", "verkehr"],
         explanationDe:
@@ -276,11 +276,11 @@ export const exam5: MockExam = {
         realmId: 4,
         prompt: "Worüber sind viele Fahrgäste laut Text unzufrieden?",
         options: [
-          { key: "a", text: "Über überfüllte Züge, Verspätungen und viele Baustellen im Netz." },
-          { key: "b", text: "Über die Pflicht, das Ticket jeden Tag im Reisebüro neu auszudrucken." },
+          { key: "a", text: "Über die Pflicht, das Ticket jeden Tag im Reisebüro neu auszudrucken." },
+          { key: "b", text: "Über überfüllte Züge, Verspätungen und viele Baustellen im Netz." },
           { key: "c", text: "Über fehlende Parkplätze direkt an den ICE-Bahnsteigen." },
         ],
-        answer: "a",
+        answer: "b",
         grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
         topicTags: ["bahn", "verspätung", "infrastruktur"],
         explanationDe:
@@ -467,7 +467,7 @@ export const exam5: MockExam = {
         grammarTags: ["leseverstehen_selektiv", "wortschatz_alltag"],
         topicTags: ["massage", "rezept", "öffnungszeiten"],
         explanationDe:
-          "Keine Anzeige passt! Anzeige g bietet sonntags geschlossen und keine Rezepte an; Anzeige l behandelt nur Montag bis Freitag bis 18:00 Uhr.",
+          "Keine Anzeige passt! Anzeige g hat sonntags geschlossen und bietet keine Massagen auf Rezept an; Anzeige l behandelt nur Montag bis Freitag bis 18:00 Uhr.",
         explanationEn:
           "No ad matches: ad g is closed Sundays and does not accept prescriptions, while ad l only runs Monday to Friday until 6:00 PM.",
         evidenceQuote:
@@ -598,7 +598,7 @@ export const exam5: MockExam = {
     letter: {
       id: "e5-sb1-letter",
       title: "Erste Wochen in Bremen",
-      body: "Liebe Elena,\n\nvielen Dank für deine Karte zur neuen Wohnung! Endlich komme ich dazu, dir ausführlich zu schreiben, ___21___ ich in den letzten Tagen fast nur mit Auspacken und Behördengängen beschäftigt war.\n\nAm Montag hatte ich endlich meinen Termin beim Bürgeramt, ___22___ ich schon vor drei Wochen online gebucht hatte. Zum Glück hatte ich meinen Mietvertrag und die Wohnungsgeberbestätigung dabei, ___23___ wurde die Anmeldung innerhalb von zehn Minuten erledigt. Danach habe ich den Schlüssel für den Keller bekommen und zwei alte Lampen ___24___ den Flur gehängt.\n\nMeine neue Gegend gefällt mir richtig gut. Direkt um die Ecke gibt es einen kleinen Wochenmarkt, auf ___25___ man samstags frisches Gemüse und leckeres Brot kaufen kann. Außerdem brauche ich mit dem Rad nur zwölf Minuten ___26___ Bahnhof, was für die Arbeit super praktisch ist.\n\nWenn du nächsten Monat Zeit hast, ___27___ ich dich sehr gern für ein Wochenende nach Bremen einladen! Wir könnten an der Weser spazieren gehen und abends in einem Restaurant essen, ___28___ mir meine neuen Kollegen empfohlen haben. Sag mir einfach Bescheid, ___29___ du lieber am 12. oder am 19. Juni kommen möchtest.\n\nIch freue mich schon sehr auf ___30___ Besuch und darauf, dir alles persönlich zu zeigen!\n\nLiebe Grüße\nJonas",
+      body: "Liebe Elena,\n\nvielen Dank für deine Karte zur neuen Wohnung! Endlich komme ich dazu, dir ausführlich zu schreiben, ___21___ ich in den letzten Tagen fast nur mit Auspacken und Behördengängen beschäftigt war.\n\nAm Montag hatte ich endlich meinen Termin beim Bürgeramt, ___22___ ich schon vor drei Wochen online gebucht hatte. Zum Glück hatte ich meinen Mietvertrag und die Wohnungsgeberbestätigung dabei; ___23___ wurde die Anmeldung innerhalb von zehn Minuten erledigt. Danach habe ich den Schlüssel für den Keller bekommen und zwei alte Lampen ___24___ den Flur gehängt.\n\nMeine neue Gegend gefällt mir richtig gut. Direkt um die Ecke gibt es einen kleinen Wochenmarkt, auf ___25___ man samstags frisches Gemüse und leckeres Brot kaufen kann. Außerdem brauche ich mit dem Rad nur zwölf Minuten ___26___ Bahnhof, was für die Arbeit super praktisch ist.\n\nWenn du nächsten Monat Zeit hast, ___27___ ich dich sehr gern für ein Wochenende nach Bremen einladen! Wir könnten an der Weser spazieren gehen und abends in einem Restaurant essen, ___28___ mir meine neuen Kollegen empfohlen haben. Sag mir einfach Bescheid, ___29___ du lieber am 12. oder am 19. Juni kommen möchtest.\n\nIch freue mich schon sehr auf ___30___ Besuch und darauf, dir alles persönlich zu zeigen!\n\nLiebe Grüße\nJonas",
     },
     items: [
       {
@@ -610,10 +610,10 @@ export const exam5: MockExam = {
         prompt: "Lücke 21",
         options: [
           { key: "a", text: "obwohl" },
-          { key: "b", text: "weil" },
-          { key: "c", text: "damit" },
+          { key: "b", text: "damit" },
+          { key: "c", text: "weil" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["nebensaetze", "konnektoren"],
         topicTags: ["umzug", "brief", "grund"],
         explanationDe:
@@ -632,10 +632,10 @@ export const exam5: MockExam = {
         prompt: "Lücke 22",
         options: [
           { key: "a", text: "der" },
-          { key: "b", text: "den" },
-          { key: "c", text: "dem" },
+          { key: "b", text: "dem" },
+          { key: "c", text: "den" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["relativsaetze"],
         topicTags: ["behörden", "termin"],
         explanationDe:
@@ -664,7 +664,7 @@ export const exam5: MockExam = {
           "„deshalb“ drückt die logische Folge aus: Weil alle Dokumente dabei waren, wurde die Anmeldung sofort erledigt.",
         explanationEn:
           "'deshalb' (therefore) expresses the consequence of having all required documents ready.",
-        evidenceQuote: "Wohnungsgeberbestätigung dabei, ___23___ wurde die Anmeldung innerhalb von zehn Minuten erledigt.",
+        evidenceQuote: "Wohnungsgeberbestätigung dabei; ___23___ wurde die Anmeldung innerhalb von zehn Minuten erledigt.",
         passageId: "e5-sb1-letter",
       },
       {
@@ -724,7 +724,7 @@ export const exam5: MockExam = {
           { key: "c", text: "nach" },
         ],
         answer: "b",
-        grammarTags: ["wechselpraepositionen", "wortschatz_alltag"],
+        grammarTags: ["wortschatz_alltag"],
         topicTags: ["verkehr", "fahrrad"],
         explanationDe:
           "„der Bahnhof“ ist maskulin; „zu + dem“ verschmilzt zu „zum Bahnhof“.",
@@ -742,7 +742,7 @@ export const exam5: MockExam = {
         prompt: "Lücke 27",
         options: [
           { key: "a", text: "würde" },
-          { key: "b", text: "werde" },
+          { key: "b", text: "habe" },
           { key: "c", text: "hätte" },
         ],
         answer: "a",
@@ -764,10 +764,10 @@ export const exam5: MockExam = {
         prompt: "Lücke 28",
         options: [
           { key: "a", text: "die" },
-          { key: "b", text: "das" },
-          { key: "c", text: "den" },
+          { key: "b", text: "den" },
+          { key: "c", text: "das" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["relativsaetze"],
         topicTags: ["restaurant", "empfehlung"],
         explanationDe:
@@ -786,10 +786,10 @@ export const exam5: MockExam = {
         prompt: "Lücke 29",
         options: [
           { key: "a", text: "dass" },
-          { key: "b", text: "ob" },
-          { key: "c", text: "wenn" },
+          { key: "b", text: "wenn" },
+          { key: "c", text: "ob" },
         ],
-        answer: "b",
+        answer: "c",
         grammarTags: ["indirekte_fragen", "nebensaetze"],
         topicTags: ["termin", "planung"],
         explanationDe:
@@ -807,11 +807,11 @@ export const exam5: MockExam = {
         realmId: 3,
         prompt: "Lücke 30",
         options: [
-          { key: "a", text: "deinem" },
-          { key: "b", text: "deinen" },
+          { key: "a", text: "deinen" },
+          { key: "b", text: "deinem" },
           { key: "c", text: "deiner" },
         ],
-        answer: "b",
+        answer: "a",
         grammarTags: ["verben_mit_praepositionen", "adjektivdeklination"],
         topicTags: ["besuch", "brief"],
         explanationDe:
@@ -833,7 +833,7 @@ export const exam5: MockExam = {
     letter: {
       id: "e5-sb2-letter",
       title: "Bewerbung um ein Praktikum im Projektmanagement",
-      body: "Sehr geehrte Frau Weber,\n\nmit großem Interesse habe ich Ihre Stellenanzeige gelesen und ___31___ mich hiermit um einen ___32___ in Ihrer Abteilung für Projektmanagement.\n\nZurzeit studiere ich im vierten Semester Betriebswirtschaftslehre und möchte mein theoretisches Wissen nun in der Praxis anwenden. Im Rahmen meines Studiums konnte ich bereits erste ___33___ in der Organisation von Veranstaltungen und in der Teamarbeit sammeln. Außerdem verfüge ich über sehr gute ___34___ in den gängigen Office-Programmen sowie über flüssiges Englisch.\n\nBesonders reizt mich die ___35___, an internationalen Kundenprojekten mitzuwirken. Ein dreimonatiges Pflichtpraktikum ist für mich im ___36___ von September bis November ___37___.\n\nMein Lebenslauf sowie aktuelle Zeugnisse befinden sich in den ___38___. Über eine Einladung zu einem persönlichen ___39___ würde ich mich sehr ___40___.\n\nMit freundlichen Grüßen\nNadia Hoffmann",
+      body: "Sehr geehrte Frau Weber,\n\nmit großem Interesse habe ich Ihre Stellenanzeige gelesen und ___31___ mich hiermit um einen ___32___ in Ihrer Abteilung für Projektmanagement.\n\nZurzeit studiere ich im vierten Semester Betriebswirtschaftslehre und möchte mein theoretisches Wissen nun in der Praxis anwenden. Im Rahmen meines Studiums konnte ich bereits erste ___33___ in der Organisation von Veranstaltungen und in der Teamarbeit sammeln. Außerdem verfüge ich über sehr gute ___34___ in den gängigen Office-Programmen sowie über fließendes Englisch.\n\nBesonders reizt mich die ___35___, an internationalen Kundenprojekten mitzuwirken. Ein dreimonatiges Pflichtpraktikum ist für mich im ___36___ von September bis November ___37___.\n\nMein Lebenslauf sowie aktuelle Zeugnisse befinden sich in den ___38___. Über eine Einladung zu einem persönlichen ___39___ würde ich mich sehr ___40___.\n\nMit freundlichen Grüßen\nNadia Hoffmann",
     },
     wordBank: e5SbT2WordBank,
     items: [

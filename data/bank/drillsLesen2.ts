@@ -45,7 +45,7 @@ const t1Set1: LesenT1Block = {
     {
       id: "dl2-t1-01-text3",
       label: "Text 3",
-      body: "Im vergangenen Herbst wagte eine zehnte Klasse in Basel ein ungewöhnliches Experiment: Sieben Tage lang löschten alle Schülerinnen und Schüler die Apps von TikTok, Instagram und ähnlichen Plattformen auf ihren Smartphones. Lediglich Anrufe und wichtige Nachrichten blieben erlaubt. Am Ende der Woche berichteten fast alle, dass sie abends früher einschliefen und sich beim Lernen deutlich besser konzentrieren konnten. Gleichzeitig gaben viele ehrlich zu, dass ihnen die gewohnte Langeweile am Anfang schwerfiel, bevor sie wieder öfter Freunde trafen.",
+      body: "Im vergangenen Herbst wagte eine zehnte Klasse in Basel ein ungewöhnliches Experiment: Für sieben Tage löschten alle Schülerinnen und Schüler die Apps von TikTok, Instagram und ähnlichen Plattformen auf ihren Smartphones. Lediglich Anrufe und wichtige Nachrichten blieben erlaubt. Am Ende der Woche berichteten fast alle, dass sie abends früher einschliefen und sich beim Lernen deutlich besser konzentrieren konnten. Gleichzeitig gaben viele ehrlich zu, dass ihnen die ungewohnte Langeweile am Anfang schwerfiel, bevor sie wieder öfter Freunde trafen.",
     },
     {
       id: "dl2-t1-01-text4",
@@ -107,7 +107,7 @@ const t1Set1: LesenT1Block = {
         "Eine Schulklasse probiert sieben Tage lang aus, komplett ohne soziale Netzwerke auszukommen.",
       explanationEn:
         "A school class tests going seven days without social media apps, matching heading (b).",
-      evidenceQuote: "Sieben Tage lang löschten alle Schülerinnen und Schüler die Apps von TikTok, Instagram und ähnlichen Plattformen",
+      evidenceQuote: "Für sieben Tage löschten alle Schülerinnen und Schüler die Apps von TikTok, Instagram und ähnlichen Plattformen",
       passageId: "dl2-t1-01-text3",
     },
     {
@@ -155,7 +155,7 @@ const t1Set2Headings: TextOption[] = [
   { key: "d", text: "Dörfer testen Rufbusse für Menschen ohne eigenes Auto" },
   { key: "e", text: "Radweg entlang des Flusses wird im Sommer gesperrt" },
   { key: "f", text: "Kostenlose Fähren ersetzen alle Brücken in Süddeutschland" },
-  { key: "g", text: "Urlauber tauschen Wohnungen statt im Hotel zu schlafen" },
+  { key: "g", text: "Urlauber tauschen Wohnungen, statt im Hotel zu schlafen" },
   { key: "h", text: "Führerscheine werden nur noch digital ausgestellt" },
   { key: "i", text: "Carsharing lohnt sich jetzt auch auf dem Bauernhof" },
   { key: "j", text: "Kleine Bahnhöfe werden zu praktischen Pendler-Zentren mit Fahrradgarage" },
@@ -309,7 +309,7 @@ const t1Set3: LesenT1Block = {
     {
       id: "dl2-t1-03-text1",
       label: "Text 1",
-      body: "Nicht nur Romane und Sachbücher stehen in der Stadtbücherei in Linz zum Ausleihen bereit. Im neu eröffneten „Regal der Dinge“ können Mitglieder seit dem Frühjahr auch Bohrmaschinen, Nähmaschinen, Campingkocher oder eine Kuchenform kostenlos für eine Woche mit nach Hause nehmen. Gerade in kleinen Stadtwohnungen fehlt oft der Platz für selten genutzte Geräte. Die Leiterin freut sich über den großen Erfolg: Viele Menschen leihen ein Gerät lieber gemeinsam aus, statt es nur einmal im Jahr zu benutzen.",
+      body: "Nicht nur Romane und Sachbücher stehen in der Stadtbücherei in Linz zum Ausleihen bereit. Im neu eröffneten „Regal der Dinge“ können Mitglieder seit dem Frühjahr auch Bohrmaschinen, Nähmaschinen, Campingkocher oder eine Kuchenform kostenlos für eine Woche mit nach Hause nehmen. Gerade in kleinen Stadtwohnungen fehlt oft der Platz für selten genutzte Geräte. Die Leiterin freut sich über den großen Erfolg: Viele Menschen leihen ein Gerät lieber aus, statt es zu kaufen, um es nur einmal im Jahr zu benutzen.",
     },
     {
       id: "dl2-t1-03-text2",
@@ -456,7 +456,7 @@ const t1Set4: LesenT1Block = {
     {
       id: "dl2-t1-04-text3",
       label: "Text 3",
-      body: "Wer am Wochenende durch die Einkaufsstraßen in Wien oder Hamburg geht, sieht zwischen den großen Modeketten immer öfter moderne Secondhand-Läden. Besonders junge Menschen kaufen Jacken, Jeans und Pullover heute lieber gebraucht statt neu. Zum einen schätzen sie den besonderen Stil alter Stücke, zum anderen möchten sie Wasser und Chemikalien sparen, die bei der Produktion neuer Kleidung entstehen. Auch Tauschpartys im Freundeskreis werden beliebter, weil man so den eigenen Schrank kostenlos auffrischen kann.",
+      body: "Wer am Wochenende durch die Einkaufsstraßen in Wien oder Hamburg geht, sieht zwischen den großen Modeketten immer öfter moderne Secondhand-Läden. Besonders junge Menschen kaufen Jacken, Jeans und Pullover heute lieber gebraucht statt neu. Zum einen schätzen sie den besonderen Stil alter Stücke, zum anderen möchten sie Wasser und Chemikalien sparen, die bei der Produktion neuer Kleidung verbraucht werden. Auch Tauschpartys im Freundeskreis werden beliebter, weil man so den eigenen Schrank kostenlos auffrischen kann.",
     },
     {
       id: "dl2-t1-04-text4",
@@ -610,10 +610,10 @@ Die Erfahrungen nach vierundzwanzig Monaten fallen überwiegend positiv aus. Die
       prompt: "Warum suchen Handwerksbetriebe nach flexibleren Arbeitsmodellen?",
       options: [
         { key: "a", text: "Weil ihre Werkstätten nur noch dreimal pro Woche öffnen." },
-        { key: "b", text: "Weil sie zu wenige qualifizierte Fachkräfte finden." },
-        { key: "c", text: "Weil alle handwerklichen Aufgaben heute am Computer passieren." },
+        { key: "b", text: "Weil alle handwerklichen Aufgaben heute am Computer passieren." },
+        { key: "c", text: "Weil sie zu wenige qualifizierte Fachkräfte finden." },
       ],
-      answer: "b",
+      answer: "c",
       grammarTags: ["leseverstehen_detail", "konnektoren"],
       topicTags: ["handwerk", "fachkraefte"],
       explanationDe:
@@ -630,11 +630,11 @@ Die Erfahrungen nach vierundzwanzig Monaten fallen überwiegend positiv aus. Die
       realmId: 4,
       prompt: "Wie funktioniert das Homeoffice beim Nürnberger Sanitärbetrieb?",
       options: [
-        { key: "a", text: "Alle Monteure bleiben freitags komplett zu Hause." },
-        { key: "b", text: "Nur der Geschäftsführer darf von zu Hause arbeiten." },
-        { key: "c", text: "Organisatorische Aufgaben wie Planung werden abwechselnd zu Hause erledigt." },
+        { key: "a", text: "Organisatorische Aufgaben wie Planung werden abwechselnd zu Hause erledigt." },
+        { key: "b", text: "Alle Monteure bleiben freitags komplett zu Hause." },
+        { key: "c", text: "Nur der Geschäftsführer darf von zu Hause arbeiten." },
       ],
-      answer: "c",
+      answer: "a",
       grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
       topicTags: ["gleitzeit", "organisation"],
       explanationDe:
@@ -651,11 +651,11 @@ Die Erfahrungen nach vierundzwanzig Monaten fallen überwiegend positiv aus. Die
       realmId: 4,
       prompt: "Welchen Erfolg hatte der Betrieb nach zwei Jahren?",
       options: [
-        { key: "a", text: "Es bewarben sich deutlich mehr Interessierte für eine Ausbildung." },
-        { key: "b", text: "Der Betrieb konnte alle Notdienste komplett abschaffen." },
+        { key: "a", text: "Der Betrieb konnte alle Notdienste komplett abschaffen." },
+        { key: "b", text: "Es bewarben sich deutlich mehr Interessierte für eine Ausbildung." },
         { key: "c", text: "Die Arbeitszeiten wurden auf vier Stunden pro Tag reduziert." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_detail", "tempus_perfekt_praeteritum"],
       topicTags: ["ausbildung", "erfolg"],
       explanationDe:
@@ -673,10 +673,10 @@ Die Erfahrungen nach vierundzwanzig Monaten fallen überwiegend positiv aus. Die
       prompt: "Welche Schwierigkeit nennt der Artikel zum Schluss?",
       options: [
         { key: "a", text: "Kunden akzeptieren keine Termine zwischen neun und fünfzehn Uhr." },
-        { key: "b", text: "Dringende Reparaturen erfordern weiterhin einen Bereitschaftsdienst und gute Absprachen." },
-        { key: "c", text: "Die Mitarbeitenden wollen überhaupt nicht mehr im Team arbeiten." },
+        { key: "b", text: "Die Mitarbeitenden wollen überhaupt nicht mehr im Team arbeiten." },
+        { key: "c", text: "Dringende Reparaturen erfordern weiterhin einen Bereitschaftsdienst und gute Absprachen." },
       ],
-      answer: "b",
+      answer: "c",
       grammarTags: ["leseverstehen_detail", "nebensaetze"],
       topicTags: ["teamarbeit", "alltag"],
       explanationDe:
@@ -699,7 +699,7 @@ const t2Set2: LesenT2Block = {
   article: {
     id: "dl2-t2-02-article",
     title: "Zwischen Papier und Bildschirm: Die Bibliothek von heute",
-    body: `Früher war ein Besuch in der Stadtbibliothek mit festen Öffnungszeiten und schweren Taschen verbunden. Wer ein Buch am Sonntagabend auslesen wollte, es aber vergessen hatte rechtzeitig zurückzubringen, musste mit Mahngebühren rechnen. Heute sieht die Realität in den meisten öffentlichen Büchereien ganz anders aus. Über digitale Verbundplattformen – im deutschsprachigen Raum häufig „Onleihe“ genannt – können Mitglieder rund um die Uhr E-Books, Hörbücher, Tageszeitungen und Fachzeitschriften direkt auf ihr Smartphone oder ihren Reader laden.
+    body: `Früher war ein Besuch in der Stadtbibliothek mit festen Öffnungszeiten und schweren Taschen verbunden. Wer ein Buch am Sonntagabend auslesen wollte, aber vergessen hatte, es rechtzeitig zurückzubringen, musste mit Mahngebühren rechnen. Heute sieht die Realität in den meisten öffentlichen Büchereien ganz anders aus. Über digitale Verbundplattformen – im deutschsprachigen Raum häufig „Onleihe“ genannt – können Mitglieder rund um die Uhr E-Books, Hörbücher, Tageszeitungen und Fachzeitschriften direkt auf ihr Smartphone oder ihren Reader laden.
 
 Der Komfort hat die Lesegewohnheiten deutlich verändert. Besonders Pendlerinnen und Pendler sowie Menschen mit kleiner Wohnung greifen immer häufiger zur digitalen Version. Wer im Urlaub drei dicke Romane mitnehmen möchte, trägt heute kein zusätzliches Gewicht mehr im Koffer. Außerdem endet die Leihfrist ganz automatisch: Die Datei lässt sich nach zwei oder drei Wochen einfach nicht mehr öffnen, sodass niemand mehr eine verspätete Rückgabe befürchten muss. Viele Bibliotheken bieten zudem mehrsprachige Bücher und spezielle Texte in großer Schrift für ältere oder sehbehinderte Leserinnen und Leser an.
 
@@ -715,11 +715,11 @@ Ganz ohne Probleme verläuft der digitale Wandel allerdings nicht. Für die Bibl
       realmId: 4,
       prompt: "Was beschreibt der Text als Vorteil der digitalen Ausleihe?",
       options: [
-        { key: "a", text: "Alle digitalen Bücher dürfen für immer behalten werden." },
-        { key: "b", text: "Man kann Medien jederzeit herunterladen und zahlt keine Mahngebühren bei Fristende." },
+        { key: "a", text: "Man kann Medien jederzeit herunterladen und zahlt keine Mahngebühren bei Fristende." },
+        { key: "b", text: "Alle digitalen Bücher dürfen für immer behalten werden." },
         { key: "c", text: "Man braucht keinen Bibliotheksausweis mehr." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
       topicTags: ["bibliotheken", "digital"],
       explanationDe:
@@ -736,11 +736,11 @@ Ganz ohne Probleme verläuft der digitale Wandel allerdings nicht. Für die Bibl
       realmId: 4,
       prompt: "Welche Zielgruppe profitiert laut dem zweiten Absatz besonders von der digitalen Schriftgröße?",
       options: [
-        { key: "a", text: "Ältere oder sehbehinderte Leserinnen und Leser." },
-        { key: "b", text: "Nur Schulkinder in der Grundschule." },
+        { key: "a", text: "Nur Schulkinder in der Grundschule." },
+        { key: "b", text: "Ältere oder sehbehinderte Leserinnen und Leser." },
         { key: "c", text: "Vor allem Verlage und Buchhandlungen." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["barrierefreiheit", "lesen"],
       explanationDe:
@@ -778,11 +778,11 @@ Ganz ohne Probleme verläuft der digitale Wandel allerdings nicht. Für die Bibl
       realmId: 4,
       prompt: "Welches Problem haben Bibliotheken beim Kauf von E-Books?",
       options: [
-        { key: "a", text: "Digitale Lizenzen sind oft teurer und manchmal nur begrenzt ausleihbar." },
-        { key: "b", text: "Niemand möchte aktuelle Bestseller digital lesen." },
-        { key: "c", text: "Smartphones können die Dateien nicht speichern." },
+        { key: "a", text: "Niemand möchte aktuelle Bestseller digital lesen." },
+        { key: "b", text: "Smartphones können die Dateien nicht speichern." },
+        { key: "c", text: "Digitale Lizenzen sind oft teurer und manchmal nur begrenzt ausleihbar." },
       ],
-      answer: "a",
+      answer: "c",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["kosten", "verlage"],
       explanationDe:
@@ -800,10 +800,10 @@ Ganz ohne Probleme verläuft der digitale Wandel allerdings nicht. Für die Bibl
       prompt: "Wie schätzen Experten die Zukunft öffentlicher Bibliotheken ein?",
       options: [
         { key: "a", text: "Sie werden bald durch reine Online-Shops ersetzt." },
-        { key: "b", text: "Gerade die Verbindung aus echtem Treffpunkt und digitaler Ausleihe macht sie attraktiv." },
-        { key: "c", text: "Sie sollten alle gedruckten Bücher innerhalb von zwei Jahren verkaufen." },
+        { key: "b", text: "Sie sollten alle gedruckten Bücher innerhalb von zwei Jahren verkaufen." },
+        { key: "c", text: "Gerade die Verbindung aus echtem Treffpunkt und digitaler Ausleihe macht sie attraktiv." },
       ],
-      answer: "b",
+      answer: "c",
       grammarTags: ["leseverstehen_detail", "leseverstehen_global"],
       topicTags: ["gesellschaft", "bildung"],
       explanationDe:
@@ -842,11 +842,11 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
       realmId: 4,
       prompt: "Welche Folgen hat häufiges Fast Food laut Ernährungsberatern?",
       options: [
-        { key: "a", text: "Es macht müde, senkt die Konzentration und kostet mehr Geld." },
-        { key: "b", text: "Es verbessert den Schlaf und spart jeden Monat Strom." },
+        { key: "a", text: "Es verbessert den Schlaf und spart jeden Monat Strom." },
+        { key: "b", text: "Es macht müde, senkt die Konzentration und kostet mehr Geld." },
         { key: "c", text: "Es führt dazu, dass man abends früher nach Hause geht." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_detail", "wortschatz_alltag"],
       topicTags: ["ernaehrung", "gesundheit"],
       explanationDe:
@@ -863,11 +863,11 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
       realmId: 4,
       prompt: "Wie funktioniert „Meal Prep“ im beschriebenen Beispiel?",
       options: [
-        { key: "a", text: "Man kocht jeden Morgen um fünf Uhr ein Drei-Gänge-Menü." },
-        { key: "b", text: "Man bereitet am Sonntag Grundzutaten vor und kombiniert sie unter der Woche neu." },
+        { key: "a", text: "Man bereitet am Sonntag Grundzutaten vor und kombiniert sie unter der Woche neu." },
+        { key: "b", text: "Man kocht jeden Morgen um fünf Uhr ein Drei-Gänge-Menü." },
         { key: "c", text: "Man bestellt alle Mahlzeiten für sieben Tage bei einem Lieferdienst." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["kochen", "alltag"],
       explanationDe:
@@ -884,11 +884,11 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
       realmId: 4,
       prompt: "Welcher Vorteil beim Einkaufen wird im dritten Absatz genannt?",
       options: [
-        { key: "a", text: "Supermärkte geben allen Kunden mit Wochenplan einen Rabatt." },
-        { key: "b", text: "Man kauft gezielter ein und wirft weniger Lebensmittel weg." },
+        { key: "a", text: "Man kauft gezielter ein und wirft weniger Lebensmittel weg." },
+        { key: "b", text: "Supermärkte geben allen Kunden mit Wochenplan einen Rabatt." },
         { key: "c", text: "Man muss nur noch einmal im Monat einkaufen gehen." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["einkaufen", "nachhaltigkeit"],
       explanationDe:
@@ -905,11 +905,11 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
       realmId: 4,
       prompt: "Wie unterstützen manche Arbeitgeber ihre Beschäftigten?",
       options: [
-        { key: "a", text: "Sie bieten gut ausgestattete Büroküchen mit Kühlschränken und Mikrowellen." },
-        { key: "b", text: "Sie bezahlen allen Angestellten sonntags einen Kochkurs." },
+        { key: "a", text: "Sie bezahlen allen Angestellten sonntags einen Kochkurs." },
+        { key: "b", text: "Sie bieten gut ausgestattete Büroküchen mit Kühlschränken und Mikrowellen." },
         { key: "c", text: "Sie verbieten mitgebrachtes Essen aus Sicherheitsgründen." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_detail", "wortschatz_beruf"],
       topicTags: ["arbeit", "essen"],
       explanationDe:
@@ -926,11 +926,11 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
       realmId: 4,
       prompt: "Was raten Experten Menschen, die nicht die ganze Woche vorkochen möchten?",
       options: [
-        { key: "a", text: "Ganz auf warmes Mittagessen zu verzichten." },
-        { key: "b", text: "Mit nur zwei oder drei vorbereiteten Mahlzeiten pro Woche zu starten." },
+        { key: "a", text: "Mit nur zwei oder drei vorbereiteten Mahlzeiten pro Woche zu starten." },
+        { key: "b", text: "Ganz auf warmes Mittagessen zu verzichten." },
         { key: "c", text: "Jeden Abend ausschließlich rohes Gemüse zu essen." },
       ],
-      answer: "b",
+      answer: "a",
       grammarTags: ["leseverstehen_detail", "infinitiv_mit_zu"],
       topicTags: ["tipps", "gesundheit"],
       explanationDe:
@@ -959,7 +959,7 @@ Ein gutes Beispiel für gelungene Veränderungen findet sich in der österreichi
 
 Trotz solcher Fortschritte bleiben im Alltag noch zahlreiche Hindernisse bestehen. Oft sind es nicht die großen Bauwerke, sondern kleine Dinge, die den Weg versperren: falsch geparkte E-Scooter auf dem Gehweg, zu schmale Türen in älteren Bäckereien oder defekte Aufzüge in Bahnhöfen. Wenn ein Lift am Bahnhof tagelang ausfällt, kommen manche Fahrgäste schlicht nicht auf ihren Bahnsteig. Behindertenverbände fordern deshalb nicht nur bessere Neubauten, sondern auch schnellere Reparaturen und konsequente Kontrollen durch die Städte.
 
-Wichtige Unterstützung kommt inzwischen auch von Freiwilligen, Vereinen und modernen digitalen Karten. Über kostenlose Apps tragen Nutzerinnen und Nutzer weltweit gemeinsam ein, welche Cafés eine Rampe haben, wo es barrierefreie Toiletten gibt und welcher Aufzug gerade außer Betrieb ist. Manche Städte ergänzen diese Daten bereits direkt auf ihren eigenen Internetseiten und informieren rechtzeitig über Baustellen. So können Menschen ihren Weg wesentlich entspannter planen, bevor sie das Haus verlassen – und entdecken dabei oft neue Lieblingsorte, die für alle wirklich offen stehen.`,
+Wichtige Unterstützung kommt inzwischen auch von Freiwilligen, Vereinen und modernen digitalen Karten. Über kostenlose Apps tragen Nutzerinnen und Nutzer weltweit gemeinsam ein, welche Cafés eine Rampe haben, wo es barrierefreie Toiletten gibt und welcher Aufzug gerade außer Betrieb ist. Manche Städte ergänzen diese Daten bereits direkt auf ihren eigenen Internetseiten und informieren rechtzeitig über Baustellen. So können Menschen ihren Weg wesentlich entspannter planen, bevor sie das Haus verlassen – und entdecken dabei oft neue Lieblingsorte, die für alle wirklich offenstehen.`,
   },
   items: [
     {
@@ -969,11 +969,11 @@ Wichtige Unterstützung kommt inzwischen auch von Freiwilligen, Vereinen und mod
       realmId: 4,
       prompt: "Was ist die Kernaussage des ersten Absatzes?",
       options: [
-        { key: "a", text: "Barrierefreie Wege erleichtern sehr vielen verschiedenen Menschen den Alltag." },
-        { key: "b", text: "Stufenlose Eingänge sind nur in Neubaugebieten sinnvoll." },
+        { key: "a", text: "Stufenlose Eingänge sind nur in Neubaugebieten sinnvoll." },
+        { key: "b", text: "Barrierefreie Wege erleichtern sehr vielen verschiedenen Menschen den Alltag." },
         { key: "c", text: "Nur Rollstuhlfahrerinnen und Rollstuhlfahrer nutzen Rampen." },
       ],
-      answer: "a",
+      answer: "b",
       grammarTags: ["leseverstehen_global", "leseverstehen_detail"],
       topicTags: ["barrierefreiheit", "stadt"],
       explanationDe:
@@ -991,10 +991,10 @@ Wichtige Unterstützung kommt inzwischen auch von Freiwilligen, Vereinen und mod
       prompt: "Wie hat Salzburg das Problem mit dem historischen Kopfsteinpflaster gelöst?",
       options: [
         { key: "a", text: "Man hat die gesamte Altstadt für Fußgänger gesperrt." },
-        { key: "b", text: "Man hat glatte Natursteinspuren verlegt, um das Stadtbild zu bewahren." },
-        { key: "c", text: "Man hat alle alten Steine durch schwarzen Asphalt ersetzt." },
+        { key: "b", text: "Man hat alle alten Steine durch schwarzen Asphalt ersetzt." },
+        { key: "c", text: "Man hat glatte Natursteinspuren verlegt, um das Stadtbild zu bewahren." },
       ],
-      answer: "b",
+      answer: "c",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["stadtplanung", "oesterreich"],
       explanationDe:
@@ -1033,10 +1033,10 @@ Wichtige Unterstützung kommt inzwischen auch von Freiwilligen, Vereinen und mod
       prompt: "Was fordern Behindertenverbände von den Städten?",
       options: [
         { key: "a", text: "Weniger Neubauten und niedrigere Buspreise." },
-        { key: "b", text: "Schnellere Reparaturen und strengere Kontrollen im öffentlichen Raum." },
-        { key: "c", text: "Dass alle Cafés auf eine Webseite verzichten." },
+        { key: "b", text: "Dass alle Cafés auf eine Webseite verzichten." },
+        { key: "c", text: "Schnellere Reparaturen und strengere Kontrollen im öffentlichen Raum." },
       ],
-      answer: "b",
+      answer: "c",
       grammarTags: ["leseverstehen_detail"],
       topicTags: ["gesellschaft", "politik"],
       explanationDe:

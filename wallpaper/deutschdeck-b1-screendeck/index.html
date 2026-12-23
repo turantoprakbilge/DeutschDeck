@@ -1227,6 +1227,33 @@
         }
       }
 
+      const BADGE_MAP = {
+        "All Subjunktoren": "Bağlaçlar",
+        "Pos 1 → Verb": "Bağlaç → Fiil",
+        "Pos 0": "Sıra Değişmez",
+        "Exam Gold": "Sınav İpucu",
+        "B1+ Gold": "Sınav İpucu",
+        "B1 Top Trap": "Sık Tuzak",
+        "B1 Trap": "Tuzak",
+        "Top Trap": "Tuzak",
+        "Core Rule": "Temel Kural",
+        "Core Lists": "Ezber Listesi",
+        "Core": "Temel Kural",
+        "Pronomen": "Zamir",
+        "Temporal": "Zaman",
+        "Comparison": "Karşılaştırma",
+        "Exception": "İstisna",
+        "Contrast": "Zıtlık",
+        "Prefixes": "Ön Ekler",
+        "Prepositions": "Edatlar",
+        "Subjekt-Test": "Özne Testi",
+        "Exam Hack": "Sınav Taktiği",
+      };
+
+      function cleanKicker(badge) {
+        return BADGE_MAP[badge] || badge || "B1";
+      }
+
       function computeDensityClass(slide) {
         const mainLen = String(slide.sentence || slide.exampleDe || slide.wrongSentence || slide.front || "").length;
         const noteLen = String((slide.note && (slide.note.tr || "") + (slide.note.en || "")) || slide.explainEn || slide.exampleEn || "").length;
@@ -1289,8 +1316,7 @@
         if (slide.kind === "rule") {
           html = `
             <article class="slide ${denseCls}">
-              <div class="kicker">${esc(slide.badge)}</div>
-              <h1 class="headline">${esc(slide.title)}</h1>
+              <div class="kicker">${esc(cleanKicker(slide.badge))}</div>
               <div class="hero-german" lang="de">${highlightText(slide.exampleDe, slide.highlight)}</div>
               <p class="note">${esc(slide.note[state.lang])}</p>
               ${state.lang !== "en" && slide.exampleEn ? `<p class="en-note">EN: ${esc(slide.exampleEn)}</p>` : ""}
@@ -1360,16 +1386,21 @@
               </div>
             </article>`;
         } else if (slide.kind === "flash") {
+          const isAutoRuleCard = String(slide.id || "").startsWith("nug-auto-");
           html = `
             <article class="slide ${denseCls}">
-              <div class="kicker">${esc(slide.badge)}</div>
-              <h1 class="headline" lang="de">${esc(slide.front)}</h1>
-              <p class="note">${esc(slide.prompt)}</p>
+              <div class="kicker">${esc(cleanKicker(slide.badge))}</div>
+              ${isAutoRuleCard
+                ? `<div class="hero-german" lang="de">${esc(slide.exampleDe)}</div>`
+                : `<h1 class="headline" lang="de">${esc(slide.front)}</h1>
+              <p class="note">${esc(slide.prompt)}</p>`}
               <div id="flashAns" class="flash-answer is-hidden" lang="de"><span class="flash-val">${esc(slide.answer)}</span></div>
               <div id="flashRevealDock" class="reveal-dock">
-                <div class="reveal-wait">⏳ Örnek cümle cevapla birlikte açılacak…</div>
+                <div class="reveal-wait">⏳ ${isAutoRuleCard ? "Kısa kural birazdan açılacak…" : "Örnek cümle cevapla birlikte açılacak…"}</div>
                 <div class="reveal-content">
-                  <div class="en-note">${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}</div>
+                  <div class="en-note">${isAutoRuleCard
+                    ? `${esc(slide.explainTr || "")}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`
+                    : `${esc(slide.exampleDe)}${slide.explainEn ? ` · EN: ${esc(slide.explainEn)}` : ""}`}</div>
                 </div>
               </div>
             </article>`;

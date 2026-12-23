@@ -22,13 +22,40 @@ interface ScreenDeckOverlayProps {
   onClose: () => void;
 }
 
+const KICKER_LABELS: Record<string, string> = {
+  "All Subjunktoren": "Bağlaçlar",
+  "Pos 1 → Verb": "Bağlaç → Fiil",
+  "Pos 0": "Sıra Değişmez",
+  "Exam Gold": "Sınav İpucu",
+  "B1+ Gold": "Sınav İpucu",
+  "B1 Top Trap": "Sık Tuzak",
+  "B1 Trap": "Tuzak",
+  "Top Trap": "Tuzak",
+  "Core Rule": "Temel Kural",
+  "Core Lists": "Ezber Listesi",
+  Core: "Temel Kural",
+  Pronomen: "Zamir",
+  Temporal: "Zaman",
+  Comparison: "Karşılaştırma",
+  Exception: "İstisna",
+  Contrast: "Zıtlık",
+  Prefixes: "Ön Ekler",
+  Prepositions: "Edatlar",
+  "Subjekt-Test": "Özne Testi",
+  "Exam Hack": "Sınav Taktiği",
+};
+
+function cleanKickerLabel(badge: string): string {
+  return KICKER_LABELS[badge] ?? badge;
+}
+
 type TvSlide =
   | { kind: "trap"; topic: string; wrong: string; badWord: string; right: string; note: string; enNote: string; tip: string }
   | { kind: "rule"; topic: string; badge: string; title: string; de: string; note: string; enNote: string; tip: string }
   | { kind: "pair"; topic: string; first: string; second: string; de: string; note: string; enNote: string; tip: string }
   | { kind: "verb"; topic: string; inf: string; pres: string; prat: string; p2: string; aux: string; mean: string; enMean: string; de: string }
   | { kind: "quiz"; topic: string; sentence: string; filledDe: string; options: Array<{ key: string; text: string }>; answer: string; note: string; enNote: string; tip: string }
-  | { kind: "flash"; topic: string; front: string; prompt: string; answer: string; de: string; enNote: string; tip: string };
+  | { kind: "flash"; id: string; topic: string; front: string; prompt: string; answer: string; de: string; trNote: string; enNote: string; tip: string };
 
 function getVerbAuxWord(aux: string, exampleDe: string): "ist" | "hat" {
   return aux === "sein" || (aux === "h/s" && /\bist\b/.test(exampleDe)) ? "ist" : "hat";
@@ -202,11 +229,13 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     });
     const flashes: TvSlide[] = ALL_FLASHCARDS.map((f) => ({
       kind: "flash",
+      id: f.id,
       topic: tMap.get(f.topicId)?.shortLabel ?? "B1",
       front: f.frontDe,
       prompt: f.frontPrompt,
       answer: f.backAnswer,
       de: f.exampleDe,
+      trNote: f.explainTr,
       enNote: f.explainEn,
       tip: f.tip,
     }));
@@ -608,8 +637,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
               <div ref={stageRef} className={`cs-tv-stage ${densityClass}`} key={idx}>
               {slide.kind === "rule" && (
                 <>
-                  <span className="cs-tv-kicker">{slide.badge}</span>
-                  <h2 className="cs-tv-title">{slide.title}</h2>
+                  <span className="cs-tv-kicker">{cleanKickerLabel(slide.badge)}</span>
                   <p className="cs-tv-hero" lang="de">{slide.de}</p>
                   <p className="cs-tv-note">{slide.note}</p>
                   {lang !== "en" && slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
@@ -660,23 +688,38 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
                 </>
               )}
 
-              {slide.kind === "flash" && (
-                <>
-                  <span className="cs-tv-kicker">{slide.topic}</span>
-                  <h2 className="cs-tv-title" lang="de">{slide.front}</h2>
-                  <p className="cs-tv-note">{slide.prompt}</p>
-                  <div className={`cs-tv-flash-ans ${revealed ? "" : "is-concealed"}`} lang="de">
-                    <span className="cs-tv-flash-val">{slide.answer}</span>
-                  </div>
-                  <div className={`cs-tv-reveal-dock ${revealed ? "is-shown" : ""}`}>
-                    <div className="cs-tv-reveal-wait">⏳ Örnek cümle cevapla birlikte açılacak…</div>
-                    <div className="cs-tv-reveal-content">
-                      <p className="cs-tv-note" lang="de">{slide.de}</p>
-                      {slide.enNote && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+              {slide.kind === "flash" && (() => {
+                const isAuto = slide.id.startsWith("auto-");
+                return (
+                  <>
+                    <span className="cs-tv-kicker">{cleanKickerLabel(slide.topic)}</span>
+                    {isAuto ? (
+                      <p className="cs-tv-hero" lang="de">{slide.de}</p>
+                    ) : (
+                      <>
+                        <h2 className="cs-tv-title" lang="de">{slide.front}</h2>
+                        <p className="cs-tv-note">{slide.prompt}</p>
+                      </>
+                    )}
+                    <div className={`cs-tv-flash-ans ${revealed ? "" : "is-concealed"}`} lang="de">
+                      <span className="cs-tv-flash-val">{slide.answer}</span>
                     </div>
-                  </div>
-                </>
-              )}
+                    <div className={`cs-tv-reveal-dock ${revealed ? "is-shown" : ""}`}>
+                      <div className="cs-tv-reveal-wait">
+                        ⏳ {isAuto ? "Kısa kural birazdan açılacak…" : "Örnek cümle cevapla birlikte açılacak…"}
+                      </div>
+                      <div className="cs-tv-reveal-content">
+                        {isAuto ? (
+                          <p className="cs-tv-note">{lang === "en" ? slide.enNote : slide.trNote}</p>
+                        ) : (
+                          <p className="cs-tv-note" lang="de">{slide.de}</p>
+                        )}
+                        {slide.enNote && (!isAuto || lang !== "en") && <p className="cs-tv-en">EN: {slide.enNote}</p>}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               {slide.kind === "quiz" && (
                 <>

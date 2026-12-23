@@ -158,7 +158,7 @@ const t1Set2Headings: TextOption[] = [
   { key: "g", text: "Urlauber tauschen Wohnungen, statt im Hotel zu schlafen" },
   { key: "h", text: "Führerscheine werden nur noch digital ausgestellt" },
   { key: "i", text: "Carsharing lohnt sich jetzt auch auf dem Bauernhof" },
-  { key: "j", text: "Kleine Bahnhöfe werden zu praktischen Pendler-Zentren mit Fahrradgarage" },
+  { key: "j", text: "Kleine Bahnhöfe werden zu praktischen Pendlerzentren mit Fahrradgarage" },
 ];
 
 const t1Set2: LesenT1Block = {
@@ -826,7 +826,7 @@ const t2Set3: LesenT2Block = {
   article: {
     id: "dl2-t2-03-article",
     title: "Vorkochen statt Fast Food: Wie Berufstätige gesund durch die Woche kommen",
-    body: `Wenn der Arbeitstag erst um achtzehn Uhr endet, fehlt vielen Berufstätigen schlicht die Energie, noch lange in der Küche zu stehen. Der Griff zur Tiefkühlpizza, zu einem belegten Brötchen vom Bahnhof oder zum Lieferdienst scheint dann oft die einfachste Lösung zu sein. Ernährungsberater beobachten jedoch, dass einseitiges Essen auf Dauer müde macht, wenig Konzentration fördert und das Haushaltsbudget spürbar belastet. Deshalb gewinnt ein einfacher Trick in immer mehr Wohnungen an Beliebtheit: das bewusste Vorkochen für mehrere Tage, oft auch „Meal Prep“ genannt.
+    body: `Wenn der Arbeitstag erst um achtzehn Uhr endet, fehlt vielen Berufstätigen schlicht die Energie, noch lange in der Küche zu stehen. Der Griff zur Tiefkühlpizza, zu einem belegten Brötchen vom Bahnhof oder zum Lieferdienst scheint dann oft die einfachste Lösung zu sein. Ernährungsberater beobachten jedoch, dass einseitiges Essen auf Dauer müde macht, die Konzentration schwächt und das Haushaltsbudget spürbar belastet. Deshalb gewinnt ein einfacher Trick in immer mehr Wohnungen an Beliebtheit: das bewusste Vorkochen für mehrere Tage, oft auch „Meal Prep“ genannt.
 
 Die Grundidee ist überraschend unkompliziert. Statt jeden Abend neu zu überlegen, was man kochen könnte, investieren viele Menschen am Sonntagnachmittag rund neunzig Minuten. Im Backofen gart ein großes Blech mit Paprika, Zucchini und Süßkartoffeln, während auf dem Herd Reis oder Linsen kochen und eine leichte Soße angerührt wird. Anschließend werden die Zutaten getrennt in luftdichte Glasbehälter gefüllt und im Kühlschrank gelagert. Unter der Woche lassen sich daraus jeden Tag in fünf Minuten verschiedene Mahlzeiten kombinieren – mal als warmer Teller, mal als frischer Salat fürs Büro.
 
@@ -853,7 +853,7 @@ Natürlich passt diese Methode nicht zu jedem Geschmack oder jedem Haushalt. Man
         "Im ersten Absatz nennen Ernährungsberater Müdigkeit, geringe Konzentration und höhere Kosten.",
       explanationEn:
         "Nutritionists say one-sided fast food causes fatigue, lower focus, and higher food spending.",
-      evidenceQuote: "dass einseitiges Essen auf Dauer müde macht, wenig Konzentration fördert und das Haushaltsbudget spürbar belastet.",
+      evidenceQuote: "dass einseitiges Essen auf Dauer müde macht, die Konzentration schwächt und das Haushaltsbudget spürbar belastet.",
       passageId: "dl2-t2-03-article",
     },
     {
@@ -1363,7 +1363,7 @@ const t3Set2Ads = [
   {
     id: "dl2-t3-02-ad-e",
     label: "e",
-    title: "Cyber-Sicherheit im Büroalltag",
+    title: "Cybersicherheit im Büroalltag",
     body: "Wie erkennt man gefälschte E-Mails, schützt Kundendaten und nutzt sichere Passwörter? Dieses eintägige Seminar in Zürich richtet sich an alle Büroangestellten ohne technisches Studium. Unsere IT-Sicherheitsexpertin zeigt anschauliche Fallbeispiele aus kleinen und mittleren Betrieben und gibt eine Checkliste für den eigenen Arbeitsplatz mit. Beginn ist um neun Uhr, Ende um sechzehn Uhr dreißig inklusive Mittagspause, Kaffee und Seminarunterlagen.",
   },
   {

@@ -264,7 +264,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const handlePreviewVoice = async () => {
     setPreviewingVoice(true);
     const sampleText =
-      "Guten Tag! Willkommen bei DeutschDeck. Heute üben wir gemeinsam für deine telc Deutsch B1-Prüfung!";
+      "Hallo! Willkommen bei DeutschDeck. Heute üben wir gemeinsam für deine telc-Deutsch-B1-Prüfung!";
     try {
       if (IS_STATIC_MODE) {
         const started = speakGermanInBrowser(sampleText, {

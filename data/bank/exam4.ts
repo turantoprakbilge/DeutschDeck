@@ -155,7 +155,7 @@ export const exam4: MockExam = {
         grammarTags: ["leseverstehen_global", "wortschatz_alltag"],
         topicTags: ["studium", "arbeit"],
         explanationDe:
-          "Lern-Cafés ermöglichen konzentriertes Arbeiten mit Zeitkarten statt ständig neue Getränke bestellen zu müssen.",
+          "Lern-Cafés ermöglichen konzentriertes Arbeiten mit Zeitkarten, statt ständig neue Getränke bestellen zu müssen.",
         explanationEn:
           "Text 4 describes quiet study cafés with hourly or day passes instead of constant drink orders.",
         evidenceQuote: "Im Gegensatz zu klassischen Cafés muss man hier nicht jede Stunde ein neues Getränk bestellen.",
@@ -318,7 +318,7 @@ export const exam4: MockExam = {
         id: "e4-lt3-a",
         label: "a",
         title: "Aushilfe in der Stadtbäckerei (Samstagmorgen)",
-        body: "Wir suchen eine freundliche Verkaufshilfe für unsere Filiale am Marktplatz. Arbeitszeit: jeden Samstag von 6:30 bis 13:00 Uhr. Aufgaben: Brötchen und Kaffee verkaufen, Theke sauber halten, Kassieren. Keine Ausbildung nötig, eine gründliche Einarbeitung ist selbstverständlich. Stundenlohn: 14,50 Euro plus Trinkgeld. Mindestens 18 Jahre alt. Ein leckeres Frühstück gibt es gratis. Kurze Bewerbung bitte direkt in der Filiale abgeben.",
+        body: "Wir suchen eine freundliche Verkaufshilfe für unsere Filiale am Marktplatz. Arbeitszeit: jeden Samstag von 6:30 bis 13:00 Uhr. Aufgaben: Brötchen und Kaffee verkaufen, Theke sauber halten, kassieren. Keine Ausbildung nötig, eine gründliche Einarbeitung ist selbstverständlich. Stundenlohn: 14,50 Euro plus Trinkgeld. Mindestens 18 Jahre alt. Ein leckeres Frühstück gibt es gratis. Kurze Bewerbung bitte direkt in der Filiale abgeben.",
       },
       {
         id: "e4-lt3-b",
@@ -330,7 +330,7 @@ export const exam4: MockExam = {
         id: "e4-lt3-c",
         label: "c",
         title: "Praktikum im Bereich Social Media & Redaktion",
-        body: "Du studierst Medien, Kommunikation oder Kultur und möchtest erste Praxiserfahrung sammeln? Unser lokales Stadtmagazin vergibt ab März ein dreimonatiges Pflichtpraktikum in Vollzeit (38 Stunden/Woche). Du unterstützt uns beim Schreiben kurzer Veranstaltungstipps, beim Fotografieren und bei der Pflege unserer Social-Media-Kanäle. Vergütung: 600 Euro monatlich. Ein eigenes Arbeitslaptop steht im Redaktionsbüro bereit. Bewerbungsunterlagen per E-Mail an redaktion@stadtblick-online.de.",
+        body: "Du studierst Medien, Kommunikation oder Kultur und möchtest erste Praxiserfahrung sammeln? Unser lokales Stadtmagazin vergibt ab März ein dreimonatiges Pflichtpraktikum in Vollzeit (38 Stunden/Woche). Du unterstützt uns beim Schreiben kurzer Veranstaltungstipps, beim Fotografieren und bei der Pflege unserer Social-Media-Kanäle. Vergütung: 600 Euro monatlich. Ein eigener Arbeitslaptop steht im Redaktionsbüro bereit. Bewerbungsunterlagen per E-Mail an redaktion@stadtblick-online.de.",
       },
       {
         id: "e4-lt3-d",
@@ -1451,7 +1451,7 @@ export const exam4: MockExam = {
           {
             speaker: "Katja",
             voice: "de-DE-KatjaNeural",
-            text: "Hallo David, hier ist Katja. Ich bin leider heute Morgen im Zug steckengeblieben, deshalb schaffe ich die Teambesprechung um neun Uhr nicht pünktlich. Könntest du bitte schon einmal die Präsentation auf meinem Laptop starten und die Handouts aus dem blauen Ordner austeilen? Ich denke, ich bin gegen neun Uhr zwanzig im Büro. Danke dir!",
+            text: "Hallo David, hier ist Katja. Ich bin leider heute Morgen im Zug steckengeblieben. Deshalb schaffe ich die Teambesprechung um neun Uhr nicht pünktlich. Könntest du bitte schon einmal die Präsentation auf meinem Laptop starten und die Handouts aus dem blauen Ordner austeilen? Ich denke, ich bin gegen neun Uhr zwanzig im Büro. Danke dir!",
           },
         ],
       },

@@ -7,7 +7,7 @@ import type {
 } from "../../shared/types.ts";
 
 const t1Set1Headings: TextOption[] = [
-  { key: "a", text: "Ehrenamtliches Reparatur-Angebot in der Nachbarschaft" },
+  { key: "a", text: "Ehrenamtliches Reparaturangebot in der Nachbarschaft" },
   { key: "b", text: "Neue Öffnungszeiten für die Stadtbibliothek" },
   { key: "c", text: "Kostenlose Fahrradkurse für Seniorinnen und Senioren" },
   { key: "d", text: "Ein Buchladen wird zum beliebten Abendtreffpunkt" },
@@ -291,7 +291,7 @@ const t2Set1: LesenT2Block = {
 
 In einem Münchner Stadtteil wagte die Verwaltung vor zwei Jahren einen Versuch. Eine beliebte Einkaufsstraße von rund 800 Metern Länge wurde für private Autos gesperrt. Nur Lieferfahrzeuge zwischen sechs und zehn Uhr morgens, Linienbusse und Rettungsdienste dürfen dort noch einfahren. Auf den früheren Parkplätzen stehen nun Holzbänke, Fahrradständer und große Kübel mit Bäumen.
 
-Anfangs war die Skepsis bei vielen Geschäftsinhabern groß. Zahlreiche Händler fürchteten, dass ihre Stammkunden wegbleiben würden, wenn sie nicht mehr direkt vor dem Laden parken können. Einige Bäcker und Boutiquen sammelten sogar Unterschriften gegen das Projekt. Die Stadt reagierte auf diese Sorgen und versprach, nach zwölf Monaten eine ehrliche Bilanz zu ziehen und die Straße notfalls wieder zu öffnen.
+Anfangs war die Skepsis bei vielen Geschäftsinhabern groß. Zahlreiche Händler fürchteten, dass ihre Stammkunden wegbleiben würden, wenn sie nicht mehr direkt vor dem Laden parken könnten. Einige Bäcker und Boutiquen sammelten sogar Unterschriften gegen das Projekt. Die Stadt reagierte auf diese Sorgen und versprach, nach zwölf Monaten eine ehrliche Bilanz zu ziehen und die Straße notfalls wieder zu öffnen.
 
 Das Ergebnis nach einem Jahr überraschte selbst die Kritiker: Die Zahl der Passanten stieg um fast dreißig Prozent. Weil es ruhiger und sicherer geworden war, blieben Familien mit Kindern und ältere Menschen deutlich länger in der Straße, setzten sich in die Straßencafés und besuchten dabei auch häufiger die kleineren Geschäfte. Besonders der Buchhandel und die Cafés meldeten spürbar höhere Umsätze.
 
@@ -339,7 +339,7 @@ Ganz ohne Konflikte verläuft der Wandel also nicht. Dennoch zeigt das Beispiel 
         "Die Händler fürchteten, dass Stammkunden ohne Parkplatz vor der Tür wegbleiben könnten.",
       explanationEn:
         "Shopkeepers feared regular customers would stay away if they could no longer park directly outside.",
-      evidenceQuote: "Zahlreiche Händler fürchteten, dass ihre Stammkunden wegbleiben würden, wenn sie nicht mehr direkt vor dem Laden parken können.",
+      evidenceQuote: "Zahlreiche Händler fürchteten, dass ihre Stammkunden wegbleiben würden, wenn sie nicht mehr direkt vor dem Laden parken könnten.",
       passageId: "dl-t2-01-article",
     },
     {

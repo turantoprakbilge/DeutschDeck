@@ -183,7 +183,7 @@ export const REALMS: readonly RealmInfo[] = [
     id: 1,
     nameDe: "Das Auenland",
     nameEn: "The Shire",
-    subtitle: "Alltag, Lesen-Einstieg & Grundsätze",
+    subtitle: "Alltag, Leseeinstieg & Grundlagen",
     subtests: ["lesen_t1", "sprachbausteine_t1"],
     grammarFocus: [
       "wortschatz_alltag",
@@ -200,7 +200,7 @@ export const REALMS: readonly RealmInfo[] = [
     id: 2,
     nameDe: "Bree",
     nameEn: "Bree",
-    subtitle: "Anzeigen, Nachrichten & Erste Gespräche",
+    subtitle: "Anzeigen, Nachrichten & erste Gespräche",
     subtests: ["lesen_t3", "hoeren_t1"],
     grammarFocus: [
       "leseverstehen_selektiv",
@@ -234,7 +234,7 @@ export const REALMS: readonly RealmInfo[] = [
     id: 4,
     nameDe: "Bruchtal",
     nameEn: "Rivendell",
-    subtitle: "Tiefes Lesen, Briefe & Höfliche Form",
+    subtitle: "Tiefes Lesen, Briefe & höfliche Form",
     subtests: ["lesen_t2", "schreiben"],
     grammarFocus: [
       "leseverstehen_detail",
@@ -285,7 +285,7 @@ export const REALMS: readonly RealmInfo[] = [
     id: 7,
     nameDe: "Edoras",
     nameEn: "Edoras",
-    subtitle: "Freies Sprechen & Gemeinsames Planen",
+    subtitle: "Freies Sprechen & gemeinsames Planen",
     subtests: ["sprechen", "hoeren_t2"],
     grammarFocus: [
       "konjunktiv_ii",
@@ -324,7 +324,7 @@ export const REALMS: readonly RealmInfo[] = [
     mapX: 925,
     mapY: 95,
     description:
-      "Die weiße Stadt der vollen 300-Punkte-Simulation: beweise deine B1-Sicherheit unter echten Zeitlimits.",
+      "Die Weiße Stadt der vollen 300-Punkte-Simulation: Beweise deine B1-Sicherheit unter echten Zeitlimits.",
   },
 ] as const;
 

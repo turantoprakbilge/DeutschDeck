@@ -301,7 +301,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
             <div className="mono" style={{ fontSize: "var(--text-2xl)", fontWeight: 800, color: summary.wrong > 0 ? "var(--danger)" : "var(--success)" }}>
               {summary.wrong}
             </div>
-            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>In Fehlerschmiede</span>
+            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>In der Fehlerschmiede</span>
           </div>
           <div className="card-recessed">
             <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Healed</span>

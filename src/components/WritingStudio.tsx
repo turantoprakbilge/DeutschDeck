@@ -331,7 +331,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
               style={{ fontSize: "var(--text-sm)", padding: "0.35rem 0.8rem" }}
             >
               {evaluation.totalScore >= 27 ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-              {evaluation.totalScore >= 27 ? "Bestanden (≥27)" : "Unter Grenze (<27)"}
+              {evaluation.totalScore >= 27 ? "Bestanden (≥27)" : "Unter der Grenze (<27)"}
             </span>
           </div>
 

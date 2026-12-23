@@ -6,7 +6,7 @@ const e5LesenT1Headings: TextOption[] = [
   { key: "c", text: "Stadt schließt alle kleinen Zweigstellen der Bibliothek im Sommer" },
   { key: "d", text: "Behördengänge bequem von zu Hause online erledigen" },
   { key: "e", text: "Kostenlose Fahrräder für Touristinnen und Touristen am Hauptbahnhof" },
-  { key: "f", text: "Öffentliche Werkzeuge für schnelle Pannen-Hilfe unterwegs" },
+  { key: "f", text: "Öffentliche Werkzeuge für schnelle Pannenhilfe unterwegs" },
   { key: "g", text: "Reparaturcafé für alte Fernseher und Waschmaschinen eröffnet" },
   { key: "h", text: "Kleine Bücherschränke laden zum kostenlosen Tauschen ein" },
   { key: "i", text: "Seniorinnen und Senioren gründen eigene Band im Stadtteilzentrum" },

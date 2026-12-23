@@ -354,7 +354,7 @@ export const exam3: MockExam = {
         id: "e3-lt3-g",
         label: "g",
         title: "Kräuterwanderung und Pesto-Küche",
-        body: "Entdecken Sie essbare Wildkräuter direkt am Waldrand! Unsere Biologin erklärt samstags von 9:30 bis 13:00 Uhr, welche Pflanzen man sicher sammeln kann und welche man meiden sollte. Danach verarbeiten wir die Ernte gemeinsam in der Lehrküche zu frischem Pesto und Kräuterbutter. Preis: 42 Euro inkl. Rezepteheft. Treffpunkt ist der Parkplatz am Forsthaus. Feste Schuhe und Wetterkleidung bitte nicht vergessen.",
+        body: "Entdecken Sie essbare Wildkräuter direkt am Waldrand! Unsere Biologin erklärt samstags von 9:30 bis 13:00 Uhr, welche Pflanzen man sicher sammeln kann und welche man meiden sollte. Danach verarbeiten wir die Ernte gemeinsam in der Lehrküche zu frischem Pesto und Kräuterbutter. Preis: 42 Euro inkl. Rezeptheft. Treffpunkt ist der Parkplatz am Forsthaus. Feste Schuhe und Wetterkleidung bitte nicht vergessen.",
       },
       {
         id: "e3-lt3-h",
@@ -655,7 +655,7 @@ export const exam3: MockExam = {
         answer: "b",
         grammarTags: ["konnektoren"],
         topicTags: ["reisen"],
-        explanationDe: "Es gibt einen Gegensatz ohne vorherige Verneinung, daher passt „aber“.",
+        explanationDe: "Es gibt einen Gegensatz ohne vorherige Verneinung; daher passt „aber“.",
         explanationEn: "A contrast without a preceding negation uses aber (not sondern).",
         evidenceQuote: "Der Weg war teilweise ziemlich steil, ___24___ die Aussicht auf die vielen kleinen Seen hat sich wirklich gelohnt!",
         passageId: "e3-sbt1-let",

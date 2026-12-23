@@ -279,7 +279,7 @@ const t1Set2: HoerenT1Block = {
       number: 1,
       subtest: "hoeren_t1",
       realmId: 2,
-      prompt: "Die Sprecherin kauft heute lieber gebrauchte Kleidung statt jeden Monat neue Sachen zu bestellen.",
+      prompt: "Die Sprecherin kauft heute lieber gebrauchte Kleidung, statt jeden Monat neue Sachen zu bestellen.",
       options: rfOptions,
       answer: "richtig",
       grammarTags: ["hoerverstehen_global", "wortschatz_alltag"],

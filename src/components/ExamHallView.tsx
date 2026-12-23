@@ -1156,7 +1156,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   ? "Complete timed telc Deutsch B1 mock exams following the official 300-point structure."
                   : isMordor
                     ? "Die Prüfung vor dem Schwarzen Tor naht! Bewahre Ruhe, Zeitgefühl und bezwinge die 60%-Hürde."
-                    : "Willkommen in der Prüfungshalle! Hier zählen Ruhe, Zeitgefühl und die duale 60%-Hürde."
+                    : "Willkommen in der Prüfungshalle! Hier zählen Ruhe, Zeitgefühl und die doppelte 60%-Hürde."
               }
               speechSub="Each simulation matches the official 300-point telc Deutsch B1 exam (135/225 written & 45/75 oral), strict replay limits, and interactive Antwortbogen."
             />

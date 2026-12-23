@@ -77,7 +77,7 @@ export const exam6: MockExam = {
       },
       {
         id: "e6-lt1-t3",
-        body: "Eine Bohrmaschine wird im privaten Haushalt im Durchschnitt nur wenige Minuten im Jahr benutzt, liegt aber sonst Platz raubend im Keller. Im Stadtteil „Nordend“ hat eine Bürgerinitiative deshalb eine kleine Werkzeug-Hütte eingerichtet. Dort können Anwohnerinnen und Anwohner gegen einen geringen Jahresbeitrag von zehn Euro hochwertige Geräte wie Heckenscheren, Leitern, Schleifmaschinen oder Teppichreiniger ausleihen. Ehrenamtliche kontrollieren regelmäßig die Sicherheit und pflegen die Maschinen. Das schont nicht nur den Geldbeutel, sondern spart auch Rohstoffe, weil deutlich weniger Geräte produziert werden müssen.",
+        body: "Eine Bohrmaschine wird im privaten Haushalt im Durchschnitt nur wenige Minuten im Jahr benutzt, liegt aber sonst Platz raubend im Keller. Im Stadtteil „Nordend“ hat eine Bürgerinitiative deshalb eine kleine Werkzeughütte eingerichtet. Dort können Anwohnerinnen und Anwohner gegen einen geringen Jahresbeitrag von zehn Euro hochwertige Geräte wie Heckenscheren, Leitern, Schleifmaschinen oder Teppichreiniger ausleihen. Ehrenamtliche kontrollieren regelmäßig die Sicherheit und pflegen die Maschinen. Das schont nicht nur den Geldbeutel, sondern spart auch Rohstoffe, weil deutlich weniger Geräte produziert werden müssen.",
       },
       {
         id: "e6-lt1-t4",
@@ -139,11 +139,11 @@ export const exam6: MockExam = {
         grammarTags: ["leseverstehen_global", "wortschatz_alltag"],
         topicTags: ["werkzeug", "teilen", "nachbarschaft"],
         explanationDe:
-          "Text 3 stellt eine Werkzeug-Hütte vor, in der Nachbarn teure Geräte günstig ausleihen statt sie selbst zu kaufen → Überschrift a.",
+          "Text 3 stellt eine Werkzeughütte vor, in der Nachbarn teure Geräte günstig ausleihen, statt sie selbst zu kaufen → Überschrift a.",
         explanationEn:
           "Text 3 introduces a neighborhood tool-sharing shed where residents borrow equipment instead of buying it, matching heading a.",
         evidenceQuote:
-          "Im Stadtteil „Nordend“ hat eine Bürgerinitiative deshalb eine kleine Werkzeug-Hütte eingerichtet.",
+          "Im Stadtteil „Nordend“ hat eine Bürgerinitiative deshalb eine kleine Werkzeughütte eingerichtet.",
         passageId: "e6-lt1-t3",
       },
       {

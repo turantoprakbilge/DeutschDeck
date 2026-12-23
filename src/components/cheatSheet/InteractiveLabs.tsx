@@ -553,7 +553,7 @@ export const AdjectiveFlowLab: React.FC<LabProps> = ({ lang, onQuickQuiz }) => {
 
       <div className="cs-flow-steps">
         <div className="cs-flow-step">
-          <span className="cs-step-num">1. Artikeltipi</span>
+          <span className="cs-step-num">1. Artikel tipi</span>
           <div className="cs-pill-group">
             {(
               [

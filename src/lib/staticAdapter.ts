@@ -715,7 +715,7 @@ function buildDailyQuestCardItems(
       ? [
           {
             id: `review_${questState.date}`,
-            titleDe: "Fehler-Buch Wiederholung",
+            titleDe: "Fehlerbuch-Wiederholung",
             titleEn: "Due Mistake Review",
             subtest: "sprachbausteine_t1" as SubtestId,
             realmId: 3 as RealmId,
@@ -1391,7 +1391,7 @@ export const staticApi = {
     const contextBlock = body.context?.trim()
       ? `\nLearner's current context:\n${body.context.trim().slice(0, 1500)}\n`
       : "";
-    const prompt = `Du bist "Meister Gandor", ein warmer, präziser und ermutigender telc Deutsch B1 Tutor.
+    const prompt = `Du bist "Meister Gandor", ein warmherziger, präziser und ermutigender Tutor für telc Deutsch B1.
 Beantworte die Frage des Lernenden klar und praxisnah auf B1-Niveau. Halte die Antworten prägnant und direkt prüfungsrelevant.${contextBlock}
 Frage: "${body.question.trim()}"
 
@@ -1399,7 +1399,7 @@ Liefere:
 - answerDe: Klare, freundliche Erklärung auf natürlichem B1-Deutsch (2–5 Sätze).
 - answerEn: Kurze, präzise englische Übersetzung/Zusammenfassung der Erklärung.
 - quickExamples: 2–3 kurze, alltagsnahe B1-Beispielsätze ({ de, en }).
-- tipDe: Ein kurzer, merkbarer Prüfungstipp von Meister Gandor auf Deutsch.`;
+- tipDe: Ein kurzer, einprägsamer Prüfungstipp von Meister Gandor auf Deutsch.`;
 
     const schema: Record<string, unknown> = {
       type: "object",
@@ -2612,7 +2612,7 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
 
     const openingText =
       initialPart === 1
-        ? `Guten Tag und herzlich willkommen zur mündlichen Prüfung telc Deutsch B1! Ich bin Ihr Gesprächspartner. Im ersten Teil möchten wir uns kurz kennenlernen. Erzählen Sie doch bitte ein bisschen über sich: ${scenario.part1Topics.slice(0, 3).join(", ")}.`
+        ? `Guten Tag und herzlich willkommen zur mündlichen Prüfung telc Deutsch B1! Ich bin Ihre Gesprächspartnerin. Im ersten Teil möchten wir uns kurz kennenlernen. Erzählen Sie doch bitte ein bisschen über sich: ${scenario.part1Topics.slice(0, 3).join(", ")}.`
         : initialPart === 2
           ? `Gut, kommen wir zu Teil 2: „${scenario.part2.topicDe}“. Ich habe eine andere Meinung gelesen als Sie. Bitte fassen Sie zuerst kurz zusammen, was Ihre Person auf Karte ${selectedCard} sagt, und sagen Sie dann Ihre eigene Meinung.`
           : `Sehr gut! Jetzt zu Teil 3 — wir planen etwas gemeinsam: ${scenario.part3.taskDe}. Haben Sie schon eine Idee, wie wir anfangen könnten?`;

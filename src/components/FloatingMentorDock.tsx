@@ -47,9 +47,9 @@ const LOCAL_MODELS: Array<{ id: string; label: string }> = [
 
 const QUICK_PROMPTS: readonly string[] = [
   "obwohl vs. trotzdem?",
-  "Wechselpräpositionen Trick + Tabelle",
+  "Wechselpräpositionen-Trick + Tabelle",
   "3 Redemittel für formelle Briefe",
-  "Aktuelle telc B1 Prüfungsregeln recherchieren",
+  "Aktuelle telc-B1-Prüfungsregeln recherchieren",
 ];
 
 function safeHref(u: string): string | null {

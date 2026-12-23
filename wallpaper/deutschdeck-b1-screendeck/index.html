@@ -938,6 +938,7 @@
           <button id="pauseBtn" class="ctrl-btn" type="button">⏸ Durdur</button>
           <button id="nextBtn" class="ctrl-btn" type="button">Sonraki →</button>
           <button id="speakBtn" class="ctrl-btn" type="button">🔊 Dinle</button>
+          <button id="shuffleBtn" class="ctrl-btn" type="button" title="Kartları Rastgele Karıştır">🔀 Karıştır</button>
           <button id="perfBtn" class="ctrl-btn" type="button" title="Performans / Pil Modu (P)">⚡ 120Hz</button>
           <button id="langBtn" class="ctrl-btn" type="button">TR</button>
           <button id="themeBtn" class="ctrl-btn" type="button">Obsidian</button>
@@ -993,11 +994,45 @@
 
       const params = new URLSearchParams(window.location.search);
       const seedOffset = Number(params.get("seed") || "0");
-      const startIndex = Math.abs(seedOffset * 37) % DATA.slides.length;
-      const examDateStr = params.get("examDate") || "2027-01-23";
+      // Full-cycle no-repeat Fisher-Yates shuffle (every card shown once before reshuffling!)
+      function buildShuffledOrder(len, avoidFirst) {
+        const order = Array.from({ length: len }, (_, i) => i);
+        for (let i = len - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = order[i];
+          order[i] = order[j];
+          order[j] = tmp;
+        }
+        // Avoid repeating the exact same card or same kind back-to-back on reshuffle seam
+        if (len > 2 && avoidFirst !== undefined && order[0] === avoidFirst) {
+          const swapIdx = 1 + Math.floor(Math.random() * (len - 1));
+          const tmp = order[0];
+          order[0] = order[swapIdx];
+          order[swapIdx] = tmp;
+        }
+        // Soft de-clumping: avoid 2 cards of the same topic back-to-back when possible
+        for (let i = 1; i < len - 1; i += 1) {
+          if (DATA.slides[order[i]].topicOrder === DATA.slides[order[i - 1]].topicOrder) {
+            for (let k = i + 1; k < Math.min(len, i + 16); k += 1) {
+              if (DATA.slides[order[k]].topicOrder !== DATA.slides[order[i - 1]].topicOrder) {
+                const tmp = order[i];
+                order[i] = order[k];
+                order[k] = tmp;
+                break;
+              }
+            }
+          }
+        }
+        return order;
+      }
+
+      let deckOrder = buildShuffledOrder(DATA.slides.length);
+      function currentSlide() {
+        return DATA.slides[deckOrder[state.idx]];
+      }
 
       let state = {
-        idx: startIndex,
+        idx: 0,
         lang: "tr",
         theme: "obsidian",
         perf: "balanced",
@@ -1030,6 +1065,7 @@
         return state.perf;
       }
 
+      const examDateStr = params.get("examDate") || "2027-01-23";
       const els = {
         hudTop: document.querySelector(".hud-top"),
         stage: document.getElementById("stage"),
@@ -1046,6 +1082,7 @@
         pauseBtn: document.getElementById("pauseBtn"),
         nextBtn: document.getElementById("nextBtn"),
         speakBtn: document.getElementById("speakBtn"),
+        shuffleBtn: document.getElementById("shuffleBtn"),
         perfBtn: document.getElementById("perfBtn"),
         langBtn: document.getElementById("langBtn"),
         themeBtn: document.getElementById("themeBtn"),
@@ -1076,7 +1113,7 @@
 
       function speakCurrent() {
         stopAudio();
-        const slide = DATA.slides[state.idx];
+        const slide = currentSlide();
         if (!slide) return;
         const safeId = String(slide.id || "").replace(/[^a-zA-Z0-9_-]/g, "");
         if (safeId) {
@@ -1215,7 +1252,7 @@
       }
 
       function updatePhaseText(totalDur) {
-        const slide = DATA.slides[state.idx];
+        const slide = currentSlide();
         const revAt = REVEAL_AT[slide.kind];
         if (revAt && !state.revealed) {
           els.phaseLabel.textContent = `Cevap ${Math.max(1, revAt - state.elapsed)}s...`;
@@ -1286,7 +1323,8 @@
       }
 
       function renderSlide() {
-        const slide = DATA.slides[state.idx];
+        const rawIdx = deckOrder[state.idx];
+        const slide = DATA.slides[rawIdx];
         const totalDur = SLIDE_DURATIONS[slide.kind] || 11;
         state.elapsed = 0;
         state.revealed = false;
@@ -1305,7 +1343,7 @@
         if (els.itemCountBadge) {
           els.itemCountBadge.textContent =
             slide.kind === "quiz"
-              ? `SORU ${quizOrdinalByIdx[state.idx]} / ${TOTAL_QUIZZES}`
+              ? `SORU ${quizOrdinalByIdx[rawIdx]} / ${TOTAL_QUIZZES}`
               : `KART ${String(state.idx + 1).padStart(3, "0")} / ${DATA.slides.length}`;
         }
         els.topicBadge.textContent = `KONU ${String(slide.topicOrder).padStart(2, "0")} / 16 · ${slide.topicLabel}`;
@@ -1418,7 +1456,7 @@
 
       function revealCurrent() {
         if (state.revealed) return;
-        const slide = DATA.slides[state.idx];
+        const slide = currentSlide();
         state.revealed = true;
         if (slide.kind === "quiz") {
           els.stage.querySelectorAll(".quiz-opt").forEach((btn) => {
@@ -1439,6 +1477,14 @@
         updatePhaseText(SLIDE_DURATIONS[slide.kind] || 11);
       }
 
+      function reshuffleDeck() {
+        stopAudio();
+        if (transitionTimer) clearTimeout(transitionTimer);
+        deckOrder = buildShuffledOrder(DATA.slides.length, deckOrder[state.idx]);
+        state.idx = 0;
+        renderSlide();
+      }
+
       let transitionTimer = null;
       function go(delta) {
         stopAudio();
@@ -1447,7 +1493,14 @@
         if (cur) cur.classList.add("is-leaving");
         transitionTimer = window.setTimeout(() => {
           transitionTimer = null;
-          state.idx = (state.idx + delta + DATA.slides.length) % DATA.slides.length;
+          const nextIdx = state.idx + delta;
+          if (nextIdx >= DATA.slides.length) {
+            // Fresh random shuffle after seeing every single card once!
+            deckOrder = buildShuffledOrder(DATA.slides.length, deckOrder[state.idx]);
+            state.idx = 0;
+          } else {
+            state.idx = (nextIdx + DATA.slides.length) % DATA.slides.length;
+          }
           renderSlide();
         }, 260);
       }
@@ -1456,7 +1509,7 @@
       let tickTimer = null;
       function onTick() {
         if (state.paused || document.hidden) return;
-        const slide = DATA.slides[state.idx];
+        const slide = currentSlide();
         const totalDur = SLIDE_DURATIONS[slide.kind] || 11;
         state.elapsed += 1;
         const revAt = REVEAL_AT[slide.kind];
@@ -1523,13 +1576,14 @@
         state.perf = PERFS[(PERFS.indexOf(state.perf) + 1) % PERFS.length];
         savePrefs();
         applyUiPrefs();
-        restartProgressBar(SLIDE_DURATIONS[DATA.slides[state.idx].kind] || 11);
+        restartProgressBar(SLIDE_DURATIONS[currentSlide().kind] || 11);
       }
 
       els.prevBtn.addEventListener("click", () => go(-1));
       els.nextBtn.addEventListener("click", () => go(1));
       els.pauseBtn.addEventListener("click", () => { state.paused = !state.paused; applyUiPrefs(); });
       els.speakBtn.addEventListener("click", speakCurrent);
+      if (els.shuffleBtn) els.shuffleBtn.addEventListener("click", reshuffleDeck);
       els.perfBtn.addEventListener("click", cyclePerf);
       els.langBtn.addEventListener("click", () => {
         state.lang = LANGS[(LANGS.indexOf(state.lang) + 1) % LANGS.length];
@@ -1579,7 +1633,7 @@
         }
         applyUiPrefs();
         if (needsRerender) renderSlide();
-        else if (needsBarReset) restartProgressBar(SLIDE_DURATIONS[DATA.slides[state.idx].kind] || 11);
+        else if (needsBarReset) restartProgressBar(SLIDE_DURATIONS[currentSlide().kind] || 11);
       };
 
       initFloatingChips();

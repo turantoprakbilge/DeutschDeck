@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Moon, Pause, Play, ShieldCheck, Volume2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Moon, Pause, Play, ShieldCheck, Shuffle, Volume2, X } from "lucide-react";
 import {
   ALL_FLASHCARDS,
   ALL_MC_QUESTIONS,
@@ -160,6 +160,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     setLang(initialLang);
   }, [initialLang]);
 
+  const [shuffleSeed, setShuffleSeed] = useState(0);
   const slides = useMemo<TvSlide[]>(() => {
     const tMap = new Map(CHEAT_TOPICS.map((t) => [t.id, t]));
     const traps: TvSlide[] = ERROR_SPOT_QUESTIONS.map((e) => {
@@ -248,8 +249,24 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
         if (b[i]) out.push(b[i]);
       }
     }
+    // Full-cycle no-repeat Fisher-Yates shuffle + topic de-clumping
+    for (let i = out.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    for (let i = 1; i < out.length - 1; i += 1) {
+      if (out[i].topic === out[i - 1].topic) {
+        for (let k = i + 1; k < Math.min(out.length, i + 16); k += 1) {
+          if (out[k].topic !== out[i - 1].topic) {
+            [out[i], out[k]] = [out[k], out[i]];
+            break;
+          }
+        }
+      }
+    }
+    void shuffleSeed;
     return out;
-  }, [lang]);
+  }, [lang, shuffleSeed]);
 
   const quizMeta = useMemo(() => {
     let q = 0;
@@ -354,6 +371,8 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       totalOpenSecRef.current = 0;
       tickCountRef.current = 0;
       setRevealed(false);
+      setIdx(0);
+      setShuffleSeed((s) => s + 1);
       setDimLevel(1);
       setShiftPos([0, 0]);
       setSleepCurtain(false);
@@ -782,6 +801,20 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
               </button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={speakSlide}>
                 <Volume2 size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  elapsedMsRef.current = 0;
+                  startedAtRef.current = 0;
+                  setRevealed(false);
+                  setIdx(0);
+                  setShuffleSeed((s) => s + 1);
+                }}
+                title="Kartları Rastgele Karıştır"
+              >
+                <Shuffle size={14} />
               </button>
               <button
                 type="button"

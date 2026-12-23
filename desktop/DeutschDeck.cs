@@ -1042,6 +1042,9 @@ namespace DeutschDeckDesktop
             openItem.Font = new Font(openItem.Font, FontStyle.Bold);
             openItem.Click += delegate { LaunchAppWindow(_appUrl); };
 
+            ToolStripMenuItem ambientItem = new ToolStripMenuItem("B1 Ambient / Ekran Koruyucu Modu");
+            ambientItem.Click += delegate { LaunchAppWindow(_appUrl + "/#ambient"); };
+
             ToolStripMenuItem browserItem = new ToolStripMenuItem("Open in Default Browser");
             browserItem.Click += delegate { OpenExternal(_appUrl); };
 
@@ -1124,6 +1127,7 @@ namespace DeutschDeckDesktop
             quitItem.Click += delegate { Shutdown(); };
 
             menu.Items.Add(openItem);
+            menu.Items.Add(ambientItem);
             menu.Items.Add(browserItem);
             menu.Items.Add(_statusMenuItem);
             if (_mode != LaunchMode.HostedWeb)

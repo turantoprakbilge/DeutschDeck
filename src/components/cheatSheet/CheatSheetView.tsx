@@ -939,16 +939,14 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         </div>
         <div className="dialog-body stack-sm">
           <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-            Bilgisayar boşa düştüğünde otomatik açılan, uzaktan (3–4 metreden) rahat okunan{" "}
-            <strong>B1 Learning Nuggets Ekran Koruyucusu</strong>{" "}
-            <code className="mono">wallpaper/deutschdeck-b1-screendeck/</code> ve{" "}
-            <code className="mono">desktop/DeutschDeckScreensaver.scr</code> içindedir.
+            Ayrı bir uygulama yok! <strong>Ambient Screen-Deck</strong> artık doğrudan{" "}
+            <strong>DeutschDeck’in bir parçasıdır</strong> ve OLED ekran korumasıyla birlikte çalışır:
           </p>
           <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)", display: "grid", gap: "0.4rem" }}>
-            <li>Dev tipografiyle <strong>180+ dönen Learning Nugget</strong>: Kural kartları, ✗/✓ Sınav Tuzakları, otomatik cevap açılan Hızlı Sorular, Bağlaç Çiftleri, Düzensiz Fiil Üçlüleri ve Akıl Kartları.</li>
-            <li>Çoklu monitörde her ekranda farklı bir B1 slaytı gösterir.</li>
-            <li><code>Space</code> durdurur, <code>←/→</code> geçiş yapar, fareyi oynatınca kontroller görünür, <code>Esc</code> veya çift tıkla kapanır.</li>
-            <li>İçeriği güncellemek için: <code className="mono">npm run build:wallpaper</code></li>
+            <li><strong>Otomatik Ekran Koruyucu:</strong> DeutschDeck açıkken 2 dk boşta kalınca (Ayarlar’dan değişir) 363 dev B1 slaytı otomatik açılır; <code>WakeLock</code> ile ekranı uyanık tutar.</li>
+            <li><strong>OLED Yanma Koruması:</strong> Saf <code>#000000</code> siyah arka plan, 67 sn orbital piksel kaydırma, her 3 slaytta köşe değiştiren saat/rozetler, düşük parlaklık ve 30 dk sonra derin <strong>OLED Uyku Perdesi</strong>.</li>
+            <li><strong>Hızlı Erişim:</strong> Üst çubuktaki monitör simgesi, <code>Ctrl+Shift+A</code>, veya <code>DeutschDeck.exe</code> sistem tepsisi menüsü (<em>B1 Ambient / Ekran Koruyucu Modu</em>).</li>
+            <li><strong>Lively Masaüstü Arka Planı:</strong> Aynı OLED-korumalı slayt destesi masaüstünde de Lively Wallpaper olarak aktiftir.</li>
           </ul>
         </div>
       </dialog>

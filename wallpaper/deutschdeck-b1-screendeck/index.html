@@ -16,20 +16,20 @@
     }
 
     html[data-theme="obsidian"] {
-      --bg: #050506;
-      --surface: rgba(18, 18, 22, 0.68);
-      --surface-hi: rgba(28, 28, 34, 0.85);
-      --line: rgba(244, 241, 234, 0.12);
-      --ink: #f6f3ec;
-      --muted: #c2bcb0;
-      --subtle: #787268;
-      --ok: #34d399;
-      --ok-bg: rgba(52, 211, 153, 0.16);
-      --err: #fb7185;
-      --err-bg: rgba(251, 113, 133, 0.14);
-      --gold: #fbbf24;
-      --gold-bg: rgba(251, 191, 36, 0.15);
-      --float-color: rgba(244, 241, 234, 0.055);
+      --bg: #000000;
+      --surface: rgba(10, 10, 12, 0.88);
+      --surface-hi: rgba(16, 16, 20, 0.92);
+      --line: rgba(200, 195, 184, 0.12);
+      --ink: #c8c3b8;
+      --muted: #9e998f;
+      --subtle: #69645c;
+      --ok: #5ec497;
+      --ok-bg: rgba(52, 211, 153, 0.11);
+      --err: #d67a8a;
+      --err-bg: rgba(251, 113, 133, 0.1);
+      --gold: #d6a945;
+      --gold-bg: rgba(245, 158, 11, 0.1);
+      --float-color: rgba(200, 195, 184, 0.042);
     }
 
     html[data-theme="mordor"] {
@@ -94,10 +94,10 @@
       pointer-events: none;
       z-index: 0;
       background:
-        radial-gradient(ellipse 58% 48% at 18% 22%, rgba(var(--accent-rgb), 0.18), transparent 68%),
-        radial-gradient(ellipse 50% 48% at 84% 80%, rgba(var(--accent-rgb), 0.14), transparent 72%);
+        radial-gradient(ellipse 52% 44% at 18% 22%, rgba(var(--accent-rgb), 0.1), transparent 68%),
+        radial-gradient(ellipse 46% 44% at 84% 80%, rgba(var(--accent-rgb), 0.08), transparent 72%);
       transition: background 1.4s ease;
-      animation: auraBreathe 14s ease-in-out infinite alternate;
+      animation: auraBreathe 18s ease-in-out infinite alternate;
     }
 
     @keyframes auraBreathe {
@@ -129,7 +129,7 @@
       to { transform: translate3d(var(--drift-x, 4vw), -16vh, 0); }
     }
 
-    /* Gentle OLED pixel shift wrapper */
+    /* Gentle OLED orbital pixel shift (no pixel remains fixed!) */
     .deck-shell {
       position: relative;
       z-index: 2;
@@ -138,14 +138,18 @@
       display: grid;
       grid-template-rows: auto 1fr auto;
       padding: clamp(24px, 3.6vh, 64px) clamp(32px, 5vw, 110px) clamp(26px, 3.4vh, 58px);
-      animation: oledShift 44s ease-in-out infinite alternate;
+      animation: oledShift 67s ease-in-out infinite alternate;
     }
 
     @keyframes oledShift {
-      0% { transform: translate3d(-8px, -6px, 0); }
-      50% { transform: translate3d(9px, 5px, 0); }
-      100% { transform: translate3d(-4px, 8px, 0); }
+      0% { transform: translate3d(-22px, -14px, 0); }
+      25% { transform: translate3d(20px, -18px, 0); }
+      50% { transform: translate3d(24px, 16px, 0); }
+      75% { transform: translate3d(-18px, 18px, 0); }
+      100% { transform: translate3d(12px, -8px, 0); }
     }
+
+    .hud-top.swap-corner { flex-direction: row-reverse; }
 
     /* Minimal Top Bar (TV HUD) */
     .hud-top {
@@ -572,9 +576,9 @@
 
     .progress-track {
       width: 100%;
-      height: 5px;
+      height: 3px;
       border-radius: 999px;
-      background: var(--line);
+      background: rgba(255, 255, 255, 0.06);
       overflow: hidden;
     }
 
@@ -583,7 +587,7 @@
       width: 100%;
       transform-origin: left center;
       transform: scaleX(0);
-      background: linear-gradient(90deg, var(--accent), var(--gold));
+      background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.65), rgba(214, 169, 69, 0.65));
     }
 
     @media (max-width: 900px) {
@@ -795,6 +799,8 @@
         els.kindBadge.textContent = kindMeta[slide.kind] || "B1";
         els.topicBadge.textContent = `${String(slide.topicOrder).padStart(2, "0")} / 16 · ${slide.topicLabel}`;
         els.counter.textContent = `${String(state.idx + 1).padStart(3, "0")} / ${DATA.slides.length}`;
+        const hudTop = document.querySelector(".hud-top");
+        if (hudTop) hudTop.classList.toggle("swap-corner", Math.floor(state.idx / 3) % 2 === 1);
 
         let html = "";
         if (slide.kind === "rule") {

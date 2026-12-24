@@ -57,16 +57,32 @@ jobs:
         run: |
           ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(':memory:'); console.log('NODE_SQLITE_OK', process.versions.node);"
 
-      - name: Build macOS DMG & ZIP (arm64 + x64)
+      - name: Package macOS apps (arm64 + x64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx --yes electron-builder@26.0.12 --mac --config electron-builder.yml --publish never
+        run: npx --yes electron-builder@26.0.12 --mac dir --arm64 --x64 --config electron-builder.yml --publish never
 
-      - name: Verify codesign & smoke test arm64 app
+      - name: Ad-hoc codesign, verify, smoke test & build DMG/ZIP
         run: |
-          APP="release-mac/mac-arm64/DeutschDeck.app"
-          codesign --verify --deep --strict "$APP"
-          "$APP/Contents/MacOS/DeutschDeck" --smoke-test
+          VERSION=$(node -p "require('./package.json').version")
+          for ENTRY in "arm64:release-mac/mac-arm64/DeutschDeck.app" "x64:release-mac/mac/DeutschDeck.app"; do
+            ARCH="${ENTRY%%:*}"
+            APP="${ENTRY#*:}"
+            xattr -cr "$APP"
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep --strict "$APP"
+            if [ "$ARCH" = "arm64" ]; then
+              "$APP/Contents/MacOS/DeutschDeck" --smoke-test
+            fi
+            STAGE="release-mac/dmg-${ARCH}"
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE"
+            cp -R "$APP" "$STAGE/"
+            ln -s /Applications "$STAGE/Applications"
+            hdiutil create -volname "DeutschDeck ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "release-mac/DeutschDeck-v${VERSION}-mac-${ARCH}.dmg" >/dev/null
+            (cd "$(dirname "$APP")" && ditto -c -k --sequesterRsrc --keepParent "DeutschDeck.app" "../DeutschDeck-v${VERSION}-mac-${ARCH}.zip")
+            rm -rf "$STAGE"
+          done
 
       - name: Generate SHA-256 checksums
         run: |

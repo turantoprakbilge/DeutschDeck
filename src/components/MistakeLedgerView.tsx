@@ -17,7 +17,7 @@ import type {
   ObjectiveSubtestId,
   SubtestId,
 } from "../../shared/types.ts";
-import { api, formatModelShortLabel, type DashboardResponse, type QuestionLookup } from "../lib/api.ts";
+import { aiStreamApi, api, formatModelShortLabel, type DashboardResponse, type QuestionLookup } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
@@ -62,6 +62,8 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
   const [forgeSubtest, setForgeSubtest] = useState<ObjectiveSubtestId>("sprachbausteine_t1");
   const [forgeCount, setForgeCount] = useState(5);
   const [forging, setForging] = useState(false);
+  const [forgeStreamText, setForgeStreamText] = useState("");
+  const [forgeStreamPhase, setForgeStreamPhase] = useState("");
   const [forgeError, setForgeError] = useState<string | null>(null);
   const loadSeqRef = useRef(0);
   const expandSeqRef = useRef(0);
@@ -152,17 +154,25 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
 
   const handleForgeSet = async () => {
     setForging(true);
+    setForgeStreamText("");
+    setForgeStreamPhase("Forging targeted follow-up set…");
     setForgeError(null);
     try {
       const focusTags =
         tagFilter
           ? [tagFilter]
           : dashboard.weakestGrammarTags.slice(0, 3).map((w) => w.tag);
-      const newSet = await api.generateFollowup({
-        focusTags,
-        count: forgeCount,
-        subtest: forgeSubtest,
-      });
+      const newSet = await aiStreamApi.generateFollowup(
+        {
+          focusTags,
+          count: forgeCount,
+          subtest: forgeSubtest,
+        },
+        {
+          onStatus: (p) => setForgeStreamPhase(p),
+          onText: (t) => setForgeStreamText(t),
+        },
+      );
       setGeneratedSets((prev) => [newSet, ...prev]);
       onToast("Forged new targeted follow-up set!", "success");
     } catch (err) {
@@ -173,6 +183,8 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       );
     } finally {
       setForging(false);
+      setForgeStreamText("");
+      setForgeStreamPhase("");
     }
   };
 
@@ -347,6 +359,18 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
             {forging ? `Forging via ${modelLabel}…` : `Forge Follow-up Set (${modelLabel})`}
           </button>
         </div>
+
+        {forging && (
+          <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--accent-gold)" }}>
+            <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
+              <Loader2 size={13} className="spin" /> Live output ({modelLabel})
+            </div>
+            <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5, maxHeight: 200, overflowY: "auto" }}>
+              {forgeStreamText || forgeStreamPhase || "Forging…"}
+              {forgeStreamText && <span style={{ color: "var(--accent-gold)", marginLeft: 2 }}>▍</span>}
+            </p>
+          </div>
+        )}
 
         {forgeError && (
           <div role="alert" style={{ fontSize: "var(--text-xs)", color: "var(--danger)", display: "flex", gap: "0.4rem", alignItems: "center" }}>

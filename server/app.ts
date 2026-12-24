@@ -668,7 +668,14 @@ export function createApp(options?: { dbPath?: string }): {
 function isCompressibleContentType(headerVal: unknown): boolean {
   if (typeof headerVal !== "string") return false;
   const ct = headerVal.toLowerCase();
-  if (ct.startsWith("audio/") || ct.startsWith("video/") || ct.startsWith("image/webp") || ct.startsWith("image/jpeg") || ct.startsWith("image/png")) {
+  if (
+    ct.includes("text/event-stream") ||
+    ct.startsWith("audio/") ||
+    ct.startsWith("video/") ||
+    ct.startsWith("image/webp") ||
+    ct.startsWith("image/jpeg") ||
+    ct.startsWith("image/png")
+  ) {
     return false;
   }
   return (
@@ -704,6 +711,62 @@ function createCompressionMiddleware(): express.RequestHandler {
     const origEnd = res.end.bind(res);
     let compressor: zlib.Gzip | zlib.Deflate | null = null;
     let decided = false;
+    let closed = false;
+    let compressorEnded = false;
+    let socketBackpressured = false;
+    let compNeedDrain = false;
+    let emittingCompDrain = false;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      res.off("drain", onResDrain);
+      res.off("close", onResClose);
+      res.off("finish", onResFinish);
+      if (compressor) {
+        const c = compressor;
+        compressor = null;
+        c.removeAllListeners();
+        if (!c.destroyed) {
+          c.destroy();
+        }
+      }
+    };
+
+    const emitForwardedDrain = () => {
+      compNeedDrain = false;
+      emittingCompDrain = true;
+      try {
+        res.emit("drain");
+      } finally {
+        emittingCompDrain = false;
+      }
+    };
+
+    const onResDrain = () => {
+      if (emittingCompDrain || closed) return;
+      socketBackpressured = false;
+      if (compressor) {
+        compressor.resume();
+        if (compNeedDrain && !compressor.writableNeedDrain) {
+          emitForwardedDrain();
+        }
+      }
+    };
+
+    const onResClose = () => {
+      if (!res.writableFinished) {
+        cleanup();
+      }
+    };
+
+    const onResFinish = () => {
+      cleanup();
+    };
+
+    res.on("drain", onResDrain);
+    res.once("close", onResClose);
+    res.once("finish", onResFinish);
 
     const canCompress = (): boolean => {
       if (res.headersSent) return false;
@@ -714,14 +777,40 @@ function createCompressionMiddleware(): express.RequestHandler {
     };
 
     const initStreamCompressor = () => {
-      compressor = encoding === "gzip" ? zlib.createGzip({ level: 6 }) : zlib.createDeflate({ level: 6 });
+      const c =
+        encoding === "gzip"
+          ? zlib.createGzip({ level: 6 })
+          : zlib.createDeflate({ level: 6 });
+      compressor = c;
       res.removeHeader("content-length");
+      res.removeHeader("accept-ranges");
       res.setHeader("Content-Encoding", encoding);
-      compressor.on("data", (chunk: Buffer) => {
-        origWrite(chunk);
+      c.on("data", (chunk: Buffer) => {
+        if (closed || res.writableEnded) return;
+        if (!origWrite(chunk)) {
+          socketBackpressured = true;
+          c.pause();
+        }
       });
-      compressor.on("end", () => {
-        origEnd();
+      c.on("drain", () => {
+        if (closed || !compNeedDrain || socketBackpressured) return;
+        emitForwardedDrain();
+      });
+      c.on("end", () => {
+        if (!closed && !res.writableEnded) {
+          origEnd();
+        }
+        cleanup();
+      });
+      c.on("error", () => {
+        const canFinish = !res.writableEnded;
+        cleanup();
+        if (canFinish) {
+          if (!res.headersSent) {
+            res.removeHeader("content-encoding");
+          }
+          origEnd();
+        }
       });
     };
 
@@ -733,12 +822,26 @@ function createCompressionMiddleware(): express.RequestHandler {
         }
       }
       if (compressor) {
-        const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
-        const enc: BufferEncoding = typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
-        if (typeof chunk === "string") {
-          return compressor.write(chunk, enc, cb as ((err?: Error | null) => void) | undefined);
+        const cb =
+          typeof encOrCb === "function"
+            ? encOrCb
+            : typeof maybeCb === "function"
+              ? maybeCb
+              : undefined;
+        const enc: BufferEncoding =
+          typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
+        const ok =
+          typeof chunk === "string"
+            ? compressor.write(chunk, enc, cb as ((err?: Error | null) => void) | undefined)
+            : compressor.write(
+                chunk as Uint8Array,
+                cb as ((err?: Error | null) => void) | undefined,
+              );
+        if (!ok) {
+          compNeedDrain = true;
+          return false;
         }
-        return compressor.write(chunk as Uint8Array, cb as ((err?: Error | null) => void) | undefined);
+        return !socketBackpressured;
       }
       return origWrite(
         chunk as Parameters<typeof origWrite>[0],
@@ -749,8 +852,16 @@ function createCompressionMiddleware(): express.RequestHandler {
 
     res.end = ((chunk?: unknown, encOrCb?: unknown, maybeCb?: unknown): Response => {
       if (compressor) {
-        const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
-        const enc: BufferEncoding = typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
+        if (compressorEnded) return res;
+        compressorEnded = true;
+        const cb =
+          typeof encOrCb === "function"
+            ? encOrCb
+            : typeof maybeCb === "function"
+              ? maybeCb
+              : undefined;
+        const enc: BufferEncoding =
+          typeof encOrCb === "string" ? (encOrCb as BufferEncoding) : "utf8";
         if (chunk !== undefined && chunk !== null && typeof chunk !== "function") {
           if (typeof chunk === "string") {
             compressor.end(chunk, enc, cb as (() => void) | undefined);
@@ -758,7 +869,7 @@ function createCompressionMiddleware(): express.RequestHandler {
             compressor.end(chunk as Uint8Array, cb as (() => void) | undefined);
           }
         } else {
-          compressor.end();
+          compressor.end(cb as (() => void) | undefined);
         }
         return res;
       }
@@ -778,9 +889,15 @@ function createCompressionMiddleware(): express.RequestHandler {
               encoding === "gzip"
                 ? zlib.gzipSync(buf, { level: 6 })
                 : zlib.deflateSync(buf, { level: 6 });
+            res.removeHeader("accept-ranges");
             res.setHeader("Content-Encoding", encoding);
             res.setHeader("Content-Length", compressed.length);
-            const cb = typeof encOrCb === "function" ? encOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
+            const cb =
+              typeof encOrCb === "function"
+                ? encOrCb
+                : typeof maybeCb === "function"
+                  ? maybeCb
+                  : undefined;
             return origEnd(compressed, cb as (() => void) | undefined);
           }
         }
@@ -890,6 +1007,69 @@ function createCompressionMiddleware(): express.RequestHandler {
     } catch (err) {
       next(err);
     }
+  });
+
+  const initSse = (res: Response) => {
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+    const ac = new AbortController();
+    const emit = (evt: string, payload: unknown) => {
+      if (res.writableEnded || res.destroyed) return;
+      try {
+        res.write(`event: ${evt}\ndata: ${JSON.stringify(payload)}\n\n`);
+      } catch {
+        /* ignore */
+      }
+    };
+    res.on("close", () => {
+      if (!res.writableEnded) ac.abort();
+    });
+    return { emit, signal: ac.signal };
+  };
+
+  app.post("/api/ai/test-stream", async (_req, res) => {
+    const { emit, signal } = initSse(res);
+    const settings = getAppSettings(db);
+    const started = Date.now();
+    try {
+      emit("status", { phase: "Testing local agy…" });
+      const { data, durationMs, firstTokenMs } = await runAgyStructured<{ ok: boolean; replyDe: string }>({
+        prompt:
+          'Reply with JSON confirming you are ready to tutor telc Deutsch B1. Set ok=true and replyDe="Bereit für telc Deutsch B1."',
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ok", "replyDe"],
+          properties: {
+            ok: { type: "boolean" },
+            replyDe: { type: "string" },
+          },
+        },
+        model: settings.agyModel,
+        timeoutMs: 30_000,
+        signal,
+        previewFields: ["replyDe"],
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+      emit("done", {
+        ok: Boolean(data.ok),
+        message: data.replyDe || "Bereit für telc Deutsch B1.",
+        latencyMs: durationMs || Date.now() - started,
+        firstTokenMs,
+        model: settings.agyModel,
+      });
+    } catch (err) {
+      emit("error", {
+        ok: false,
+        message: err instanceof Error ? err.message : "Failed to reach local agy CLI.",
+        latencyMs: Date.now() - started,
+        model: settings.agyModel,
+      });
+    }
+    res.end();
   });
 
   app.post("/api/ai/test", async (_req, res) => {
@@ -1803,6 +1983,45 @@ function createCompressionMiddleware(): express.RequestHandler {
     res.json(set);
   });
 
+  app.post("/api/ai/generate-followup-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = GenerateFollowupSchema.parse(req.body ?? {});
+      const settings = getAppSettings(db);
+      const mistakes = listMistakes(db).filter((m) => m.status !== "mastered");
+
+      const focusTags =
+        body.focusTags && body.focusTags.length > 0
+          ? sanitizeGrammarTags(body.focusTags)
+          : computeWeakGrammarTags(mistakes)
+              .slice(0, 3)
+              .map((w) => w.tag);
+
+      const hints = mistakes.slice(0, 5).map((m) => {
+        const q = QUESTION_BY_ID.get(m.questionId);
+        return q
+          ? `${q.subtest}: "${q.prompt}" (wrong: ${m.lastUserAnswer || "empty"}, right: ${m.correctAnswer})`
+          : `${m.subtest}: ${m.customNote || m.grammarTags.join(", ")}`;
+      });
+
+      emit("status", { phase: "Forging targeted follow-up set…" });
+      const generated = await generateFollowupSet({
+        focusTags,
+        subtest: body.subtest,
+        count: body.count ?? 6,
+        model: settings.agyModel,
+        sourceMistakeHints: hints,
+        signal,
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+      insertGeneratedSet(db, generated);
+      emit("done", generated);
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Failed to forge follow-up set." });
+    }
+    res.end();
+  });
+
   app.post("/api/ai/generate-followup", async (req, res, next) => {
     try {
       const body = GenerateFollowupSchema.parse(req.body ?? {});
@@ -1835,6 +2054,33 @@ function createCompressionMiddleware(): express.RequestHandler {
     } catch (err) {
       next(err);
     }
+  });
+
+  app.post("/api/ai/generate-practice-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = GeneratePracticeSchema.parse(req.body);
+      const settings = getAppSettings(db);
+      const focusTags = body.grammarTags
+        ? sanitizeGrammarTags(body.grammarTags)
+        : (["wortschatz_alltag", "nebensaetze"] as GrammarTag[]);
+
+      emit("status", { phase: "Generating practice set…" });
+      const generated = await generateFollowupSet({
+        focusTags,
+        subtest: body.subtest,
+        count: 6,
+        topic: body.topic,
+        model: settings.agyModel,
+        signal,
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+      insertGeneratedSet(db, generated);
+      emit("done", generated);
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Failed to generate practice set." });
+    }
+    res.end();
   });
 
   app.post("/api/ai/generate-practice", async (req, res, next) => {
@@ -2062,7 +2308,7 @@ function createCompressionMiddleware(): express.RequestHandler {
       if (res.writableEnded) return;
       try { res.write(`event: ${evt}\ndata: ${JSON.stringify(payload)}\n\n`); } catch { /* ignore */ }
     };
-    req.on("close", () => {
+    res.on("close", () => {
       if (!res.writableEnded) cancelActiveChat();
     });
     try {
@@ -2274,6 +2520,107 @@ Liefere:
     }
   });
 
+  app.post("/api/ai/explain-mistake-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = ExplainMistakeSchema.parse(req.body);
+      const resolved = resolveQuestion(db, body.questionId);
+      if (!resolved) {
+        emit("error", { message: "Question not found." });
+        res.end();
+        return;
+      }
+      const settings = getAppSettings(db);
+      const q = resolved.question;
+      const contextText = resolved.passage
+        ? resolved.passage.body
+        : resolved.audioClip
+          ? resolved.audioClip.segments.map((s) => `${s.speaker}: ${s.text}`).join("\n")
+          : "";
+
+      const prompt = `You are a warm, precise telc Deutsch B1 tutor. Explain why the learner's answer is wrong and teach the exact rule cleanly.
+
+Subtest: ${SUBTEST_META[q.subtest].labelDe}
+Context:
+${contextText.slice(0, 1800)}
+
+Prompt: ${q.prompt}
+Options: ${q.options.map((o) => `${o.key}) ${o.text}`).join(" | ")}
+Learner answer: "${body.userAnswer || "(blank)"}"
+Correct answer: "${q.answer}"
+Evidence quote: "${q.evidenceQuote}"
+Grammar tags: ${q.grammarTags.join(", ")}
+
+Return concise bilingual (German + English) tutoring feedback, one memorable German tip, and 2 short B1 example sentences.`;
+
+      const schema: Record<string, unknown> = {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "summaryDe", "summaryEn", "ruleDe", "ruleEn",
+          "whyWrongDe", "whyWrongEn", "memoryTipDe", "exampleSentences",
+        ],
+        properties: {
+          summaryDe: { type: "string" },
+          summaryEn: { type: "string" },
+          ruleDe: { type: "string" },
+          ruleEn: { type: "string" },
+          whyWrongDe: { type: "string" },
+          whyWrongEn: { type: "string" },
+          memoryTipDe: { type: "string" },
+          exampleSentences: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["de", "en"],
+              properties: { de: { type: "string" }, en: { type: "string" } },
+            },
+          },
+        },
+      };
+
+      emit("status", { phase: "Sprachmeister thinking…" });
+      const { data } = await runAgyStructured<{
+        summaryDe: string;
+        summaryEn: string;
+        ruleDe: string;
+        ruleEn: string;
+        whyWrongDe: string;
+        whyWrongEn: string;
+        memoryTipDe: string;
+        exampleSentences: Array<{ de: string; en: string }>;
+      }>({
+        prompt,
+        schema,
+        model: settings.agyModel,
+        signal,
+        previewFields: ["ruleDe", "whyWrongEn", "memoryTipDe"],
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+
+      const explanation: MistakeExplanation = {
+        questionId: q.id,
+        grammarTags: q.grammarTags,
+        summaryDe: data.summaryDe,
+        summaryEn: data.summaryEn,
+        ruleDe: data.ruleDe,
+        ruleEn: data.ruleEn,
+        whyWrongDe: data.whyWrongDe,
+        whyWrongEn: data.whyWrongEn,
+        evidenceQuote: q.evidenceQuote,
+        memoryTipDe: data.memoryTipDe,
+        exampleSentences: data.exampleSentences.slice(0, 3),
+        generatedBy: "agy",
+        createdAt: new Date().toISOString(),
+      };
+      emit("done", explanation);
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Failed to explain mistake." });
+    }
+    res.end();
+  });
+
   app.post("/api/ai/explain-mistake", async (req, res, next) => {
     try {
       const body = ExplainMistakeSchema.parse(req.body);
@@ -2379,6 +2726,204 @@ Return concise bilingual (German + English) tutoring feedback, one memorable Ger
 
   app.get("/api/writing/submissions", (_req, res) => {
     res.json(listWritingSubmissions(db));
+  });
+
+  app.post("/api/ai/grade-writing-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = GradeWritingSchema.parse(req.body);
+      const promptDef = WRITING_BY_ID.get(body.promptId);
+      if (!promptDef) {
+        emit("error", { message: "Writing prompt not found." });
+        res.end();
+        return;
+      }
+
+      const settings = getAppSettings(db);
+      const wordCount = countWords(body.text);
+      const today = todayIsoDate();
+
+      const agyPrompt = `You are a certified telc Deutsch B1 examiner grading "Schreiben".
+Apply the official telc Deutsch B1 grading rubric strictly and fairly:
+- aufgabenbewaeltigung: A (5), B (3), C (1), D (0 — NOTE: if D, total score becomes 0!)
+- kommunikativeGestaltung: A (5), B (3), C (1), D (0)
+- formaleRichtigkeit: A (5), B (3), C (1), D (0)
+
+Task Title: ${promptDef.title}
+Register: ${promptDef.register}
+Context: ${promptDef.contextDe}
+Stimulus: ${promptDef.stimulusTextDe}
+Four mandatory Leitpunkte:
+1. ${promptDef.leitpunkte[0]}
+2. ${promptDef.leitpunkte[1]}
+3. ${promptDef.leitpunkte[2]}
+4. ${promptDef.leitpunkte[3]}
+
+Candidate submission (${wordCount} words):
+"""
+${body.text}
+"""
+
+Allowed grammarTag values: ${Array.from(VALID_GRAMMAR_TAGS).join(", ")}.
+Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the text, strengthsDe, improvementsDe, an improved B1 modelRewriteDe (keeping the candidate's ideas), and a clear summaryEn.`;
+
+      const schema: Record<string, unknown> = {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "aufgabenbewaeltigung", "kommunikativeGestaltung", "formaleRichtigkeit",
+          "leitpunkteCheck", "errorSpans", "strengthsDe", "improvementsDe",
+          "modelRewriteDe", "summaryEn",
+        ],
+        properties: {
+          aufgabenbewaeltigung: { type: "string", enum: ["A", "B", "C", "D"] },
+          kommunikativeGestaltung: { type: "string", enum: ["A", "B", "C", "D"] },
+          formaleRichtigkeit: { type: "string", enum: ["A", "B", "C", "D"] },
+          leitpunkteCheck: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["point", "status", "noteDe"],
+              properties: {
+                point: { type: "string" },
+                status: { type: "string", enum: ["covered", "partial", "missing"] },
+                noteDe: { type: "string" },
+              },
+            },
+          },
+          errorSpans: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["original", "corrected", "grammarTag", "explanationDe", "explanationEn"],
+              properties: {
+                original: { type: "string" },
+                corrected: { type: "string" },
+                grammarTag: { type: "string" },
+                explanationDe: { type: "string" },
+                explanationEn: { type: "string" },
+              },
+            },
+          },
+          strengthsDe: { type: "array", items: { type: "string" } },
+          improvementsDe: { type: "array", items: { type: "string" } },
+          modelRewriteDe: { type: "string" },
+          summaryEn: { type: "string" },
+        },
+      };
+
+      emit("status", { phase: "Evaluating letter against telc B1 rubric…" });
+      const { data } = await runAgyStructured<{
+        aufgabenbewaeltigung: WritingGradeLetter;
+        kommunikativeGestaltung: WritingGradeLetter;
+        formaleRichtigkeit: WritingGradeLetter;
+        leitpunkteCheck: WritingEvaluation["leitpunkteCheck"];
+        errorSpans: Array<{
+          original: string;
+          corrected: string;
+          grammarTag: string;
+          explanationDe: string;
+          explanationEn: string;
+        }>;
+        strengthsDe: string[];
+        improvementsDe: string[];
+        modelRewriteDe: string;
+        summaryEn: string;
+      }>({
+        prompt: agyPrompt,
+        schema,
+        model: settings.agyModel,
+        timeoutMs: 120_000,
+        signal,
+        previewFields: ["summaryEn", "modelRewriteDe"],
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+
+      const scoreResult = scoreWritingGrades({
+        aufgabenbewaeltigung: data.aufgabenbewaeltigung,
+        kommunikativeGestaltung: data.kommunikativeGestaltung,
+        formaleRichtigkeit: data.formaleRichtigkeit,
+      });
+
+      const normalizedSpans: WritingEvaluation["errorSpans"] = data.errorSpans.map((span) => ({
+        original: span.original,
+        corrected: span.corrected,
+        grammarTag: sanitizeGrammarTags([span.grammarTag], ["adjektivdeklination"])[0],
+        explanationDe: span.explanationDe,
+        explanationEn: span.explanationEn,
+      }));
+
+      const evaluation: WritingEvaluation = {
+        aufgabenbewaeltigung: data.aufgabenbewaeltigung,
+        kommunikativeGestaltung: data.kommunikativeGestaltung,
+        formaleRichtigkeit: data.formaleRichtigkeit,
+        totalScore: scoreResult.totalScore,
+        maxScore: 45,
+        zeroByRule: scoreResult.zeroByRule,
+        leitpunkteCheck: data.leitpunkteCheck,
+        errorSpans: normalizedSpans,
+        strengthsDe: data.strengthsDe,
+        improvementsDe: data.improvementsDe,
+        modelRewriteDe: data.modelRewriteDe,
+        summaryEn: data.summaryEn,
+      };
+
+      const submission: WritingSubmission = {
+        id: newId("wrt"),
+        promptId: promptDef.id,
+        examId: promptDef.examId,
+        realmId: promptDef.realmId,
+        register: promptDef.register,
+        text: body.text,
+        wordCount,
+        submittedAt: new Date().toISOString(),
+        durationSeconds: Math.round(body.durationSeconds ?? 0),
+        evaluation,
+      };
+      withTransaction(db, () => {
+        insertWritingSubmission(db, submission);
+        const seenTags = new Set<GrammarTag>();
+        for (const span of normalizedSpans) {
+          if (seenTags.has(span.grammarTag)) continue;
+          seenTags.add(span.grammarTag);
+          const mistakeId = `writing_${submission.id}_${span.grammarTag}`;
+          upsertMistakeEntry(
+            db,
+            applySm2Wrong(
+              getMistakeEntry(db, mistakeId),
+              {
+                questionId: mistakeId,
+                subtest: "schreiben",
+                grammarTags: [span.grammarTag],
+                topicTags: ["schreiben", promptDef.register],
+                correctAnswer: span.corrected,
+                source: "writing",
+                customNote: `${span.original} → ${span.corrected} (${span.explanationDe})`,
+              },
+              span.original,
+              today,
+            ),
+          );
+        }
+        const xpGain = 45 + (scoreResult.passed ? 25 : 0);
+        recordDailyActivity(db, today, {
+          minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
+          xpEarned: xpGain,
+          subtest: "schreiben",
+          writingSubmissions: 1,
+        });
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        computeStreakAndSyncProfile(db, today);
+      });
+
+      emit("done", { submission, evaluation });
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Failed to grade writing." });
+    }
+    res.end();
   });
 
   app.post("/api/ai/grade-writing", async (req, res, next) => {
@@ -2640,6 +3185,109 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
     }
   });
 
+  app.post("/api/ai/speaking/turn-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = SpeakingTurnSchema.parse(req.body);
+      const session = getSpeakingSession(db, body.sessionId);
+      if (!session) {
+        emit("error", { message: "Speaking session not found." });
+        res.end();
+        return;
+      }
+      const scenario = SPEAKING_BY_ID.get(session.scenarioId);
+      if (!scenario) {
+        emit("error", { message: "Speaking scenario not found." });
+        res.end();
+        return;
+      }
+
+      const settings = getAppSettings(db);
+      const partnerCard =
+        session.selectedCard === "A"
+          ? scenario.part2.candidateBCard
+          : scenario.part2.candidateACard;
+
+      const candidateTurn: SpeakingTurn = {
+        id: newId("turn"),
+        part: body.part,
+        speaker: "candidate",
+        text: body.candidateText.trim(),
+        timestamp: new Date().toISOString(),
+      };
+
+      const recentContext = [...session.turns.slice(-6), candidateTurn]
+        .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
+        .join("\n");
+
+      const prompt = session.agyConversationId
+        ? `Continue the telc Deutsch B1 oral exam roleplay naturally in German (2-4 concise spoken sentences).
+Current part: Teil ${body.part}.
+Candidate just said: "${body.candidateText.trim()}"
+Respond as the friendly B1 partner/examiner, react directly, and ask one natural follow-up question or suggest the next step. Also include a short German hint (examinerHintDe) to help the candidate reply.`
+        : `You are acting as the friendly German speaking partner & examiner in a telc Deutsch B1 oral exam.
+Scenario: ${scenario.title}
+Part 1 topics: ${scenario.part1Topics.join(", ")}
+Part 2 topic: ${scenario.part2.topicDe} — Your card position: ${partnerCard.authorRole}: "${partnerCard.statementDe}"
+Part 3 planning task: ${scenario.part3.taskDe} (${scenario.part3.situationDe}). Checklist: ${scenario.part3.checklistDe.join("; ")}
+
+Conversation so far:
+${recentContext}
+
+Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${body.part}. React to what the candidate said and ask a follow-up question or propose/negotiate a detail. Provide a short examinerHintDe tip.`;
+
+      const schema: Record<string, unknown> = {
+        type: "object",
+        additionalProperties: false,
+        required: ["replyDe", "examinerHintDe"],
+        properties: {
+          replyDe: { type: "string" },
+          examinerHintDe: { type: "string" },
+        },
+      };
+
+      emit("status", { phase: "Partner thinking…" });
+      const { data, conversationId } = await runAgyStructured<{
+        replyDe: string;
+        examinerHintDe: string;
+      }>({
+        prompt,
+        schema,
+        model: settings.agyModel,
+        conversationId: session.agyConversationId ?? undefined,
+        signal,
+        previewFields: ["replyDe"],
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+
+      const partnerTurn: SpeakingTurn = {
+        id: newId("turn"),
+        part: body.part,
+        speaker: body.part === 1 ? "examiner" : "partner",
+        text: data.replyDe,
+        voice: "de-DE-FlorianMultilingualNeural",
+        timestamp: new Date().toISOString(),
+        hintDe: data.examinerHintDe,
+      };
+
+      const updated = updateSpeakingSession(db, {
+        ...session,
+        currentPart: body.part,
+        turns: [...session.turns, candidateTurn, partnerTurn],
+        agyConversationId: conversationId || session.agyConversationId,
+      });
+
+      emit("done", {
+        session: toPublicSpeakingSession(updated),
+        partnerTurn,
+        examinerHintDe: data.examinerHintDe,
+      });
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Speaking turn failed." });
+    }
+    res.end();
+  });
+
   app.post("/api/ai/speaking/turn", async (req, res, next) => {
     try {
       const body = SpeakingTurnSchema.parse(req.body);
@@ -2733,6 +3381,140 @@ Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${body.pa
     } catch (err) {
       next(err);
     }
+  });
+
+  app.post("/api/ai/speaking/evaluate-stream", async (req, res) => {
+    const { emit, signal } = initSse(res);
+    try {
+      const body = SpeakingEvaluateSchema.parse(req.body);
+      const session = getSpeakingSession(db, body.sessionId);
+      if (!session) {
+        emit("error", { message: "Speaking session not found." });
+        res.end();
+        return;
+      }
+      const scenario = SPEAKING_BY_ID.get(session.scenarioId);
+      const settings = getAppSettings(db);
+      const today = todayIsoDate();
+
+      const transcript = session.turns
+        .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
+        .join("\n");
+
+      const prompt = `You are a certified telc Deutsch B1 oral examiner. Grade the CANDIDATE's performance strictly on the official 75-point telc B1 speaking rubric:
+- part1Score: 0..15 (Kontaktaufnahme)
+- part2Score: 0..30 (Gespräch über ein Thema)
+- part3Score: 0..30 (Gemeinsam etwas planen)
+- criteria scores: each 0..20 (ausdrucksfaehigkeit, aufgabenbewaeltigung, formaleRichtigkeit) and 0..15 (ausspracheHinweis — note text-based pacing/fluency cues only)
+
+Scenario: ${scenario?.title ?? session.scenarioId}
+Transcript:
+${transcript}
+
+Provide constructive German feedback for each criterion, up to 5 concrete corrections from the candidate's turns, useful B1 Redemittel phrases in suggestedPhrasesDe, and a concise English summary.`;
+
+      const schema: Record<string, unknown> = {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "part1Score", "part2Score", "part3Score",
+          "criteria", "corrections", "suggestedPhrasesDe", "summaryEn",
+        ],
+        properties: {
+          part1Score: { type: "number" },
+          part2Score: { type: "number" },
+          part3Score: { type: "number" },
+          criteria: {
+            type: "object",
+            additionalProperties: false,
+            required: [
+              "ausdrucksfaehigkeit", "aufgabenbewaeltigung",
+              "formaleRichtigkeit", "ausspracheHinweis",
+            ],
+            properties: {
+              ausdrucksfaehigkeit: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
+              aufgabenbewaeltigung: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
+              formaleRichtigkeit: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
+              ausspracheHinweis: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
+            },
+          },
+          corrections: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["original", "improved", "explanationEn"],
+              properties: { original: { type: "string" }, improved: { type: "string" }, explanationEn: { type: "string" } },
+            },
+          },
+          suggestedPhrasesDe: { type: "array", items: { type: "string" } },
+          summaryEn: { type: "string" },
+        },
+      };
+
+      emit("status", { phase: "Grading oral exam (/75)…" });
+      const { data } = await runAgyStructured<{
+        part1Score: number;
+        part2Score: number;
+        part3Score: number;
+        criteria: SpeakingEvaluation["criteria"];
+        corrections: SpeakingEvaluation["corrections"];
+        suggestedPhrasesDe: string[];
+        summaryEn: string;
+      }>({
+        prompt,
+        schema,
+        model: settings.agyModel,
+        timeoutMs: 120_000,
+        signal,
+        previewFields: ["summaryEn"],
+        onEvent: ({ event, ...rest }) => emit(event, rest),
+      });
+
+      const part1Score = Math.max(0, Math.min(15, Math.round(data.part1Score * 10) / 10));
+      const part2Score = Math.max(0, Math.min(30, Math.round(data.part2Score * 10) / 10));
+      const part3Score = Math.max(0, Math.min(30, Math.round(data.part3Score * 10) / 10));
+      const totalScore = Math.round((part1Score + part2Score + part3Score) * 10) / 10;
+
+      const evaluation: SpeakingEvaluation = {
+        part1Score, part1Max: 15,
+        part2Score, part2Max: 30,
+        part3Score, part3Max: 30,
+        totalScore, maxScore: 75,
+        passed: totalScore >= 45,
+        criteria: data.criteria,
+        corrections: data.corrections,
+        suggestedPhrasesDe: data.suggestedPhrasesDe,
+        summaryEn: data.summaryEn,
+      };
+
+      const durationSeconds = Math.max(60, Math.round((Date.now() - Date.parse(session.startedAt)) / 1000));
+      const updated = withTransaction(db, () => {
+        const saved = updateSpeakingSession(db, {
+          ...session,
+          status: "completed",
+          completedAt: new Date().toISOString(),
+          durationSeconds,
+          evaluation,
+        });
+        const xpGain = 50 + (evaluation.passed ? 25 : 0);
+        recordDailyActivity(db, today, {
+          minutesPracticed: Math.max(2, Math.round(durationSeconds / 60)),
+          xpEarned: xpGain,
+          subtest: "sprechen",
+          speakingSessions: 1,
+        });
+        const profile = getUserProfile(db);
+        updateUserProfile(db, { xp: profile.xp + xpGain });
+        computeStreakAndSyncProfile(db, today);
+        return saved;
+      });
+
+      emit("done", { session: toPublicSpeakingSession(updated), evaluation });
+    } catch (err) {
+      emit("error", { message: err instanceof Error ? err.message : "Could not evaluate oral session." });
+    }
+    res.end();
   });
 
   app.post("/api/ai/speaking/evaluate", async (req, res, next) => {

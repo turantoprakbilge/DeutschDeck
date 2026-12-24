@@ -13,7 +13,7 @@ import type {
   WritingPrompt,
   WritingSubmission,
 } from "../../shared/types.ts";
-import { api, countWords, formatModelShortLabel } from "../lib/api.ts";
+import { aiStreamApi, api, countWords, formatModelShortLabel } from "../lib/api.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 
@@ -43,6 +43,8 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
   const [text, setText] = useState("");
   const [checkedPoints, setCheckedPoints] = useState<boolean[]>([false, false, false, false]);
   const [grading, setGrading] = useState(false);
+  const [gradeStreamText, setGradeStreamText] = useState("");
+  const [gradeStreamPhase, setGradeStreamPhase] = useState("");
   const [evaluation, setEvaluation] = useState<WritingEvaluation | null>(null);
   const [submissions, setSubmissions] = useState<WritingSubmission[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -74,12 +76,20 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
       return;
     }
     setGrading(true);
+    setGradeStreamText("");
+    setGradeStreamPhase("Evaluating against telc B1 rubric…");
     setErrorMsg(null);
     try {
-      const res = await api.gradeWriting({
-        promptId: prompt.id,
-        text,
-      });
+      const res = await aiStreamApi.gradeWriting(
+        {
+          promptId: prompt.id,
+          text,
+        },
+        {
+          onStatus: (p) => setGradeStreamPhase(p),
+          onText: (t) => setGradeStreamText(t),
+        },
+      );
       setEvaluation(res.evaluation);
       setSubmissions((prev) => [res.submission, ...prev]);
       onRefreshDashboard();
@@ -92,6 +102,8 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
       );
     } finally {
       setGrading(false);
+      setGradeStreamText("");
+      setGradeStreamPhase("");
     }
   };
 
@@ -313,6 +325,19 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Live Streaming Grading Output */}
+      {grading && (
+        <section className="card card-elevated stack-sm" style={{ borderLeft: "4px solid var(--primary)" }} aria-live="polite">
+          <div className="row" style={{ gap: "0.45rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+            <Loader2 size={14} className="spin" /> Live Grading Feedback ({modelLabel})
+          </div>
+          <div style={{ whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.55, maxHeight: 280, overflowY: "auto" }}>
+            {gradeStreamText || gradeStreamPhase || "Grading…"}
+            {gradeStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+          </div>
+        </section>
+      )}
 
       {/* Official /45 telc Evaluation Result */}
       {evaluation && (

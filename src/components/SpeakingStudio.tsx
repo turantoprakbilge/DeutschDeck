@@ -19,6 +19,7 @@ import type {
 } from "../../shared/types.ts";
 import {
   IS_STATIC_MODE,
+  aiStreamApi,
   api,
   formatDuration,
   formatModelShortLabel,
@@ -80,7 +81,11 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   const [inputText, setInputText] = useState("");
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
+  const [turnStreamText, setTurnStreamText] = useState("");
+  const [turnStreamPhase, setTurnStreamPhase] = useState("");
   const [evaluating, setEvaluating] = useState(false);
+  const [evalStreamText, setEvalStreamText] = useState("");
+  const [evalStreamPhase, setEvalStreamPhase] = useState("");
   const [evaluation, setEvaluation] = useState<SpeakingEvaluation | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -130,7 +135,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
 
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [session?.turns.length]);
+  }, [session?.turns.length, turnStreamText]);
 
   const cleanupActiveAudio = () => {
     if (activeAudioRef.current) {
@@ -214,18 +219,27 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
     const msg = inputText.trim();
     setInputText("");
     setSending(true);
+    setTurnStreamText("");
+    setTurnStreamPhase("Partner thinking…");
     setErrorMsg(null);
 
     try {
-      const res = await api.speakingTurn({
-        sessionId: session.id,
-        candidateText: msg,
-        part,
-      });
+      const res = await aiStreamApi.speakingTurn(
+        {
+          sessionId: session.id,
+          candidateText: msg,
+          part,
+        },
+        {
+          onStatus: (p) => setTurnStreamPhase(p),
+          onText: (t) => setTurnStreamText(t),
+        },
+      );
       setSession(res.session);
-      if (res.reply?.part) setPart(res.reply.part);
-      if (autoSpeak && res.reply?.text) {
-        playPartnerVoice(res.reply.text, res.reply.voice);
+      const replyTurn = res.partnerTurn ?? res.reply;
+      if (replyTurn?.part) setPart(replyTurn.part);
+      if (autoSpeak && replyTurn?.text) {
+        playPartnerVoice(replyTurn.text, replyTurn.voice);
       }
     } catch (err) {
       setInputText(msg);
@@ -236,15 +250,25 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
       );
     } finally {
       setSending(false);
+      setTurnStreamText("");
+      setTurnStreamPhase("");
     }
   };
 
   const handleEvaluate = async () => {
     if (!session) return;
     setEvaluating(true);
+    setEvalStreamText("");
+    setEvalStreamPhase("Grading oral exam (/75)…");
     setErrorMsg(null);
     try {
-      const res = await api.evaluateSpeaking({ sessionId: session.id });
+      const res = await aiStreamApi.evaluateSpeaking(
+        { sessionId: session.id },
+        {
+          onStatus: (p) => setEvalStreamPhase(p),
+          onText: (t) => setEvalStreamText(t),
+        },
+      );
       setSession(res.session);
       setEvaluation(res.evaluation);
       onRefreshDashboard();
@@ -253,6 +277,8 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
       setErrorMsg(err instanceof Error ? err.message : "Could not evaluate oral session.");
     } finally {
       setEvaluating(false);
+      setEvalStreamText("");
+      setEvalStreamPhase("");
     }
   };
 
@@ -558,6 +584,28 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                     )}
                   </div>
                 ))}
+                {sending && (
+                  <div className="turn-bubble" data-role={part === 1 ? "examiner" : "partner"}>
+                    <div className="row" style={{ gap: "0.4rem" }}>
+                      <Loader2 size={12} className="spin" />
+                      <span
+                        style={{
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--accent-gold-ink)",
+                        }}
+                      >
+                        {part === 1 ? "Prüfer/in" : "Partner/in"} · T{part} (live)
+                      </span>
+                    </div>
+                    <p lang="de" style={{ fontFamily: "var(--font-reading)", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
+                      {turnStreamText || turnStreamPhase || "…"}
+                      {turnStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+                    </p>
+                  </div>
+                )}
                 <div ref={streamEndRef} />
               </div>
 
@@ -614,6 +662,17 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                   Finish & Grade (/75)
                 </button>
               </div>
+              {evaluating && (
+                <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--accent-gold)" }}>
+                  <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
+                    <Loader2 size={13} className="spin" /> Live Oral Evaluation ({modelLabel})
+                  </div>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>
+                    {evalStreamText || evalStreamPhase || "Evaluating…"}
+                    {evalStreamText && <span style={{ color: "var(--accent-gold)", marginLeft: 2 }}>▍</span>}
+                  </p>
+                </div>
+              )}
             </>
           )}
 

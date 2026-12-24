@@ -45,7 +45,8 @@ export { ApiError };
 export const IS_STATIC_MODE =
   import.meta.env.VITE_STATIC_MODE === "true" ||
   (typeof window !== "undefined" &&
-    !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname));
+    (Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)));
 
 type StaticApiModule = typeof import("./staticAdapter.ts")["staticApi"];
 let staticApiPromise: Promise<StaticApiModule> | null = null;
@@ -577,6 +578,180 @@ const lazyStaticApi: typeof serverApi = {
 
 export const api = IS_STATIC_MODE ? lazyStaticApi : serverApi;
 
+export interface StreamCallbacks {
+  onStatus?: (phase: string) => void;
+  onText?: (fullText: string) => void;
+  signal?: AbortSignal;
+}
+
+async function streamSsePost<T>(
+  url: string,
+  body: unknown,
+  callbacks: StreamCallbacks | undefined,
+  fallback: () => Promise<T>,
+): Promise<T> {
+  if (IS_STATIC_MODE) {
+    return fallback();
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+    signal: callbacks?.signal,
+  });
+  if (!res.ok || !res.body?.getReader) {
+    return fallback();
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder("utf-8");
+  let buf = "";
+  let fullText = "";
+  let firstPainted = false;
+  let lastPaint = 0;
+  let timer = 0;
+  let donePayload: T | null = null;
+  let streamErr: Error | null = null;
+
+  const scheduleText = () => {
+    const paint = () => {
+      timer = 0;
+      lastPaint = performance.now();
+      callbacks?.onText?.(fullText);
+    };
+    if (!firstPainted) {
+      firstPainted = true;
+      paint();
+      return;
+    }
+    const wait = Math.max(0, 35 - (performance.now() - lastPaint));
+    if (wait === 0) {
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+      paint();
+    } else if (!timer) {
+      timer = window.setTimeout(paint, wait);
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let sep: number;
+      while ((sep = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        let evt = "message";
+        const dataLines: string[] = [];
+        for (const line of chunk.split(/\r?\n/)) {
+          if (line.startsWith("event:")) evt = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+        }
+        if (!dataLines.length) continue;
+        let obj: Record<string, unknown>;
+        try {
+          obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (evt === "status" && typeof obj.phase === "string") {
+          callbacks?.onStatus?.(obj.phase);
+        } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
+          fullText += obj.text;
+          scheduleText();
+        } else if (evt === "replace" && typeof obj.text === "string") {
+          fullText = obj.text;
+          scheduleText();
+        } else if (evt === "done") {
+          donePayload = obj as unknown as T;
+        } else if (evt === "error") {
+          streamErr = new Error(
+            typeof obj.message === "string" ? obj.message : "Streaming request failed.",
+          );
+        }
+      }
+    }
+  } finally {
+    if (timer) window.clearTimeout(timer);
+  }
+  if (streamErr) throw streamErr;
+  if (!donePayload) throw new Error("Stream ended before completion.");
+  return donePayload;
+}
+
+export const aiStreamApi = {
+  testAi: (cb?: StreamCallbacks) =>
+    streamSsePost<AiTestResponse & { firstTokenMs?: number | null }>(
+      "/api/ai/test-stream",
+      {},
+      cb,
+      () => api.testAi(),
+    ),
+  generateFollowup: (
+    body: { focusTags?: GrammarTag[]; count?: number; subtest?: ObjectiveSubtestId },
+    cb?: StreamCallbacks,
+  ) =>
+    streamSsePost<GeneratedSet>(
+      "/api/ai/generate-followup-stream",
+      body,
+      cb,
+      () => api.generateFollowup(body),
+    ),
+  generatePractice: (
+    body: { topic: string; subtest: ObjectiveSubtestId; grammarTags?: GrammarTag[] },
+    cb?: StreamCallbacks,
+  ) =>
+    streamSsePost<GeneratedSet>(
+      "/api/ai/generate-practice-stream",
+      body,
+      cb,
+      () => api.generatePractice(body),
+    ),
+  explainMistake: (body: { questionId: string; userAnswer: string }, cb?: StreamCallbacks) =>
+    streamSsePost<MistakeExplanation>(
+      "/api/ai/explain-mistake-stream",
+      body,
+      cb,
+      () => api.explainMistake(body),
+    ),
+  gradeWriting: (
+    body: { promptId: string; text: string; durationSeconds?: number },
+    cb?: StreamCallbacks,
+  ) =>
+    streamSsePost<{ submission: WritingSubmission; evaluation: WritingEvaluation }>(
+      "/api/ai/grade-writing-stream",
+      body,
+      cb,
+      () => api.gradeWriting(body),
+    ),
+  speakingTurn: (
+    body: { sessionId: string; part: 1 | 2 | 3; candidateText: string },
+    cb?: StreamCallbacks,
+  ) =>
+    streamSsePost<{
+      session: SpeakingSession;
+      partnerTurn?: SpeakingTurn;
+      examinerHintDe?: string;
+      reply?: {
+        speaker: "examiner" | "partner";
+        text: string;
+        voice?: GermanNeuralVoice;
+        hintDe?: string;
+        part?: 1 | 2 | 3;
+      };
+    }>("/api/ai/speaking/turn-stream", body, cb, () => api.speakingTurn(body)),
+  evaluateSpeaking: (body: { sessionId: string }, cb?: StreamCallbacks) =>
+    streamSsePost<{ session: SpeakingSession; evaluation: SpeakingEvaluation }>(
+      "/api/ai/speaking/evaluate-stream",
+      body,
+      cb,
+      () => api.evaluateSpeaking(body),
+    ),
+};
+
 export function speakGermanInBrowser(
   text: string,
   options?: { rate?: number; onEnd?: () => void },
@@ -631,12 +806,13 @@ export function formatModelShortLabel(modelId?: string): string {
   if (id === "gemini-2.5-flash") return "Gemini 2.5";
   if (id === "gemini-2.5-flash-lite") return "Flash Lite";
   if (id === "gemini-flash-latest") return "Gemini Flash";
-  if (id === "gemini-helium-low") return "Helium Low";
-  if (id === "gemini-helium-medium") return "Helium Med";
-  if (id === "gemini-helium-high") return "Helium High";
+  if (id === "gemini-api:gemini-4-helium-medium") return "Helium Med · API";
+  if (id.includes("helium-low")) return "Helium Low";
+  if (id.includes("helium-medium")) return "Helium Med";
+  if (id.includes("helium-high")) return "Helium High";
   if (id.includes("hydrogen-low")) return "Hydrogen Low";
   if (id.includes("hydrogen-medium")) return "Hydrogen Med";
   if (id.includes("neon")) return "Neon Med";
   if (id.includes("carbon")) return "Carbon Med";
-  return modelId || "Helium Low";
+  return (modelId || "Helium Med").replace(/^gemini-api:/i, "");
 }

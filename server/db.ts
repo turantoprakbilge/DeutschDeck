@@ -103,7 +103,7 @@ export interface BackupPayload {
   app_settings: Record<string, SQLOutputValue>[];
 }
 
-export const DEFAULT_AGY_MODEL = "gemini-helium-low";
+export const DEFAULT_AGY_MODEL = "gemini-helium-medium";
 export const DEFAULT_SPEECH_RATE = "+0%";
 export const DEFAULT_TTS_PROVIDER: TtsProvider = "gemini";
 export const DEFAULT_GEMINI_TTS_MODEL: GeminiTtsModel = "gemini-3.8-flash-tts";

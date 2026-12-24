@@ -3,4 +3,4 @@ main = "worker.ts"
 compatibility_date = "2025-12-01"
 
 [vars]
-ALLOWED_ORIGINS = "https://turantoprakbilge.github.io,http://localhost:5173,http://127.0.0.1:3847"
+ALLOWED_ORIGINS = "https://turantoprakbilge.github.io,http://localhost:5173,http://127.0.0.1:3847,https://localhost,capacitor://localhost"

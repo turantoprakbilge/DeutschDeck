@@ -15,7 +15,7 @@ import type {
   SprachbausteineT1Block,
 } from "../../shared/types.ts";
 import { newId } from "../db.ts";
-import { runAgyStructured } from "./agy.ts";
+import { runAgyStructured, type AgyStreamCallback } from "./agy.ts";
 
 const VALID_GRAMMAR_TAGS = Object.keys(GRAMMAR_TAG_LABELS) as [GrammarTag, ...GrammarTag[]];
 const VALID_VOICES: GermanNeuralVoice[] = [
@@ -368,6 +368,8 @@ export async function generateFollowupSet(options: {
   topic?: string;
   model?: string;
   sourceMistakeHints?: string[];
+  onEvent?: AgyStreamCallback;
+  signal?: AbortSignal;
 }): Promise<GeneratedSet> {
   const subtest = normalizeFollowupSubtest(options.subtest);
   const count = Math.max(4, Math.min(10, options.count ?? 6));
@@ -416,6 +418,9 @@ Rules:
     schema: FOLLOWUP_JSON_SCHEMA,
     model: options.model,
     timeoutMs: 120_000,
+    onEvent: options.onEvent,
+    signal: options.signal,
+    previewFields: ["titleDe", "passageBody"],
   });
 
   const parsed = RawGeneratedSetSchema.parse(data);

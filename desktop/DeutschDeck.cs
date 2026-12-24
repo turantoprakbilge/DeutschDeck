@@ -10,6 +10,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using DeckIconSupport;
+using DeckWebViewSupport;
 
 namespace DeutschDeckDesktop
 {
@@ -22,13 +24,16 @@ namespace DeutschDeckDesktop
 
     internal static class Program
     {
+        private const string AppId = "com.deck.deutschdeck";
         private const string HostedUrl = "https://turantoprakbilge.github.io/DeutschDeck/";
         private const string MutexName = "Global\\DeutschDeck_SingleInstance";
-        private static readonly int[] PreferredPorts = new int[] { 3847, 3857, 3867, 3877 };
+        private const string WakeEventName = "Local\\DeutschDeck_WakeEvent_v1";
+        private static EventWaitHandle _wakeEvent = null;
+        private static readonly int[] PreferredPorts = new int[] { 3857, 3867, 3877, 3887 };
 
         private static volatile bool _running = true;
         private static LaunchMode _mode = LaunchMode.FullLocal;
-        private static int _port = 3847;
+        private static int _port = 3857;
         private static string _appUrl = HostedUrl;
         private static string _repoDir = null;
         private static string _staticRoot = null;
@@ -68,6 +73,7 @@ namespace DeutschDeckDesktop
             { ".gif", "image/gif" },
             { ".webp", "image/webp" },
             { ".ico", "image/x-icon" },
+            { ".webmanifest", "application/manifest+json; charset=utf-8" },
             { ".mp3", "audio/mpeg" },
             { ".wav", "audio/wav" },
             { ".ogg", "audio/ogg" },
@@ -102,6 +108,7 @@ namespace DeutschDeckDesktop
         [STAThread]
         static int Main(string[] args)
         {
+            TaskbarIconHelper.SetProcessAppId(AppId);
             _logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeutschDeck");
             _appLogFile = Path.Combine(_logDir, "deutschdeck.log");
             _serverLogFile = Path.Combine(_logDir, "server.log");
@@ -182,22 +189,18 @@ namespace DeutschDeckDesktop
 
             using (mutex)
             {
+                try { _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, WakeEventName); } catch { }
                 if (!createdNew && !_headless)
                 {
-                    try
+                    if (_wakeEvent != null)
                     {
-                        if (File.Exists(_sessionFile))
+                        try
                         {
-                            string[] lines = File.ReadAllLines(_sessionFile);
-                            if (lines.Length >= 1 && lines[0].Trim().StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                            {
-                                _appUrl = lines[0].Trim();
-                                LaunchAppWindow(_appUrl);
-                                return 0;
-                            }
+                            _wakeEvent.Set();
+                            return 0;
                         }
+                        catch { }
                     }
-                    catch { }
                     MessageBox.Show("DeutschDeck is already running. Check your system tray.", "DeutschDeck", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
@@ -388,8 +391,28 @@ namespace DeutschDeckDesktop
                     StopBackends();
                 };
 
+                string ddIco = Path.Combine(exeDir, "desktop", "deutschdeck.ico");
+                DeckWebViewHost.Configure(new DeckHostOptions
+                {
+                    AppId = AppId,
+                    DisplayName = "DeutschDeck",
+                    WindowTitle = "DeutschDeck — telc Deutsch B1 Studio",
+                    DataSubFolder = "DeutschDeck",
+                    IconPath = ddIco,
+                    IconResourceName = "DeutschDeck.deutschdeck.ico",
+                    ExePath = Application.ExecutablePath,
+                    DefaultWidth = 1360,
+                    DefaultHeight = 860,
+                    MinWidth = 920,
+                    MinHeight = 600,
+                    AccentHex = "#10b981",
+                    HideOnClose = true,
+                    ExtraAllowedHosts = new string[] { "turantoprakbilge.github.io" },
+                    Log = LogApp
+                });
+                StartWakeWatcher();
+
                 SetupTrayIcon();
-                StartTaskbarIconWatcher();
 
                 if (!noWindow)
                 {
@@ -399,6 +422,9 @@ namespace DeutschDeckDesktop
                 ShowTrayBalloon("DeutschDeck is running in the system tray. Right-click the icon for options or to quit.");
 
                 Application.Run();
+                _running = false;
+                try { if (_wakeEvent != null) _wakeEvent.Set(); } catch { }
+                DeckWebViewHost.DisposeHost();
                 StopBackends();
                 return 0;
             }
@@ -1148,6 +1174,11 @@ namespace DeutschDeckDesktop
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.Visible = true;
             _trayIcon.DoubleClick += delegate { LaunchAppWindow(_appUrl); };
+            _trayIcon.Click += delegate(object s, EventArgs e)
+            {
+                MouseEventArgs me = e as MouseEventArgs;
+                if (me != null && me.Button == MouseButtons.Left) LaunchAppWindow(_appUrl);
+            };
         }
 
         private static string GetModeStatusLabel()
@@ -1178,6 +1209,8 @@ namespace DeutschDeckDesktop
         private static void Shutdown()
         {
             _running = false;
+            try { if (_wakeEvent != null) _wakeEvent.Set(); } catch { }
+            DeckWebViewHost.DisposeHost();
             StopBackends();
             try
             {
@@ -1205,13 +1238,16 @@ namespace DeutschDeckDesktop
         {
             try
             {
+                int sz = TaskbarIconHelper.GetTrayIconSize();
+                string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
+                string diskIco = Path.Combine(exeDir, "desktop", "deutschdeck.ico");
+                Icon fromDisk = TaskbarIconHelper.LoadSizedIconFromFile(diskIco, sz);
+                if (fromDisk != null) return fromDisk;
                 byte[] bytes = GetEmbeddedIcoBytes();
                 if (bytes != null)
                 {
-                    using (MemoryStream ms = new MemoryStream(bytes))
-                    {
-                        return new Icon(ms, 32, 32);
-                    }
+                    Icon fromBytes = TaskbarIconHelper.LoadSizedIconFromBytes(bytes, sz);
+                    if (fromBytes != null) return fromBytes;
                 }
                 Icon assoc = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
                 if (assoc != null) return assoc;
@@ -1254,46 +1290,21 @@ namespace DeutschDeckDesktop
                     {
                         string icoFile = Path.Combine(_logDir, "deutschdeck.ico");
                         byte[] icoBytes = GetEmbeddedIcoBytes();
-                        if (icoBytes != null)
-                        {
-                            bool needWrite = !File.Exists(icoFile);
-                            if (!needWrite)
-                            {
-                                try { needWrite = new FileInfo(icoFile).Length != icoBytes.Length; } catch { needWrite = true; }
-                            }
-                            if (needWrite) File.WriteAllBytes(icoFile, icoBytes);
-                        }
+                        TaskbarIconHelper.EnsureFileSynced(icoFile, icoBytes);
                         if (!File.Exists(icoFile)) return;
 
-                        IntPtr hBig = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
-                        IntPtr hSmall = LoadImage(IntPtr.Zero, icoFile, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
-                        if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
-
-                        int ticks = 0;
-                        bool applied = false;
-                        while (_running && !applied && ticks < 40)
+                        string exePath = Application.ExecutablePath;
+                        string[] prefixes = new string[] { "DeutschDeck" };
+                        while (_running)
                         {
-                            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
-                            {
-                                StringBuilder sb = new StringBuilder(128);
-                                GetWindowText(hWnd, sb, sb.Capacity);
-                                string title = sb.ToString();
-                                if (title.StartsWith("DeutschDeck", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    if (hBig != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_BIG), hBig);
-                                    if (hSmall != IntPtr.Zero) SendMessage(hWnd, WM_SETICON, new IntPtr(ICON_SMALL), hSmall);
-                                    applied = true;
-                                }
-                                return true;
-                            }, IntPtr.Zero);
-                            if (applied) break;
-                            ticks++;
-                            Thread.Sleep(ticks < 10 ? 750 : 1500);
+                            TaskbarIconHelper.ApplyToMatchingWindows(prefixes, icoFile, AppId, "DeutschDeck", exePath);
+                            Thread.Sleep(1200);
                         }
                     }
                     catch { }
                     finally
                     {
+                        TaskbarIconHelper.DisposeAll();
                         lock (_iconLock) { _iconThread = null; }
                     }
                 });
@@ -1302,54 +1313,37 @@ namespace DeutschDeckDesktop
             }
         }
 
+        private static void StartWakeWatcher()
+        {
+            if (_wakeEvent == null) return;
+            Thread t = new Thread((ThreadStart)delegate
+            {
+                while (_running)
+                {
+                    try
+                    {
+                        if (_wakeEvent.WaitOne())
+                        {
+                            if (!_running) break;
+                            LaunchAppWindow(_appUrl);
+                        }
+                    }
+                    catch
+                    {
+                        Thread.Sleep(250);
+                    }
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
         private static void LaunchAppWindow(string url)
         {
-            StartTaskbarIconWatcher();
-            string edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
-            if (!File.Exists(edgePath))
-            {
-                edgePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe");
-            }
-            string chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
-            if (!File.Exists(chromePath))
-            {
-                chromePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe");
-            }
-            string bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"BraveSoftware\Brave-Browser\Application\brave.exe");
-            if (!File.Exists(bravePath))
-            {
-                bravePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"BraveSoftware\Brave-Browser\Application\brave.exe");
-            }
-
-            string profileDir = Path.Combine(_logDir, "WindowProfile");
-            try { Directory.CreateDirectory(profileDir); } catch { }
-
-            string browserArgs = "--app=\"" + url + "\" --user-data-dir=\"" + profileDir + "\" --window-size=1360,860 --disable-extensions --no-first-run";
-
             try
             {
-                if (File.Exists(edgePath))
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo(edgePath, browserArgs);
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                if (File.Exists(chromePath))
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo(chromePath, browserArgs);
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                if (File.Exists(bravePath))
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo(bravePath, browserArgs);
-                    psi.UseShellExecute = false;
-                    Process.Start(psi);
-                    return;
-                }
-                OpenExternal(url);
+                string target = string.IsNullOrEmpty(url) ? _appUrl : url;
+                DeckWebViewHost.ShowUrl(target);
             }
             catch (Exception ex)
             {

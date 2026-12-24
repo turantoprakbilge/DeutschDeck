@@ -212,6 +212,8 @@
 /* Tactile Storybook Cards */
 .card {
   position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--bg-surface);
   border: 2px solid var(--border);
   border-radius: var(--radius-xl);
@@ -445,6 +447,9 @@
   align-items: center;
   gap: 0.3rem;
   width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   align-self: flex-start;
   padding: 0.24rem 0.62rem;
   border-radius: var(--radius-pill);
@@ -1369,14 +1374,14 @@ details.scriptorium-details[open] > summary {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.95fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(min(100%, 340px), 0.95fr);
   gap: var(--space-5);
 }
 
 /* Interactive Fellowship Companion Strip (8 Clickable Mini-Cards) */
 .fellowship-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
   gap: var(--space-3);
 }
 
@@ -1453,7 +1458,7 @@ details.scriptorium-details[open] > summary {
 /* Journey Bottom 2-Column Split (Realm Detail + 12-Week Activity Ledger) */
 .journey-bottom-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.95fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(min(100%, 320px), 0.95fr);
   gap: var(--space-5);
   align-items: stretch;
 }
@@ -1469,7 +1474,7 @@ details.scriptorium-details[open] > summary {
 /* Exam Hall Gallery (3-across on 1440-1920px for all 6 Modelltests) */
 .exam-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: var(--space-5);
 }
 
@@ -1512,13 +1517,13 @@ details.scriptorium-details[open] > summary {
 /* Drill Card & Saved AI Sets Auto-Fill Grids */
 .drill-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: var(--space-4);
 }
 
 .saved-sets-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
   gap: var(--space-4);
 }
 

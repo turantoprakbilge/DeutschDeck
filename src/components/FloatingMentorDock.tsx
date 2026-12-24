@@ -36,13 +36,8 @@ interface ChatMessage {
 }
 
 const LOCAL_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-helium-low", label: "Gemini Helium Low (Fast)" },
-  { id: "gemini-helium-medium", label: "Gemini Helium Medium" },
-  { id: "gemini-helium-high", label: "Gemini Helium High" },
-  { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen Low" },
-  { id: "gemini-4-neon-medium", label: "Gemini 4 Neon Medium" },
-  { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
-  { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5" },
+  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" },
 ];
 
 const QUICK_PROMPTS: readonly string[] = [
@@ -480,8 +475,10 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [webEnabled, setWebEnabled] = useState(true);
-  const [selectedModel, setSelectedModel] = useState(
-    () => localStorage.getItem("deutschdeck_mentor_model") || "",
+  const [selectedModel, setSelectedModel] = useState(() =>
+    localStorage.getItem("deutschdeck_mentor_model") === "gemini-api:gemini-4-helium-medium"
+      ? "gemini-api:gemini-4-helium-medium"
+      : "gemini-helium-medium",
   );
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -499,7 +496,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const lightRef = useRef<HTMLDialogElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const streamTextRef = useRef("");
-  const rafRef = useRef(0);
+  const streamTimerRef = useRef(0);
+  const streamLastPaintRef = useRef(0);
+  const streamFirstPaintedRef = useRef(false);
   const cancelledRef = useRef(false);
 
   const { isStandard } = useThemeStyle();
@@ -555,7 +554,35 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     return () => window.clearInterval(iv);
   }, [loading]);
 
-  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
+  useEffect(() => () => {
+    if (streamTimerRef.current) window.clearTimeout(streamTimerRef.current);
+  }, []);
+
+  const scheduleStreamPaint = useCallback(() => {
+    const paint = () => {
+      streamTimerRef.current = 0;
+      streamLastPaintRef.current = performance.now();
+      const stick = isNearBottom();
+      setStreamText(streamTextRef.current);
+      if (stick && bodyRef.current) {
+        requestAnimationFrame(() => {
+          if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+        });
+      }
+    };
+    if (!streamFirstPaintedRef.current) {
+      streamFirstPaintedRef.current = true;
+      paint();
+      return;
+    }
+    const wait = Math.max(0, 35 - (performance.now() - streamLastPaintRef.current));
+    if (wait === 0) {
+      if (streamTimerRef.current) { window.clearTimeout(streamTimerRef.current); streamTimerRef.current = 0; }
+      paint();
+    } else if (!streamTimerRef.current) {
+      streamTimerRef.current = window.setTimeout(paint, wait);
+    }
+  }, [isNearBottom]);
 
   useEffect(() => {
     if (bodyRef.current && scrollStickRef.current) {
@@ -636,6 +663,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     setErrorMsg(null);
     cancelledRef.current = false;
     streamTextRef.current = "";
+    streamFirstPaintedRef.current = false;
+    streamLastPaintRef.current = 0;
+    if (streamTimerRef.current) { window.clearTimeout(streamTimerRef.current); streamTimerRef.current = 0; }
     setStreamText("");
     setStreamPhase(webEnabled && !IS_STATIC_MODE ? "Warming & thinking…" : "Thinking…");
     const userMsg: ChatMessage = {
@@ -698,18 +728,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 if (typeof obj.phase === "string" && obj.phase) setStreamPhase(obj.phase);
               } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
                 streamTextRef.current += obj.text;
-                if (!rafRef.current) {
-                  rafRef.current = requestAnimationFrame(() => {
-                    rafRef.current = 0;
-                    const stick = isNearBottom();
-                    setStreamText(streamTextRef.current);
-                    if (stick && bodyRef.current) {
-                      requestAnimationFrame(() => {
-                        if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-                      });
-                    }
-                  });
-                }
+                scheduleStreamPaint();
               } else if (evt === "done") {
                 reply = obj as unknown as MentorReply;
               } else if (evt === "error") {
@@ -757,7 +776,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         );
       }
     } finally {
-      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+      if (streamTimerRef.current) { window.clearTimeout(streamTimerRef.current); streamTimerRef.current = 0; }
       abortRef.current = null;
       streamTextRef.current = "";
       setStreamText("");
@@ -917,13 +936,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               <select
                 className="input mono"
                 style={{ flex: 1, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
-                value={selectedModel}
+                value={selectedModel === "gemini-api:gemini-4-helium-medium" ? selectedModel : "gemini-helium-medium"}
                 onChange={(e) => {
                   setSelectedModel(e.target.value);
                   localStorage.setItem("deutschdeck_mentor_model", e.target.value);
                 }}
               >
-                <option value="">Default ({formatModelShortLabel(activeModel)})</option>
                 {LOCAL_MODELS.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
@@ -1211,8 +1229,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   )}
                 </div>
                 {streamText ? (
-                  <div>
-                    <MentorMarkdown text={streamText} onOpenImage={setLightbox} />
+                  <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
+                    {streamText}
                     <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>
                   </div>
                 ) : (
@@ -1345,6 +1363,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
+                    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
                     void sendQuestion(input);
                   }
                 }}

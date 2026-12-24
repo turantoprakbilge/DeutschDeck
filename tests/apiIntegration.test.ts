@@ -341,4 +341,54 @@ describe("API integration tests", () => {
     });
     assert.equal(badMentorRes.status, 400);
   });
+
+  it("streams large static JS/CSS assets with gzip without deadlocking on backpressure", async () => {
+    const assetsDir = path.resolve(process.cwd(), "dist", "assets");
+    if (!fs.existsSync(assetsDir)) return;
+    const files = fs
+      .readdirSync(assetsDir)
+      .filter((name) => name.endsWith(".js") || name.endsWith(".css"))
+      .map((name) => ({ name, size: fs.statSync(path.join(assetsDir, name)).size }))
+      .filter((f) => f.size > 65536)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 3);
+    assert.ok(files.length > 0, "Expected at least one large built asset > 64KB in dist/assets");
+
+    const zlib = await import("node:zlib");
+    for (const file of files) {
+      const diskBytes = fs.readFileSync(path.join(assetsDir, file.name));
+      const res = await fetch(`${baseUrl}/assets/${file.name}`, {
+        headers: { "Accept-Encoding": "gzip, deflate, br" },
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(res.status, 200, `${file.name} status`);
+      assert.equal(res.headers.get("content-encoding"), "gzip", `${file.name} gzip header`);
+      // Node fetch auto-decompresses gzip responses; verify bytes match disk content exactly
+      const bodyBytes = Buffer.from(await res.arrayBuffer());
+      assert.equal(bodyBytes.length, diskBytes.length, `${file.name} byte length`);
+      assert.ok(bodyBytes.equals(diskBytes), `${file.name} payload equality`);
+    }
+
+    // Also verify raw deflate streaming via node:http (without auto-decompression)
+    const http = await import("node:http");
+    const target = files[0];
+    const diskBytes = fs.readFileSync(path.join(assetsDir, target.name));
+    const rawCompressed = await new Promise<Buffer>((resolve, reject) => {
+      const req = http.get(
+        `${baseUrl}/assets/${target.name}`,
+        { headers: { "Accept-Encoding": "deflate" }, timeout: 5000 },
+        (res) => {
+          assert.equal(res.statusCode, 200);
+          assert.equal(res.headers["content-encoding"], "deflate");
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => chunks.push(c));
+          res.on("end", () => resolve(Buffer.concat(chunks)));
+          res.on("error", reject);
+        },
+      );
+      req.on("timeout", () => req.destroy(new Error("deflate static stream timed out")));
+      req.on("error", reject);
+    });
+    assert.ok(zlib.inflateSync(rawCompressed).equals(diskBytes), `${target.name} deflate equality`);
+  });
 });

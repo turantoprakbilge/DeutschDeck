@@ -98,12 +98,11 @@ export const STATIC_STORAGE_KEY = "deutschdeck-static-state-v1";
 const LEGACY_STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
 
 export const CLOUD_AI_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Cloud Default)" },
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite (Fast)" },
-  { id: "gemini-flash-latest", label: "Gemini Flash Latest" },
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" },
 ];
 
 export const DEFAULT_CLOUD_MODEL = CLOUD_AI_MODELS[0].id;
+const CLOUD_ENDPOINT_MODEL = "gemini-4-helium";
 
 const ALL_SUBTESTS: readonly SubtestId[] = [
   ...OBJECTIVE_SUBTESTS,
@@ -746,7 +745,8 @@ async function callCloudStructuredJson<T>(options: {
   timeoutMs?: number;
 }): Promise<{ data: T; model: string; durationMs: number }> {
   const state = loadState();
-  const model = options.model || state.settings.aiModel || DEFAULT_CLOUD_MODEL;
+  const model = DEFAULT_CLOUD_MODEL;
+  const endpointModel = CLOUD_ENDPOINT_MODEL;
   const proxyUrl = getEffectiveProxyUrl(state.settings);
   const apiKey = state.settings.geminiApiKey.trim();
   const started = Date.now();
@@ -763,7 +763,7 @@ async function callCloudStructuredJson<T>(options: {
         body: JSON.stringify({
           prompt: options.prompt,
           schema: options.schema,
-          model,
+          model: endpointModel,
         }),
         signal: controller.signal,
       });
@@ -793,13 +793,18 @@ async function callCloudStructuredJson<T>(options: {
     }
 
     if (apiKey) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(endpointModel)}:generateContent`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: options.prompt }] }],
+          tools: [{ google_search: {} }, { url_context: {} }, { code_execution: {} }],
           generationConfig: {
+            thinkingConfig: { thinkingLevel: "medium" },
             responseMimeType: "application/json",
             responseJsonSchema: options.schema,
           },
@@ -820,10 +825,14 @@ async function callCloudStructuredJson<T>(options: {
 
       const payload = (await res.json()) as {
         candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
         }>;
       };
-      const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+      const rawText = (payload.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => p?.thought !== true && typeof p?.text === "string")
+        .map((p) => p.text)
+        .join("")
+        .trim();
       if (!rawText) {
         throw new ApiError("Gemini API returned an empty response.", 502);
       }

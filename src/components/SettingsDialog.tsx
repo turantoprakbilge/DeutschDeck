@@ -24,6 +24,7 @@ import type {
 } from "../../shared/types.ts";
 import {
   IS_STATIC_MODE,
+  aiStreamApi,
   api,
   speakGermanInBrowser,
   type AiStatusResponse,
@@ -97,7 +98,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   );
   const [defaultVoice, setDefaultVoice] = useState(dashboard.profile.defaultVoice);
   const [agyModel, setAgyModel] = useState(
-    dashboard.settings?.agyModel ?? (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low"),
+    dashboard.settings?.agyModel === "gemini-api:gemini-4-helium-medium"
+      ? "gemini-api:gemini-4-helium-medium"
+      : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
   );
   const [aiProxyUrl, setAiProxyUrl] = useState(dashboard.settings?.aiProxyUrl ?? "");
 
@@ -133,6 +136,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
   const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
   const [testingAi, setTestingAi] = useState(false);
+  const [aiTestStreamText, setAiTestStreamText] = useState("");
   const [previewingVoice, setPreviewingVoice] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
   const [prefetching, setPrefetching] = useState(false);
@@ -156,7 +160,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setElevenlabsTtsModel(dashboard.settings?.elevenlabsTtsModel ?? "eleven_v4");
       setDefaultVoice(dashboard.profile.defaultVoice);
       setAgyModel(
-        dashboard.settings?.agyModel ?? (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low"),
+        dashboard.settings?.agyModel === "gemini-api:gemini-4-helium-medium"
+          ? "gemini-api:gemini-4-helium-medium"
+          : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
       );
       setAiProxyUrl(dashboard.settings?.aiProxyUrl ?? "");
       setCustomTtsUrl(dashboard.settings?.customTtsUrl ?? "");
@@ -170,7 +176,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         .getAiStatus()
         .then((st) => {
           setAiStatus(st);
-          if (st.selectedModel) setAgyModel(st.selectedModel);
+          if (st.selectedModel === "gemini-api:gemini-4-helium-medium") setAgyModel(st.selectedModel);
+          else if (!IS_STATIC_MODE) setAgyModel("gemini-helium-medium");
         })
         .catch(() => setAiStatus(null));
     } else if (dialog.open) {
@@ -199,7 +206,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         fishFemaleVoiceId: fishFemaleVoiceId.trim(),
         elevenlabsTtsModel,
         defaultVoice,
-        agyModel: agyModel || (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low"),
+        agyModel: agyModel === "gemini-api:gemini-4-helium-medium" ? agyModel : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
         ...(IS_STATIC_MODE ? { aiProxyUrl: aiProxyUrl.trim() } : {}),
         ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
         ...(fishKey.trim() ? { fishApiKey: fishKey.trim() } : {}),
@@ -227,18 +234,22 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
   const handleTestAi = async () => {
     setTestingAi(true);
+    setAiTestStreamText("");
     try {
       if (IS_STATIC_MODE) {
         await api.patchProfile({
-          agyModel: agyModel || "gemini-2.5-flash",
+          agyModel: "gemini-api:gemini-4-helium-medium",
           aiProxyUrl: aiProxyUrl.trim(),
           ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
         });
       }
-      const res = await api.testAi();
+      const res = await aiStreamApi.testAi({
+        onStatus: (p) => setAiTestStreamText((prev) => prev || p),
+        onText: (t) => setAiTestStreamText(t),
+      });
       onToast(
         res.ok
-          ? `${IS_STATIC_MODE ? "Cloud AI" : "Local agy"} ready (${res.model} · ${res.latencyMs} ms)`
+          ? `${IS_STATIC_MODE ? "Cloud AI" : "Local agy"} ready (${res.model} · ${res.latencyMs} ms${res.firstTokenMs ? ` · 1st ${res.firstTokenMs} ms` : ""})`
           : res.message,
         res.ok ? "success" : "error",
       );
@@ -258,6 +269,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       );
     } finally {
       setTestingAi(false);
+      setAiTestStreamText("");
     }
   };
 
@@ -504,12 +516,10 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   <select
                     id="set-agy-model"
                     className="select"
-                    value={agyModel}
+                    value="gemini-api:gemini-4-helium-medium"
                     onChange={(e) => setAgyModel(e.target.value)}
                   >
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cloud Default)</option>
-                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Fast)</option>
-                    <option value="gemini-flash-latest">Gemini Flash Latest</option>
+                    <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
                   </select>
                 </div>
                 <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>
@@ -525,16 +535,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 <select
                   id="set-agy-model"
                   className="select"
-                  value={agyModel}
+                  value={agyModel === "gemini-api:gemini-4-helium-medium" ? agyModel : "gemini-helium-medium"}
                   onChange={(e) => setAgyModel(e.target.value)}
                 >
-                  {aiStatus?.models?.length ? (
-                    aiStatus.models.map((m) => (
-                      <option key={m.id} value={m.id}>{m.label}</option>
-                    ))
-                  ) : (
-                    <option value="gemini-helium-low">Gemini Helium Low (Local Default)</option>
-                  )}
+                  <option value="gemini-helium-medium">Gemini Helium (Medium)</option>
+                  <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
                 </select>
               </div>
               <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>
@@ -542,6 +547,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 Test Local agy
               </button>
             </div>
+          )}
+          {testingAi && aiTestStreamText && (
+            <p className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--primary)", whiteSpace: "pre-wrap", margin: 0 }}>
+              {aiTestStreamText}▍
+            </p>
           )}
           {aiStatus?.error && (
             <p style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}>{aiStatus.error}</p>

@@ -1,9 +1,8 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GoogleGenAI } from "@google/genai";
 import type { AgyHealthStatus, ChatAttachment } from "../../shared/types.ts";
 
 export interface AgyModelOption {
@@ -60,7 +59,52 @@ export const EXT_TO_MIME: Record<string, string> = {
 };
 
 let activeChatChild: ReturnType<typeof spawn> | null = null;
+let activeChatAbort: AbortController | null = null;
 let chatCancelled = false;
+
+export const API_MODEL_ID = "gemini-api:gemini-4-helium-medium";
+export const API_ENDPOINT_MODEL = "gemini-4-helium";
+export const API_THINKING_LEVEL = "medium";
+
+let cachedRegGeminiKey: string | null = null;
+let cachedRegGeminiChecked = false;
+
+export function resolveGeminiApiKey(): string {
+  const envVal = process.env.GEMINI_API_KEY?.trim();
+  if (envVal) return envVal;
+  if (process.platform === "win32" && !cachedRegGeminiChecked) {
+    cachedRegGeminiChecked = true;
+    try {
+      const out = execFileSync("reg.exe", ["query", "HKCU\\Environment", "/v", "GEMINI_API_KEY"], {
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 2500,
+      });
+      const m = /GEMINI_API_KEY\s+REG_(?:EXPAND_)?SZ\s+(.+)/i.exec(out);
+      if (m && m[1]) cachedRegGeminiKey = m[1].trim();
+    } catch {
+      cachedRegGeminiKey = "";
+    }
+  }
+  return cachedRegGeminiKey || "";
+}
+
+export function hasGeminiApiKey(): boolean {
+  return Boolean(resolveGeminiApiKey());
+}
+
+export function normalizeModel(id?: string): string {
+  return String(id || "").trim().toLowerCase() === API_MODEL_ID ? API_MODEL_ID : DEFAULT_AGY_MODEL;
+}
+
+export function isApiModel(id?: string): boolean {
+  return String(id || "").trim().toLowerCase() === API_MODEL_ID;
+}
+
+function isUserCancelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /Request cancelled|aborted/i.test(msg);
+}
 
 interface ChatWorker {
   child: ReturnType<typeof spawn>;
@@ -232,7 +276,10 @@ export function warmChatWorker(opts: {
   webEnabled?: boolean;
   conversationId?: string;
 } = {}): { ok: boolean; status: string; conversationId?: string } {
-  const model = opts.model?.trim() || DEFAULT_AGY_MODEL;
+  const model = normalizeModel(opts.model);
+  if (isApiModel(model)) {
+    return { ok: true, status: hasGeminiApiKey() ? "api" : "unavailable" };
+  }
   const webEnabled = opts.webEnabled !== false;
   const conversationId =
     opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId) ? opts.conversationId : "";
@@ -424,6 +471,12 @@ export function harvestMediaAndSources(text: string): {
 
 export function cancelActiveChat(): boolean {
   let cancelled = false;
+  if (activeChatAbort) {
+    chatCancelled = true;
+    try { activeChatAbort.abort(); } catch { /* ignore */ }
+    activeChatAbort = null;
+    cancelled = true;
+  }
   if (chatWorker?.busy) {
     chatCancelled = true;
     killChatWorker();
@@ -439,39 +492,18 @@ export function cancelActiveChat(): boolean {
 }
 
 export const AGY_MODELS: AgyModelOption[] = [
-  { id: "gemini-helium-low", label: "Gemini Helium Low (Local Default)" },
-  { id: "gemini-helium-medium", label: "Gemini Helium Medium (Balanced)" },
-  { id: "gemini-helium-high", label: "Gemini Helium High (Deep Grading)" },
-  { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen Low (Fast)" },
-  { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen Medium" },
-  { id: "gemini-4-neon-medium", label: "Gemini 4 Neon Medium" },
-  { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon Medium" },
-  { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
-  { id: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
-  { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5 (Medium)" },
-  { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: API_MODEL_ID, label: "Gemini Helium (Medium) · API Backup" },
 ];
 
 export const CLOUD_GEMINI_MODELS: AgyModelOption[] = [
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Cloud Default)" },
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite (Fast)" },
-  { id: "gemini-flash-latest", label: "Gemini Flash Latest" },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Deep Grading)" },
+  { id: API_MODEL_ID, label: "Gemini Helium (Medium) · API Backup" },
 ];
 
-const VALID_CLOUD_GEMINI_MODEL_IDS = new Set(CLOUD_GEMINI_MODELS.map((m) => m.id));
-export const DEFAULT_CLOUD_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_CLOUD_GEMINI_MODEL = API_MODEL_ID;
 
-export function resolveCloudGeminiModel(requested?: string): string {
-  const trimmed = requested?.trim() ?? "";
-  if (!trimmed) return DEFAULT_CLOUD_GEMINI_MODEL;
-  if (trimmed.startsWith("gemini-helium-") || trimmed.startsWith("gemini-4-")) {
-    return DEFAULT_CLOUD_GEMINI_MODEL;
-  }
-  if (VALID_CLOUD_GEMINI_MODEL_IDS.has(trimmed)) {
-    return trimmed;
-  }
-  return DEFAULT_CLOUD_GEMINI_MODEL;
+export function resolveCloudGeminiModel(_requested?: string): string {
+  return API_ENDPOINT_MODEL;
 }
 
 function parseJsonFromModelText(raw: string): unknown {
@@ -503,44 +535,290 @@ function isAgyUnavailableError(err: unknown): boolean {
   return /ENOENT|Failed to launch agy CLI|not found/i.test(msg);
 }
 
-export async function runGeminiApiStructured<T>(opts: {
+function decodeJsonStringPrefix(raw: string): { text: string; closed: boolean } {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '"') return { text: out, closed: true };
+    if (ch !== "\\") {
+      out += ch;
+      continue;
+    }
+    if (i + 1 >= raw.length) return { text: out, closed: false };
+    const nx = raw[++i];
+    if (nx === "n") out += "\n";
+    else if (nx === "r") out += "\r";
+    else if (nx === "t") out += "\t";
+    else if (nx === "b") out += "\b";
+    else if (nx === "f") out += "\f";
+    else if (nx === '"' || nx === "\\" || nx === "/") out += nx;
+    else if (nx === "u") {
+      const hex = raw.slice(i + 1, i + 5);
+      if (hex.length < 4) return { text: out, closed: false };
+      if (/^[0-9a-fA-F]{4}$/.test(hex)) out += String.fromCharCode(parseInt(hex, 16));
+      i += 4;
+    } else {
+      out += nx;
+    }
+  }
+  return { text: out, closed: false };
+}
+
+export function extractPartialJsonPreview(raw: string, fields: string[]): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const cleaned = s.replace(/^```(?:json)?\s*/i, "");
+  if (!cleaned.startsWith("{") && !cleaned.startsWith("[")) return raw;
+  const parts: string[] = [];
+  for (const field of fields) {
+    const re = new RegExp(`"${field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:\\s*"`);
+    const m = re.exec(cleaned);
+    if (!m) continue;
+    const dec = decodeJsonStringPrefix(cleaned.slice(m.index + m[0].length));
+    if (dec.text.trim()) parts.push(dec.text);
+  }
+  return parts.join("\n\n");
+}
+
+export type AgyStreamCallback = (evt: {
+  event: "status" | "delta" | "replace";
+  phase?: string;
+  tool?: string;
+  text?: string;
+  conversationId?: string;
+  firstTokenMs?: number;
+}) => void;
+
+async function callGeminiApiRest(opts: {
   prompt: string;
-  schema: Record<string, unknown>;
-  model?: string;
+  schema?: Record<string, unknown>;
+  webEnabled?: boolean;
   timeoutMs?: number;
-}): Promise<{ data: T; conversationId: string; durationMs: number }> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  onEvent?: AgyStreamCallback;
+  signal?: AbortSignal;
+  previewFields?: string[];
+  isFallback?: boolean;
+}): Promise<{
+  text: string;
+  sources: Array<{ title: string; url: string }>;
+  durationMs: number;
+  firstTokenMs: number | null;
+}> {
+  const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY environment variable is not set.");
   }
 
   const startedAt = Date.now();
-  const model = resolveCloudGeminiModel(opts.model);
-  const ai = new GoogleGenAI({ apiKey });
+  let firstTokenMs: number | null = null;
+  const timeoutMs = opts.timeoutMs ?? 120_000;
+  const ac = new AbortController();
+  const onParentAbort = () => ac.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) throw new Error("Request cancelled.");
+    opts.signal.addEventListener("abort", onParentAbort, { once: true });
+  }
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: opts.prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseJsonSchema: opts.schema,
-    },
+  const mapsMode = /^\s*\/maps\s+/i.test(opts.prompt);
+  const tools = opts.webEnabled === false
+    ? undefined
+    : mapsMode
+      ? [{ google_maps: {} }]
+      : [{ google_search: {} }, { url_context: {} }, { code_execution: {} }];
+  const sysText = mapsMode
+    ? "You have Google Maps grounding enabled. Provide accurate real-world places, addresses, hours, and directions concisely in Markdown."
+    : "You are DeutschDeck's Meister Gandor AI tutor with live Google Search, URL Context (can read pasted links), and Python Code Execution enabled. Use Google Search for live telc B1 / Goethe exam dates, rules, Duden grammar checks, or current facts; URL Context for links; Python Code Execution for calculations. Answer cleanly in Markdown and cite sources.";
+
+  const generationConfig: Record<string, unknown> = {
+    thinkingConfig: { thinkingLevel: API_THINKING_LEVEL },
+  };
+  if (opts.schema) {
+    generationConfig.responseMimeType = "application/json";
+    generationConfig.responseJsonSchema = opts.schema;
+  }
+
+  const reqBody: Record<string, unknown> = {
+    contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
+    generationConfig,
+  };
+  if (!opts.schema) {
+    reqBody.systemInstruction = { parts: [{ text: sysText }] };
+  }
+  if (tools) {
+    reqBody.tools = tools;
+  }
+
+  const useStream = typeof opts.onEvent === "function";
+  const endpoint = useStream
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:streamGenerateContent?alt=sse`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:generateContent`;
+
+  try {
+    opts.onEvent?.({
+      event: "status",
+      phase: opts.isFallback
+        ? "Falling back to Gemini API (Helium Medium + Tools)…"
+        : "Calling Gemini API (Helium Medium + Tools)…",
+    });
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify(reqBody),
+      signal: ac.signal,
+    });
+
+    if (!res.ok) {
+      let msg = `Gemini API HTTP ${res.status}`;
+      try {
+        const rawErr = await res.text();
+        const parsed = JSON.parse(rawErr) as { error?: { message?: string } };
+        msg = parsed?.error?.message ? `Gemini API: ${parsed.error.message}` : rawErr.slice(0, 320);
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+
+    let text = "";
+    let lastPreview = "";
+    let lastQuery = "";
+    const sources: Array<{ title: string; url: string }> = [];
+    const seenUrls = new Set<string>();
+
+    const consume = (obj: {
+      candidates?: Array<{
+        groundingMetadata?: {
+          webSearchQueries?: string[];
+          groundingChunks?: Array<{ web?: { uri?: string; title?: string }; maps?: { uri?: string; title?: string } }>;
+        };
+        content?: {
+          parts?: Array<{
+            text?: string;
+            thought?: boolean;
+            executableCode?: { code?: string };
+            codeExecutionResult?: { output?: string };
+          }>;
+        };
+      }>;
+    }) => {
+      const cand = obj?.candidates?.[0];
+      const gm = cand?.groundingMetadata;
+      if (gm) {
+        const q0 = gm.webSearchQueries?.[0];
+        if (q0 && q0 !== lastQuery && useStream && opts.onEvent) {
+          lastQuery = q0;
+          opts.onEvent({ event: "status", phase: `Searching Google: ${q0.slice(0, 42)}` });
+        }
+        for (const ch of gm.groundingChunks ?? []) {
+          if (sources.length >= 12) break;
+          const src = ch?.web || ch?.maps;
+          const uri = String(src?.uri || "").trim();
+          if (!/^https?:\/\//i.test(uri) || seenUrls.has(uri)) continue;
+          seenUrls.add(uri);
+          sources.push({ title: String(src?.title || uri).slice(0, 80), url: uri });
+        }
+      }
+      const parts = cand?.content?.parts ?? [];
+      for (const p of parts) {
+        if (p?.thought === true) continue;
+        let piece = typeof p?.text === "string" ? p.text : "";
+        if (!piece && !opts.schema) {
+          if (p?.executableCode?.code) piece = `\n\`\`\`python\n${p.executableCode.code.trim()}\n\`\`\`\n`;
+          else if (p?.codeExecutionResult?.output) piece = `\n\`\`\`text\n# Output\n${p.codeExecutionResult.output.trim()}\n\`\`\`\n`;
+        }
+        if (!piece) continue;
+        if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
+        text += piece;
+        if (useStream && opts.onEvent) {
+          if (opts.schema && opts.previewFields?.length) {
+            const preview = extractPartialJsonPreview(text, opts.previewFields);
+            if (preview && preview !== lastPreview) {
+              if (preview.startsWith(lastPreview)) {
+                opts.onEvent({ event: "delta", text: preview.slice(lastPreview.length), firstTokenMs });
+              } else {
+                opts.onEvent({ event: "replace", text: preview, firstTokenMs });
+              }
+              lastPreview = preview;
+            }
+          } else {
+            opts.onEvent({ event: "delta", text: piece, firstTokenMs });
+          }
+        }
+      }
+    };
+
+    if (!useStream) {
+      consume((await res.json()) as Parameters<typeof consume>[0]);
+    } else if (res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith("data:")) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === "[DONE]") continue;
+          try { consume(JSON.parse(jsonStr) as Parameters<typeof consume>[0]); } catch { /* ignore */ }
+        }
+      }
+    }
+
+    return { text: text.trim(), sources, durationMs: Date.now() - startedAt, firstTokenMs };
+  } catch (err) {
+    if (opts.signal?.aborted) throw new Error("Request cancelled.");
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Gemini API timed out after ${Math.round(timeoutMs / 1000)}s.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (opts.signal) opts.signal.removeEventListener("abort", onParentAbort);
+  }
+}
+
+export async function runGeminiApiStructured<T>(opts: {
+  prompt: string;
+  schema: Record<string, unknown>;
+  model?: string;
+  timeoutMs?: number;
+  onEvent?: AgyStreamCallback;
+  signal?: AbortSignal;
+  previewFields?: string[];
+  isFallback?: boolean;
+}): Promise<{ data: T; conversationId: string; durationMs: number; firstTokenMs: number | null }> {
+  const out = await callGeminiApiRest({
+    prompt: opts.prompt,
+    schema: opts.schema,
+    timeoutMs: opts.timeoutMs,
+    onEvent: opts.onEvent,
+    signal: opts.signal,
+    previewFields: opts.previewFields,
+    isFallback: opts.isFallback,
   });
-
-  const text = typeof response.text === "string" ? response.text : "";
-  const data = parseJsonFromModelText(text);
+  const data = parseJsonFromModelText(out.text);
   if (data === undefined || data === null) {
     throw new Error("Gemini API returned empty structured JSON output.");
   }
-
   return {
     data: data as T,
     conversationId: "",
-    durationMs: Date.now() - startedAt,
+    durationMs: out.durationMs,
+    firstTokenMs: out.firstTokenMs,
   };
 }
 
-export const DEFAULT_AGY_MODEL = "gemini-helium-low";
+export const DEFAULT_AGY_MODEL = "gemini-helium-medium";
 const MAX_CONCURRENCY = 2;
 const DEFAULT_TIMEOUT_MS = 90_000;
 const HEALTH_CACHE_TTL_MS = 60_000;
@@ -600,18 +878,22 @@ async function execAgy(opts: {
   model?: string;
   conversationId?: string;
   timeoutMs?: number;
-}): Promise<{ parsed: AgyRawJsonOutput; durationMs: number }> {
+  onEvent?: AgyStreamCallback;
+  signal?: AbortSignal;
+  previewFields?: string[];
+}): Promise<{ parsed: AgyRawJsonOutput; durationMs: number; firstTokenMs: number | null }> {
   await acquireSlot();
   const startedAt = Date.now();
-  const model = opts.model?.trim() || DEFAULT_AGY_MODEL;
+  const model = DEFAULT_AGY_MODEL;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const useStream = typeof opts.onEvent === "function";
 
   // CRITICAL: Put -p and its prompt argument LAST! Never pass --effort none.
   const args: string[] = [
     "--model",
     model,
     "--output-format",
-    "json",
+    useStream ? "stream-json" : "json",
     "--disable-slash-commands",
     ...(opts.schema ? ["--json-schema", JSON.stringify(opts.schema)] : []),
     ...(opts.conversationId ? ["--conversation", opts.conversationId] : []),
@@ -619,58 +901,179 @@ async function execAgy(opts: {
     opts.prompt,
   ];
 
+  let firstTokenMs: number | null = null;
+  let lastPreviewSent = "";
+
   try {
-    const stdout = await new Promise<string>((resolve, reject) => {
-      const child = spawn("agy", args, {
-        shell: false,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+    if (opts.signal?.aborted) {
+      throw new Error("Request cancelled.");
+    }
+    const execOut = await new Promise<{ raw?: string; parsed?: AgyRawJsonOutput; streamText: string }>(
+      (resolve, reject) => {
+        const child = spawn("agy", args, {
+          shell: false,
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
 
-      const stdoutChunks: Buffer[] = [];
-      const stderrChunks: Buffer[] = [];
-      let settled = false;
+        const stdoutChunks: Buffer[] = [];
+        const stderrChunks: Buffer[] = [];
+        let stdoutBuf = "";
+        let streamText = "";
+        let resultObj: AgyRawJsonOutput | null = null;
+        let settled = false;
 
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        try {
-          child.kill("SIGTERM");
-        } catch {
-          // ignore
-        }
-        reject(new Error(`agy CLI timed out after ${Math.round(timeoutMs / 1000)}s.`));
-      }, timeoutMs);
+        const cleanupAbort = () => {
+          if (opts.signal && onAbort) opts.signal.removeEventListener("abort", onAbort);
+        };
+        const onAbort = opts.signal
+          ? () => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              cleanupAbort();
+              killProcessTree(child);
+              reject(new Error("Request cancelled."));
+            }
+          : null;
+        if (opts.signal && onAbort) opts.signal.addEventListener("abort", onAbort, { once: true });
 
-      child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-      child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanupAbort();
+          killProcessTree(child);
+          reject(new Error(`agy CLI timed out after ${Math.round(timeoutMs / 1000)}s.`));
+        }, timeoutMs);
 
-      child.on("error", (err: Error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(new Error(`Failed to launch agy CLI: ${err.message}`));
-      });
+        const handleStreamLine = (line: string) => {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("{")) return;
+          let evt: {
+            event?: string;
+            conversation_id?: string;
+            step_update?: {
+              conversation_id?: string;
+              step_type?: string;
+              state?: string;
+              tool_name?: string;
+              text_delta?: string;
+            };
+            result?: AgyRawJsonOutput;
+          };
+          try {
+            evt = JSON.parse(trimmed);
+          } catch {
+            return;
+          }
+          if (evt.event === "init") {
+            opts.onEvent?.({
+              event: "status",
+              phase: "Thinking…",
+              conversationId: evt.conversation_id || "",
+            });
+          } else if (evt.event === "step_update" && evt.step_update) {
+            const su = evt.step_update;
+            if (su.step_type === "tool" && su.state === "ACTIVE") {
+              opts.onEvent?.({
+                event: "status",
+                phase: formatToolPhase(su.tool_name),
+                tool: su.tool_name,
+                conversationId: su.conversation_id || "",
+              });
+            } else if (su.step_type === "agent_response" && su.text_delta) {
+              if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
+              streamText += su.text_delta;
+              if (opts.schema && opts.previewFields?.length) {
+                const st = streamText.trimStart();
+                if (st.startsWith("{") || st.startsWith("```")) {
+                  const preview = extractPartialJsonPreview(streamText, opts.previewFields);
+                  if (preview && preview !== lastPreviewSent) {
+                    if (preview.startsWith(lastPreviewSent)) {
+                      opts.onEvent?.({
+                        event: "delta",
+                        text: preview.slice(lastPreviewSent.length),
+                        firstTokenMs,
+                      });
+                    } else {
+                      opts.onEvent?.({ event: "replace", text: preview, firstTokenMs });
+                    }
+                    lastPreviewSent = preview;
+                  }
+                  return;
+                }
+              }
+              opts.onEvent?.({ event: "delta", text: su.text_delta, firstTokenMs });
+            } else if (su.step_type === "thinking" || su.step_type === "reasoning") {
+              opts.onEvent?.({ event: "status", phase: "Analyzing…" });
+            }
+          } else if (evt.event === "result" && evt.result) {
+            resultObj = evt.result;
+          }
+        };
 
-      child.on("close", (code: number | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        const out = Buffer.concat(stdoutChunks).toString("utf8");
-        const errText = Buffer.concat(stderrChunks).toString("utf8").trim();
-        if (code !== 0) {
-          reject(
-            new Error(
-              `agy CLI exited with code ${code ?? "null"}: ${errText || out.slice(0, 240)}`,
-            ),
-          );
-          return;
-        }
-        resolve(out);
-      });
-    });
+        child.stdout.on("data", (chunk: Buffer) => {
+          if (!useStream) {
+            stdoutChunks.push(chunk);
+            return;
+          }
+          stdoutBuf += chunk.toString("utf8");
+          let nl: number;
+          while ((nl = stdoutBuf.indexOf("\n")) >= 0) {
+            const line = stdoutBuf.slice(0, nl);
+            stdoutBuf = stdoutBuf.slice(nl + 1);
+            handleStreamLine(line);
+          }
+        });
+        child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
 
-    const parsed = parseAgyStdout(stdout);
+        child.on("error", (err: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanupAbort();
+          reject(new Error(`Failed to launch agy CLI: ${err.message}`));
+        });
+
+        child.on("close", (code: number | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanupAbort();
+          if (useStream) {
+            if (stdoutBuf.trim()) handleStreamLine(stdoutBuf);
+            if (resultObj) {
+              resolve({ parsed: resultObj, streamText });
+              return;
+            }
+            const errText = Buffer.concat(stderrChunks).toString("utf8").trim();
+            if (code !== 0) {
+              reject(
+                new Error(
+                  `agy CLI exited with code ${code ?? "null"}: ${errText || streamText.slice(0, 240)}`,
+                ),
+              );
+              return;
+            }
+            resolve({ parsed: { response: streamText, conversation_id: opts.conversationId }, streamText });
+            return;
+          }
+          const out = Buffer.concat(stdoutChunks).toString("utf8");
+          const errText = Buffer.concat(stderrChunks).toString("utf8").trim();
+          if (code !== 0) {
+            reject(
+              new Error(
+                `agy CLI exited with code ${code ?? "null"}: ${errText || out.slice(0, 240)}`,
+              ),
+            );
+            return;
+          }
+          resolve({ raw: out, streamText: "" });
+        });
+      },
+    );
+
+    const parsed = execOut.parsed ?? parseAgyStdout(execOut.raw ?? "");
     if (parsed.error) {
       throw new Error(parsed.error);
     }
@@ -679,7 +1082,7 @@ async function execAgy(opts: {
         ? Math.round(parsed.duration_seconds * 1000)
         : Date.now() - startedAt;
 
-    return { parsed, durationMs };
+    return { parsed, durationMs, firstTokenMs };
   } finally {
     releaseSlot();
   }
@@ -691,33 +1094,43 @@ export async function runAgyStructured<T>(opts: {
   model?: string;
   conversationId?: string;
   timeoutMs?: number;
-}): Promise<{ data: T; conversationId: string; durationMs: number }> {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (process.env.AI_PROVIDER === "gemini" && geminiKey) {
+  onEvent?: AgyStreamCallback;
+  signal?: AbortSignal;
+  previewFields?: string[];
+}): Promise<{ data: T; conversationId: string; durationMs: number; firstTokenMs: number | null }> {
+  const chosenModel = normalizeModel(opts.model);
+  const geminiAvailable = hasGeminiApiKey();
+  if ((isApiModel(chosenModel) || process.env.AI_PROVIDER === "gemini") && geminiAvailable) {
     return runGeminiApiStructured<T>({
       prompt: opts.prompt,
       schema: opts.schema,
-      model: opts.model,
       timeoutMs: opts.timeoutMs,
+      onEvent: opts.onEvent,
+      signal: opts.signal,
+      previewFields: opts.previewFields,
+      isFallback: false,
     });
   }
 
-  let execResult: { parsed: AgyRawJsonOutput; durationMs: number };
+  let execResult: { parsed: AgyRawJsonOutput; durationMs: number; firstTokenMs: number | null };
   try {
-    execResult = await execAgy(opts);
+    execResult = await execAgy({ ...opts, model: DEFAULT_AGY_MODEL });
   } catch (err) {
-    if (geminiKey && isAgyUnavailableError(err)) {
+    if (geminiAvailable && !isUserCancelError(err)) {
       return runGeminiApiStructured<T>({
         prompt: opts.prompt,
         schema: opts.schema,
-        model: opts.model,
         timeoutMs: opts.timeoutMs,
+        onEvent: opts.onEvent,
+        signal: opts.signal,
+        previewFields: opts.previewFields,
+        isFallback: true,
       });
     }
     throw err;
   }
 
-  const { parsed, durationMs } = execResult;
+  const { parsed, durationMs, firstTokenMs } = execResult;
 
   let data: unknown = parsed.structured_output;
   if (data === undefined && typeof parsed.response === "string") {
@@ -743,6 +1156,7 @@ export async function runAgyStructured<T>(opts: {
     data: data as T,
     conversationId: parsed.conversation_id ?? opts.conversationId ?? "",
     durationMs,
+    firstTokenMs,
   };
 }
 
@@ -764,14 +1178,66 @@ export async function runAgyChat(opts: {
   warm: boolean;
   model: string;
 }> {
-  await acquireSlot();
   const startedAt = Date.now();
-  const model = opts.model?.trim() || DEFAULT_AGY_MODEL;
+  const requestedModel = normalizeModel(opts.model);
   const timeoutMs = opts.timeoutMs ?? 180_000;
   const webEnabled = opts.webEnabled !== false;
   const mediaDir = ensureChatMediaDir();
   const normConv =
     opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId) ? opts.conversationId : "";
+
+  const runApiChat = async (isFallback: boolean) => {
+    const ac = new AbortController();
+    activeChatAbort = ac;
+    try {
+      const apiOut = await callGeminiApiRest({
+        prompt: opts.prompt,
+        webEnabled,
+        timeoutMs,
+        onEvent: opts.onEvent
+          ? (evt) => {
+              if (evt.event === "status" || evt.event === "delta") {
+                opts.onEvent?.({
+                  event: evt.event,
+                  phase: evt.phase,
+                  tool: evt.tool,
+                  text: evt.text,
+                  conversationId: evt.conversationId,
+                });
+              }
+            }
+          : undefined,
+        signal: ac.signal,
+        isFallback,
+      });
+      const harvested = harvestMediaAndSources(apiOut.text);
+      const mergedSources = [...harvested.sources];
+      for (const gs of apiOut.sources) {
+        if (mergedSources.length >= 12) break;
+        if (!mergedSources.some((x) => x.url === gs.url)) mergedSources.push(gs);
+      }
+      return {
+        text: harvested.text.trim(),
+        images: harvested.images,
+        sources: mergedSources,
+        conversationId: normConv,
+        durationMs: apiOut.durationMs,
+        firstTokenMs: apiOut.firstTokenMs,
+        warm: true,
+        model: API_MODEL_ID,
+      };
+    } finally {
+      if (activeChatAbort === ac) activeChatAbort = null;
+    }
+  };
+
+  if (isApiModel(requestedModel)) {
+    chatCancelled = false;
+    return runApiChat(false);
+  }
+
+  const model = DEFAULT_AGY_MODEL;
+  await acquireSlot();
 
   if (chatWorker?.busy) {
     releaseSlot();
@@ -916,6 +1382,9 @@ export async function runAgyChat(opts: {
     };
   } catch (err) {
     if (chatWorker === w) killChatWorker();
+    if (!chatCancelled && !isUserCancelError(err) && hasGeminiApiKey()) {
+      return runApiChat(true);
+    }
     throw err;
   } finally {
     w.busy = false;
@@ -929,13 +1398,26 @@ export async function runAgyText(opts: {
   conversationId?: string;
   timeoutMs?: number;
 }): Promise<{ text: string; conversationId: string; durationMs: number }> {
-  const { parsed, durationMs } = await execAgy(opts);
-  const text = typeof parsed.response === "string" ? parsed.response.trim() : "";
-  return {
-    text,
-    conversationId: parsed.conversation_id ?? opts.conversationId ?? "",
-    durationMs,
-  };
+  const chosenModel = normalizeModel(opts.model);
+  if (isApiModel(chosenModel) && hasGeminiApiKey()) {
+    const out = await callGeminiApiRest({ prompt: opts.prompt, timeoutMs: opts.timeoutMs, isFallback: false });
+    return { text: out.text, conversationId: opts.conversationId ?? "", durationMs: out.durationMs };
+  }
+  try {
+    const { parsed, durationMs } = await execAgy({ ...opts, model: DEFAULT_AGY_MODEL });
+    const text = typeof parsed.response === "string" ? parsed.response.trim() : "";
+    return {
+      text,
+      conversationId: parsed.conversation_id ?? opts.conversationId ?? "",
+      durationMs,
+    };
+  } catch (err) {
+    if (!isUserCancelError(err) && hasGeminiApiKey()) {
+      const out = await callGeminiApiRest({ prompt: opts.prompt, timeoutMs: opts.timeoutMs, isFallback: true });
+      return { text: out.text, conversationId: opts.conversationId ?? "", durationMs: out.durationMs };
+    }
+    throw err;
+  }
 }
 
 let cachedHealth: (AgyHealthStatus & { models: AgyModelOption[] }) | null = null;
@@ -998,17 +1480,16 @@ export async function checkAgyHealth(
   },
 ): Promise<AgyHealthStatus & { models: AgyModelOption[] }> {
   const now = Date.now();
-  const activeModel = options?.model || DEFAULT_AGY_MODEL;
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const forceGemini = process.env.AI_PROVIDER === "gemini" && Boolean(geminiKey);
+  const activeModel = normalizeModel(options?.model);
+  const geminiAvailable = hasGeminiApiKey();
+  const forceGemini = process.env.AI_PROVIDER === "gemini" && geminiAvailable;
 
   if (forceGemini) {
-    const cloudModel = resolveCloudGeminiModel(activeModel);
     return {
       available: true,
-      provider: "Gemini API (Server GEMINI_API_KEY)",
-      model: cloudModel,
-      selectedModel: cloudModel,
+      provider: "Gemini API Backup (Helium Medium)",
+      model: API_MODEL_ID,
+      selectedModel: API_MODEL_ID,
       latencyMs: 0,
       ttsAvailable: true,
       edgeTtsAvailable: true,
@@ -1018,32 +1499,32 @@ export async function checkAgyHealth(
       openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
       customTtsAvailable: Boolean(options?.hasCustomTtsUrl),
       checkedAt: new Date().toISOString(),
-      models: CLOUD_GEMINI_MODELS,
+      models: AGY_MODELS,
     };
   }
 
   if (!forceRefresh && cachedHealth && now - cachedHealthAt < HEALTH_CACHE_TTL_MS) {
-    if (!cachedHealth.available && geminiKey) {
-      const cloudModel = resolveCloudGeminiModel(activeModel);
+    if (!cachedHealth.available && geminiAvailable) {
       return {
         ...cachedHealth,
         available: true,
-        provider: "Gemini API (Server GEMINI_API_KEY)",
-        model: cloudModel,
-        selectedModel: cloudModel,
+        provider: "Gemini API Backup (Helium Medium)",
+        model: API_MODEL_ID,
+        selectedModel: activeModel,
         geminiTtsAvailable: true,
         fishTtsAvailable: Boolean(options?.hasFishKey),
         elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
         openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
         customTtsAvailable: Boolean(options?.hasCustomTtsUrl),
         error: undefined,
-        models: CLOUD_GEMINI_MODELS,
+        models: AGY_MODELS,
       };
     }
     return {
       ...cachedHealth,
       model: activeModel,
       selectedModel: activeModel,
+      models: AGY_MODELS,
       geminiTtsAvailable: Boolean(options?.hasGeminiKey),
       fishTtsAvailable: Boolean(options?.hasFishKey),
       elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
@@ -1057,13 +1538,12 @@ export async function checkAgyHealth(
 
   const versionResult = await probeAgyVersion();
 
-  if (!versionResult.ok && geminiKey) {
-    const cloudModel = resolveCloudGeminiModel(activeModel);
+  if (!versionResult.ok && geminiAvailable) {
     const status: AgyHealthStatus & { models: AgyModelOption[] } = {
       available: true,
-      provider: "Gemini API (Server GEMINI_API_KEY)",
-      model: cloudModel,
-      selectedModel: cloudModel,
+      provider: "Gemini API Backup (Helium Medium)",
+      model: API_MODEL_ID,
+      selectedModel: activeModel,
       latencyMs: Date.now() - startedAt,
       ttsAvailable: true,
       edgeTtsAvailable: true,
@@ -1073,7 +1553,7 @@ export async function checkAgyHealth(
       openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
       customTtsAvailable: Boolean(options?.hasCustomTtsUrl),
       checkedAt,
-      models: CLOUD_GEMINI_MODELS,
+      models: AGY_MODELS,
     };
     cachedHealth = status;
     cachedHealthAt = now;

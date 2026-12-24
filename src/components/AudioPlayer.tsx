@@ -278,7 +278,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           setIsLoading(false);
           setIsPlaying(false);
           setErrorMsg(
-            "Audio stream is warming up or offline. Check that the local server is running and test Voice Forge in Settings.",
+            "Offline audio clip missing for this item. Please update to the latest APK bundle with all 130 clips.",
           );
         }}
       />

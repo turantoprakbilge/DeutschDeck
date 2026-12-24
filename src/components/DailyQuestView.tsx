@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { EdgeVoiceTier, MistakeExplanation, TtsProvider } from "../../shared/types.ts";
 import {
+  aiStreamApi,
   api,
   formatModelShortLabel,
   type DailyQuestAnswerResponse,
@@ -52,6 +53,8 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
   const [feedback, setFeedback] = useState<Record<string, DailyQuestAnswerResponse>>({});
   const [explanations, setExplanations] = useState<Record<string, MistakeExplanation>>({});
   const [coachLoading, setCoachLoading] = useState<string | null>(null);
+  const [coachStreamText, setCoachStreamText] = useState("");
+  const [coachStreamPhase, setCoachStreamPhase] = useState("");
   const [coachError, setCoachError] = useState<string | null>(null);
 
   const itemStartedAtRef = useRef<number>(Date.now());
@@ -178,12 +181,20 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
     if (!currentItem) return;
     const q = currentItem.question;
     setCoachLoading(q.id);
+    setCoachStreamText("");
+    setCoachStreamPhase("Sprachmeister thinking…");
     setCoachError(null);
     try {
-      const expl = await api.explainMistake({
-        questionId: q.id,
-        userAnswer: answers[q.id] ?? "",
-      });
+      const expl = await aiStreamApi.explainMistake(
+        {
+          questionId: q.id,
+          userAnswer: answers[q.id] ?? "",
+        },
+        {
+          onStatus: (p) => setCoachStreamPhase(p),
+          onText: (t) => setCoachStreamText(t),
+        },
+      );
       setExplanations((prev) => ({ ...prev, [q.id]: expl }));
     } catch (err) {
       setCoachError(
@@ -193,6 +204,8 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
       );
     } finally {
       setCoachLoading(null);
+      setCoachStreamText("");
+      setCoachStreamPhase("");
     }
   };
 
@@ -543,6 +556,18 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                   </div>
                 )}
 
+                {coachLoading === currentItem.question.id && (
+                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                    </div>
+                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
+                      {coachStreamText || coachStreamPhase || "Thinking…"}
+                      {coachStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+                    </p>
+                  </div>
+                )}
+
                 {coachError && (
                   <p style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}>{coachError}</p>
                 )}
@@ -718,6 +743,18 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                       )}
                       Sprachmeister fragen ({modelLabel})
                     </button>
+                  </div>
+                )}
+
+                {coachLoading === currentItem.question.id && (
+                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                    </div>
+                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
+                      {coachStreamText || coachStreamPhase || "Thinking…"}
+                      {coachStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+                    </p>
                   </div>
                 )}
 

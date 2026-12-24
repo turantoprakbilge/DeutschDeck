@@ -17,7 +17,7 @@ import type {
   SectionBlock,
   TtsProvider,
 } from "../../shared/types.ts";
-import { api, formatModelShortLabel } from "../lib/api.ts";
+import { aiStreamApi, api, formatModelShortLabel } from "../lib/api.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
@@ -103,6 +103,8 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [aiExplanations, setAiExplanations] = useState<Record<string, MistakeExplanation>>({});
   const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+  const [aiStreamText, setAiStreamText] = useState("");
+  const [aiStreamPhase, setAiStreamPhase] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const modelLabel = formatModelShortLabel(activeModel);
@@ -179,12 +181,20 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
     if (!current) return;
     const q = current.question;
     setAiLoadingId(q.id);
+    setAiStreamText("");
+    setAiStreamPhase("Sprachmeister thinking…");
     setAiError(null);
     try {
-      const expl = await api.explainMistake({
-        questionId: q.id,
-        userAnswer: answers[q.id] ?? "",
-      });
+      const expl = await aiStreamApi.explainMistake(
+        {
+          questionId: q.id,
+          userAnswer: answers[q.id] ?? "",
+        },
+        {
+          onStatus: (p) => setAiStreamPhase(p),
+          onText: (t) => setAiStreamText(t),
+        },
+      );
       setAiExplanations((prev) => ({ ...prev, [q.id]: expl }));
     } catch (err) {
       setAiError(
@@ -194,6 +204,8 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
       );
     } finally {
       setAiLoadingId(null);
+      setAiStreamText("");
+      setAiStreamPhase("");
     }
   };
 
@@ -451,6 +463,18 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                       )}
                       Sprachmeister fragen ({modelLabel})
                     </button>
+                  </div>
+                )}
+
+                {aiLoadingId === current.question.id && (
+                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                    </div>
+                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
+                      {aiStreamText || aiStreamPhase || "Thinking…"}
+                      {aiStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+                    </p>
                   </div>
                 )}
 

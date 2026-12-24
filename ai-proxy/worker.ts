@@ -7,13 +7,11 @@ const DEFAULT_ALLOWED_ORIGINS =
   "https://turantoprakbilge.github.io,http://localhost:5173,http://127.0.0.1:3847";
 
 const ALLOWED_MODELS = new Set<string>([
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-flash-latest",
-  "gemini-2.5-pro",
+  "gemini-4-helium",
 ]);
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-4-helium";
+const API_THINKING_LEVEL = "medium";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_PROMPT_LENGTH = 24_000;
 const RATE_LIMIT_MAX = 30;
@@ -155,7 +153,8 @@ export default {
       );
     }
 
-    if (request.method === "POST" && url.pathname === "/api/gemini/structured") {
+    if (request.method === "POST" && (url.pathname === "/api/gemini/structured" || url.pathname === "/api/gemini/structured-stream")) {
+      const wantsStream = url.pathname === "/api/gemini/structured-stream";
       if (origin && !allowedOrigins.has(origin)) {
         return jsonResponse({ error: "Origin not allowed." }, 403, origin, allowedOrigins);
       }
@@ -247,12 +246,54 @@ export default {
         );
       }
 
-      const model =
-        typeof requestedModel === "string" && ALLOWED_MODELS.has(requestedModel.trim())
-          ? requestedModel.trim()
-          : DEFAULT_MODEL;
+      const model = DEFAULT_MODEL;
 
       const startedAt = Date.now();
+      if (wantsStream) {
+        const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model,
+        )}:streamGenerateContent?alt=sse`;
+        let upstreamRes: Response;
+        try {
+          upstreamRes = await fetch(upstreamUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              tools: [{ google_search: {} }, { url_context: {} }, { code_execution: {} }],
+              generationConfig: {
+                thinkingConfig: { thinkingLevel: API_THINKING_LEVEL },
+                responseMimeType: "application/json",
+                responseJsonSchema: schema,
+              },
+            }),
+          });
+        } catch {
+          return jsonResponse(
+            { error: "Failed to reach Gemini API upstream." },
+            502,
+            origin,
+            allowedOrigins,
+          );
+        }
+        if (!upstreamRes.ok || !upstreamRes.body) {
+          const upstreamData = (await upstreamRes.json().catch(() => ({}))) as GeminiGenerateContentResponse;
+          const message = upstreamData.error?.message || `Gemini API returned HTTP ${upstreamRes.status}.`;
+          return jsonResponse(
+            { error: message },
+            upstreamRes.status >= 400 && upstreamRes.status < 600 ? upstreamRes.status : 502,
+            origin,
+            allowedOrigins,
+          );
+        }
+        const headers = buildCorsHeaders(origin, allowedOrigins);
+        headers.set("Content-Type", "text/event-stream; charset=utf-8");
+        headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
+        return new Response(upstreamRes.body, { status: 200, headers });
+      }
       const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model,
       )}:generateContent`;
@@ -267,7 +308,9 @@ export default {
           },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ google_search: {} }, { url_context: {} }, { code_execution: {} }],
             generationConfig: {
+              thinkingConfig: { thinkingLevel: API_THINKING_LEVEL },
               responseMimeType: "application/json",
               responseJsonSchema: schema,
             },
@@ -293,17 +336,26 @@ export default {
         );
       }
 
-      const parts = upstreamData.candidates?.[0]?.content?.parts ?? [];
+      const cand = upstreamData.candidates?.[0];
+      const parts = cand?.content?.parts ?? [];
       const text = parts
+        .filter((part) => (part as { thought?: boolean }).thought !== true)
         .map((part) => (typeof part.text === "string" ? part.text : ""))
         .join("")
         .trim();
+      const gmChunks = (cand as { groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } } | undefined)?.groundingMetadata?.groundingChunks ?? [];
+      const sources = gmChunks
+        .map((ch) => ch?.web)
+        .filter((w): w is { uri: string; title?: string } => Boolean(w?.uri && /^https?:\/\//i.test(w.uri)))
+        .slice(0, 10)
+        .map((w) => ({ title: w.title || w.uri, url: w.uri }));
 
       try {
         const data = parseJsonFromCandidateText(text);
         return jsonResponse(
           {
             data,
+            sources,
             model,
             durationMs: Date.now() - startedAt,
           },

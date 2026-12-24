@@ -499,7 +499,7 @@ export const App: React.FC = () => {
 
             <button
               type="button"
-              className="btn btn-ghost btn-icon"
+              className="btn btn-ghost btn-icon dd-ambient-btn"
               onClick={() => openAmbient(false)}
               aria-label="Open OLED Ambient Screen-Deck"
               title={`Ambient / OLED Ekran Koruyucu (Oto: ${ambientConfig.idleEnabled ? `${ambientConfig.idleMinutes} dk` : "Kapalı"} · Ctrl+Shift+A)`}

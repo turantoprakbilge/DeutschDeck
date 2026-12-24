@@ -1,5 +1,5 @@
 ﻿param(
-    [switch]$StartMenu
+    [switch]$NoStartMenu
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +16,7 @@ $Targets = @()
 $Desktop = [Environment]::GetFolderPath('Desktop')
 $Targets += (Join-Path $Desktop 'DeutschDeck.lnk')
 
-if ($StartMenu) {
+if (-not $NoStartMenu) {
     $Programs = [Environment]::GetFolderPath('Programs')
     $Targets += (Join-Path $Programs 'DeutschDeck.lnk')
 }

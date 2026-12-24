@@ -1,0 +1,8 @@
+DeutschDeck is a free, ad-free, open-source independent practice studio for German B1 exams (not affiliated with telc gGmbH).
+
+Features:
+- All 5 exam sections: Lesen (Reading), Hören (Listening), Sprachbausteine, Schreiben (Writing), and Sprechen (Speaking)
+- Bundled prerecorded D-A-CH German neural audio — works completely offline
+- Full 300-point timed mock exams with instant scoring and review
+- Spaced-repetition mistake ledger and 274+ interactive flashcards, grammar traps, and sentence drills
+- PAPER & CARBON themes with local-first privacy and zero tracking

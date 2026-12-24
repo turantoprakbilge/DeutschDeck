@@ -1,0 +1,1 @@
+Initial signed Android release (v1.0.0) with bundled offline German B1 audio, 300-point mock exams, spaced-repetition mistake ledger, and PAPER/CARBON themes.

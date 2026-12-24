@@ -1,0 +1,104 @@
+name: Build macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach macOS assets (e.g. v1.0.1)."
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies & build web UI
+        run: |
+          npm ci
+          npm run build
+
+      - name: Bundle server with esbuild (zero runtime node_modules)
+        run: |
+          mkdir -p dist-server
+          npx --yes esbuild@0.25.0 server/index.ts --bundle --platform=node --format=cjs --target=node22 --outfile=dist-server/index.cjs --external:node:sqlite
+
+      - name: Install Electron runtime (no lockfile change)
+        run: npm install --no-save --legacy-peer-deps electron@39
+
+      - name: Generate Retina .icns icon
+        run: |
+          mkdir -p build/icon.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz public/icon-512.png --out build/icon.iconset/icon_${sz}x${sz}.png >/dev/null
+            sz2=$((sz * 2))
+            if [ $sz2 -le 1024 ]; then
+              sips -z $sz2 $sz2 public/icon-512.png --out build/icon.iconset/icon_${sz}x${sz}@2x.png >/dev/null
+            fi
+          done
+          iconutil -c icns build/icon.iconset -o build/icon.icns
+          rm -rf build/icon.iconset
+
+      - name: Verify embedded node:sqlite works in Electron
+        run: |
+          ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(':memory:'); console.log('NODE_SQLITE_OK', process.versions.node);"
+
+      - name: Build macOS DMG & ZIP (arm64 + x64)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx --yes electron-builder@26.0.12 --mac --config electron-builder.yml --publish never
+
+      - name: Verify codesign & smoke test arm64 app
+        run: |
+          APP="release-mac/mac-arm64/DeutschDeck.app"
+          codesign --verify --deep --strict "$APP"
+          "$APP/Contents/MacOS/DeutschDeck" --smoke-test
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-mac
+          shasum -a 256 DeutschDeck-*.dmg DeutschDeck-*.zip > DeutschDeck-mac-SHA256SUMS.txt
+          cat DeutschDeck-mac-SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deutschdeck-macos
+          path: |
+            release-mac/DeutschDeck-*.dmg
+            release-mac/DeutschDeck-*.zip
+            release-mac/DeutschDeck-mac-SHA256SUMS.txt
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${{ github.ref_name }}"
+            else
+              TAG="v${VERSION}"
+            fi
+          fi
+          FILES=$(ls release-mac/DeutschDeck-*.dmg release-mac/DeutschDeck-*.zip release-mac/DeutschDeck-mac-SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES --title "DeutschDeck $TAG (Android + macOS)" --notes "macOS Apple Silicon (arm64) & Intel (x64) ad-hoc signed builds. On first launch: right-click -> Open, or run \`xattr -cr /Applications/DeutschDeck.app\`." --latest
+          fi

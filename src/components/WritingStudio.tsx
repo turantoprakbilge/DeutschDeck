@@ -16,6 +16,7 @@ import type {
 import { aiStreamApi, api, countWords, formatModelShortLabel } from "../lib/api.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 
 interface WritingStudioProps {
   prompts: WritingPrompt[];
@@ -332,9 +333,14 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
           <div className="row" style={{ gap: "0.45rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
             <Loader2 size={14} className="spin" /> Live Grading Feedback ({modelLabel})
           </div>
-          <div style={{ whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.55, maxHeight: 280, overflowY: "auto" }}>
-            {gradeStreamText || gradeStreamPhase || "Grading…"}
-            {gradeStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
+          <div style={{ maxHeight: 280, overflowY: "auto" }}>
+            {gradeStreamText ? (
+              <StreamingMarkdown text={gradeStreamText} isStreaming />
+            ) : (
+              <span style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                {gradeStreamPhase || "Grading…"}
+              </span>
+            )}
           </div>
         </section>
       )}

@@ -21,6 +21,7 @@ import { aiStreamApi, api, formatModelShortLabel } from "../lib/api.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 
 export interface RunnerQuestionItem {
   question: BaseQuestion;
@@ -471,10 +472,13 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
-                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
-                      {aiStreamText || aiStreamPhase || "Thinking…"}
-                      {aiStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
-                    </p>
+                    {aiStreamText ? (
+                      <StreamingMarkdown text={aiStreamText} isStreaming compact />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                        {aiStreamPhase || "Thinking…"}
+                      </p>
+                    )}
                   </div>
                 )}
 

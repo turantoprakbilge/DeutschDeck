@@ -21,6 +21,7 @@ import { aiStreamApi, api, formatModelShortLabel, type DashboardResponse, type Q
 import { assetUrl } from "../lib/assets.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 import type { RunnerQuestionItem } from "./PracticeRunnerModal.tsx";
 
@@ -365,10 +366,15 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
             <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
               <Loader2 size={13} className="spin" /> Live output ({modelLabel})
             </div>
-            <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5, maxHeight: 200, overflowY: "auto" }}>
-              {forgeStreamText || forgeStreamPhase || "Forging…"}
-              {forgeStreamText && <span style={{ color: "var(--accent-gold)", marginLeft: 2 }}>▍</span>}
-            </p>
+            <div style={{ maxHeight: 200, overflowY: "auto" }}>
+              {forgeStreamText ? (
+                <StreamingMarkdown text={forgeStreamText} isStreaming compact />
+              ) : (
+                <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                  {forgeStreamPhase || "Forging…"}
+                </p>
+              )}
+            </div>
           </div>
         )}
 

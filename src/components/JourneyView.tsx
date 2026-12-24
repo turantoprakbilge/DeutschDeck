@@ -26,6 +26,8 @@ import {
 import { NEUTRAL_MODULES, useThemeStyle } from "../lib/themeStyle.tsx";
 import { MiddleEarthMap } from "./MiddleEarthMap.tsx";
 import { ActivityChronicle } from "./ActivityChronicle.tsx";
+import { ReadinessOrbital } from "./ReadinessOrbital.tsx";
+import { QuickSparkCard } from "./QuickSparkCard.tsx";
 import { BeaconFlame } from "./Icons.tsx";
 import { CHARACTER_META, FellowshipCompanion, type CompanionCharacter } from "./FellowshipCompanion.tsx";
 
@@ -285,120 +287,25 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           </div>
         </section>
 
-        {/* telc B1 Readiness Gauge */}
-        <section className="card card-elevated stack" aria-labelledby="readiness-heading">
-          <div className="row-between">
-            <div>
-              <p className="card-kicker" style={{ marginBottom: 0 }}>
-                {dashboard.latestResult ? "Latest Mock Result" : "Estimated Readiness"}
-              </p>
-              <h2 id="readiness-heading" className="card-title">
-                telc B1 Gauge
-              </h2>
-            </div>
-            <Target size={24} style={{ color: "var(--accent-gold)" }} aria-hidden="true" />
-          </div>
-
-          <div className="row-between" style={{ alignItems: "baseline" }}>
-            <div>
-              <span className="mono" style={{ fontSize: "2.4rem", fontWeight: 800, color: "var(--ink)" }}>
-                {totalEstimate}
-              </span>
-              <span className="mono" style={{ color: "var(--ink-subtle)", fontSize: "var(--text-lg)", fontWeight: 600 }}>
-                {" "}
-                / 300
-              </span>
-            </div>
-            <span
-              className={`badge ${
-                writtenMastery >= TELC_PASS_THRESHOLDS.written &&
-                oralMastery >= TELC_PASS_THRESHOLDS.oral
-                  ? "badge-success"
-                  : "badge-gold"
-              }`}
-            >
-              {dashboard.latestResult?.praedikat ?? (totalPct >= 60 ? "On pass track" : "Building foundation")}
-            </span>
-          </div>
-
-          <div className="stack-sm">
-            <div className="stack-sm" style={{ gap: "0.28rem" }}>
-              <div className="row-between" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
-                <span>Written (Pass ≥ 135)</span>
-                <span className="mono">
-                  {writtenMastery} / 225 ({writtenPct}%)
-                </span>
-              </div>
-              <div className="progress-track">
-                <div
-                  className={`progress-fill ${writtenPct >= 60 ? "progress-fill-success" : "progress-fill-gold"}`}
-                  style={{ width: `${writtenPct}%` }}
-                />
-                <span className="progress-marker" style={{ left: "60%" }} title="60% Written Gate (135/225)" />
-              </div>
-            </div>
-
-            <div className="stack-sm" style={{ gap: "0.28rem" }}>
-              <div className="row-between" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
-                <span>Oral (Pass ≥ 45)</span>
-                <span className="mono">
-                  {oralMastery} / 75 ({oralPct}%)
-                </span>
-              </div>
-              <div className="progress-track">
-                <div
-                  className={`progress-fill ${oralPct >= 60 ? "progress-fill-success" : "progress-fill-gold"}`}
-                  style={{ width: `${oralPct}%` }}
-                />
-                <span className="progress-marker" style={{ left: "60%" }} title="60% Oral Gate (45/75)" />
-              </div>
-            </div>
-          </div>
-
-          <div className="row" style={{ gap: "0.5rem" }}>
-            <span className="badge mono">
-              {dashboard.completedMockExams} / {totalMockExams} mocks completed
-            </span>
-            {dashboard.daysUntilExam !== null && (
-              <span className="badge badge-sky mono">
-                {dashboard.daysUntilExam >= 0 ? `${dashboard.daysUntilExam}d left` : "Exam completed"}
-              </span>
-            )}
-          </div>
-
-          {/* Quick Jump Shortcuts */}
-          <div className="row" style={{ gap: "0.45rem", marginTop: "auto", paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onNavigate("studio", { studioTab: "hoeren" })}
-            >
-              HD Hören
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onNavigate("studio", { studioTab: "schreiben" })}
-            >
-              Schreiben
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onNavigate("studio", { studioTab: "sprechen" })}
-            >
-              Sprechen
-            </button>
-            <button
-              type="button"
-              className="btn btn-gold btn-sm"
-              onClick={() => onNavigate("cheatsheet")}
-            >
-              B1 Cheat Sheet
-            </button>
-          </div>
-        </section>
+        {/* Dual-Gate telc B1 Readiness Observatory */}
+        <ReadinessOrbital
+          writtenMastery={writtenMastery}
+          oralMastery={oralMastery}
+          masteryBySubtest={dashboard.masteryBySubtest}
+          daysUntilExam={dashboard.daysUntilExam}
+          completedMockExams={dashboard.completedMockExams}
+          totalMockExams={totalMockExams}
+          latestPraedikat={dashboard.latestResult?.praedikat}
+          isStandard={isStandard}
+          onNavigate={onNavigate}
+        />
       </div>
+
+      {/* 3D Tactile B1 Redemittel & Grammar Flashcard */}
+      <QuickSparkCard
+        weakestGrammarTags={dashboard.weakestGrammarTags.map((w) => w.tag)}
+        onOpenGrammar={() => onNavigate("studio", { studioTab: "sprachbausteine" })}
+      />
 
       {/* Interactive Shortcut Strip */}
       <section aria-label={isStandard ? "Practice Shortcuts" : "Fellowship Studio Shortcuts"} className="stack-sm">

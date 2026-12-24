@@ -126,18 +126,20 @@ let chatWorker: ChatWorker | null = null;
 
 function killProcessTree(child: ReturnType<typeof spawn>): void {
   if (!child?.pid) return;
-  try {
-    const tk = spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], {
-      shell: false,
-      windowsHide: true,
-      stdio: "ignore",
-    });
-    tk.on("error", () => {
-      try { child.kill("SIGTERM"); } catch { /* ignore */ }
-    });
-  } catch {
-    try { child.kill("SIGTERM"); } catch { /* ignore */ }
+  if (process.platform === "win32") {
+    try {
+      const tk = spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], {
+        shell: false,
+        windowsHide: true,
+        stdio: "ignore",
+      });
+      tk.on("error", () => {
+        try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      });
+      return;
+    } catch { /* fall through */ }
   }
+  try { child.kill("SIGTERM"); } catch { /* ignore */ }
 }
 
 function formatToolPhase(toolName?: string): string {

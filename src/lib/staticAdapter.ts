@@ -29,6 +29,13 @@ import {
   scoreObjectiveSubtest,
   scoreWritingGrades,
 } from "../../shared/telcScoring.ts";
+import {
+  buildProxyHeaders,
+  isHardwareVault,
+  isOpenAiGatewayUrl,
+  readVaultSecret,
+  writeVaultSecret,
+} from "./secureVault.ts";
 import type {
   AudioClip,
   BaseQuestion,
@@ -160,6 +167,7 @@ interface StoredDailyQuestState {
 interface StaticSettingsState {
   aiModel: string;
   aiProxyUrl: string;
+  aiProxyToken: string;
   geminiApiKey: string;
   geminiTtsModel: GeminiTtsModel;
   fishApiKey: string;
@@ -278,6 +286,7 @@ function createDefaultState(): StaticState {
     settings: {
       aiModel: DEFAULT_CLOUD_MODEL,
       aiProxyUrl: envProxy,
+      aiProxyToken: "",
       geminiApiKey: "",
       geminiTtsModel: "gemini-3.8-flash-tts",
       fishApiKey: "",
@@ -313,7 +322,17 @@ const SAVE_DEBOUNCE_MS = 250;
 function writeStateToStorage(state: StaticState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(state));
+    const toPersist = isHardwareVault()
+      ? {
+          ...state,
+          settings: {
+            ...state.settings,
+            aiProxyToken: "",
+            geminiApiKey: "",
+          },
+        }
+      : state;
+    window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(toPersist));
   } catch {
     // Storage quota full or disabled; keep in memory
   }
@@ -371,6 +390,8 @@ function loadState(): StaticState {
       settings: {
         ...defaults.settings,
         ...(parsed.settings ?? {}),
+        aiProxyToken: readVaultSecret("dd_ai_proxy_token", parsed.settings?.aiProxyToken || ""),
+        geminiApiKey: readVaultSecret("dd_gemini_api_key", parsed.settings?.geminiApiKey || ""),
         aiModel:
           parsed.settings?.aiModel &&
           CLOUD_AI_MODELS.some((m) => m.id === parsed.settings?.aiModel)
@@ -432,6 +453,7 @@ function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
   return {
     agyModel: s.aiModel || DEFAULT_CLOUD_MODEL,
     aiProxyUrl: effectiveProxy,
+    hasProxyToken: Boolean((s.aiProxyToken || "").trim()),
     edgeVoiceTier: s.edgeVoiceTier || "natural_distinct",
     geminiTtsModel: s.geminiTtsModel || "gemini-3.8-flash-tts",
     fishTtsModel: s.fishTtsModel || "s3-pro-free",
@@ -757,9 +779,58 @@ async function callCloudStructuredJson<T>(options: {
 
   try {
     if (proxyUrl) {
+      const proxyToken = (state.settings.aiProxyToken || "").trim();
+      if (isOpenAiGatewayUrl(proxyUrl)) {
+        const schemaHint = JSON.stringify(options.schema);
+        const res = await fetch(`${proxyUrl}/chat/completions`, {
+          method: "POST",
+          headers: buildProxyHeaders(proxyToken),
+          body: JSON.stringify({
+            model: "gemini/gemini-helium",
+            stream: false,
+            temperature: 0.2,
+            messages: [
+              {
+                role: "system",
+                content: `Return ONLY valid raw JSON matching this schema (no markdown fences, no commentary): ${schemaHint}`,
+              },
+              { role: "user", content: options.prompt },
+            ],
+          }),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new ApiError(`AI gateway request failed (${res.status})`, res.status);
+        }
+        const json = (await res.json()) as {
+          model?: string;
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = String(json?.choices?.[0]?.message?.content || "").trim();
+        const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(raw);
+        const candidate = fence ? fence[1].trim() : raw;
+        let parsedData: T;
+        try {
+          parsedData = JSON.parse(candidate) as T;
+        } catch {
+          const sIdx = candidate.indexOf("{");
+          const eIdx = candidate.lastIndexOf("}");
+          if (sIdx >= 0 && eIdx > sIdx) {
+            parsedData = JSON.parse(candidate.slice(sIdx, eIdx + 1)) as T;
+          } else {
+            throw new ApiError("AI gateway returned invalid JSON.", 502);
+          }
+        }
+        return {
+          data: parsedData,
+          model: json.model || model,
+          durationMs: Date.now() - started,
+        };
+      }
+
       const res = await fetch(`${proxyUrl}/api/gemini/structured`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildProxyHeaders(proxyToken),
         body: JSON.stringify({
           prompt: options.prompt,
           schema: options.schema,
@@ -1264,8 +1335,11 @@ export const staticApi = {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 5000);
       try {
-        const res = await fetch(`${proxyUrl}/api/health`, {
+        const isGw = isOpenAiGatewayUrl(proxyUrl);
+        const healthUrl = isGw ? `${proxyUrl}/models` : `${proxyUrl}/api/health`;
+        const res = await fetch(healthUrl, {
           method: "GET",
+          headers: isGw ? buildProxyHeaders(state.settings.aiProxyToken) : undefined,
           signal: controller.signal,
         });
         const latencyMs = Date.now() - started;
@@ -1615,7 +1689,14 @@ Liefere:
 
     if (patch.agyModel !== undefined) state.settings.aiModel = patch.agyModel;
     if (patch.aiProxyUrl !== undefined) state.settings.aiProxyUrl = patch.aiProxyUrl.trim();
-    if (patch.geminiApiKey !== undefined) state.settings.geminiApiKey = patch.geminiApiKey.trim();
+    if (patch.aiProxyToken !== undefined) {
+      state.settings.aiProxyToken = patch.aiProxyToken.trim();
+      writeVaultSecret("dd_ai_proxy_token", state.settings.aiProxyToken);
+    }
+    if (patch.geminiApiKey !== undefined) {
+      state.settings.geminiApiKey = patch.geminiApiKey.trim();
+      writeVaultSecret("dd_gemini_api_key", state.settings.geminiApiKey);
+    }
     if (patch.geminiTtsModel !== undefined) state.settings.geminiTtsModel = patch.geminiTtsModel;
     if (patch.fishApiKey !== undefined) state.settings.fishApiKey = patch.fishApiKey.trim();
     if (patch.fishTtsModel !== undefined) state.settings.fishTtsModel = patch.fishTtsModel;
@@ -1645,6 +1726,7 @@ Liefere:
       settings: {
         ...state.settings,
         // Keep keys blank in exported backups unless intentionally re-added
+        aiProxyToken: "",
         geminiApiKey: "",
         fishApiKey: "",
         elevenlabsApiKey: "",
@@ -1670,6 +1752,7 @@ Liefere:
         ...defaults.settings,
         ...current.settings,
         ...(raw.settings ?? {}),
+        aiProxyToken: current.settings.aiProxyToken,
         geminiApiKey: current.settings.geminiApiKey,
         elevenlabsApiKey: current.settings.elevenlabsApiKey,
         openaiApiKey: current.settings.openaiApiKey,

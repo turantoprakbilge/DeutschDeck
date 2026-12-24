@@ -1010,6 +1010,7 @@ function createCompressionMiddleware(): express.RequestHandler {
   });
 
   const initSse = (res: Response) => {
+    res.socket?.setNoDelay?.(true);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.setHeader("Connection", "keep-alive");
@@ -2299,6 +2300,7 @@ function createCompressionMiddleware(): express.RequestHandler {
   });
 
   app.post("/api/ai/ask-mentor-stream", async (req, res) => {
+    res.socket?.setNoDelay?.(true);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.setHeader("Connection", "keep-alive");
@@ -3690,7 +3692,9 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
   // Static SPA serving (production dist/)
   // -------------------------------------------------------------------------
 
-  const distDir = path.resolve(process.cwd(), "dist");
+  const distDir = process.env.DEUTSCHDECK_DIST_DIR
+    ? path.resolve(process.env.DEUTSCHDECK_DIST_DIR)
+    : path.resolve(process.cwd(), "dist");
   if (fs.existsSync(distDir)) {
     app.use(
       "/assets",

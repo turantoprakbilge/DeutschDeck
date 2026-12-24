@@ -21,6 +21,7 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { BeaconFlame } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface DailyQuestViewProps {
@@ -561,10 +562,13 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
-                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
-                      {coachStreamText || coachStreamPhase || "Thinking…"}
-                      {coachStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
-                    </p>
+                    {coachStreamText ? (
+                      <StreamingMarkdown text={coachStreamText} isStreaming compact />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                        {coachStreamPhase || "Thinking…"}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -751,10 +755,13 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
-                    <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5 }}>
-                      {coachStreamText || coachStreamPhase || "Thinking…"}
-                      {coachStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
-                    </p>
+                    {coachStreamText ? (
+                      <StreamingMarkdown text={coachStreamText} isStreaming compact />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                        {coachStreamPhase || "Thinking…"}
+                      </p>
+                    )}
                   </div>
                 )}
 

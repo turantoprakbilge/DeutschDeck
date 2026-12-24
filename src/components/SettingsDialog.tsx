@@ -103,6 +103,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
   );
   const [aiProxyUrl, setAiProxyUrl] = useState(dashboard.settings?.aiProxyUrl ?? "");
+  const [aiProxyToken, setAiProxyToken] = useState("");
 
   const [geminiKey, setGeminiKey] = useState("");
   const [geminiTtsModel, setGeminiTtsModel] = useState<GeminiTtsModel>(
@@ -165,6 +166,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
       );
       setAiProxyUrl(dashboard.settings?.aiProxyUrl ?? "");
+      setAiProxyToken("");
       setCustomTtsUrl(dashboard.settings?.customTtsUrl ?? "");
       setCustomTtsModel(dashboard.settings?.customTtsModel ?? "kokoro");
       setCustomTtsVoice(dashboard.settings?.customTtsVoice ?? "dm_bernd");
@@ -208,6 +210,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         defaultVoice,
         agyModel: agyModel === "gemini-api:gemini-4-helium-medium" ? agyModel : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
         ...(IS_STATIC_MODE ? { aiProxyUrl: aiProxyUrl.trim() } : {}),
+        ...(aiProxyToken.trim() ? { aiProxyToken: aiProxyToken.trim() } : {}),
         ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
         ...(fishKey.trim() ? { fishApiKey: fishKey.trim() } : {}),
         ...(elevenlabsKey.trim() ? { elevenlabsApiKey: elevenlabsKey.trim() } : {}),
@@ -240,6 +243,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         await api.patchProfile({
           agyModel: "gemini-api:gemini-4-helium-medium",
           aiProxyUrl: aiProxyUrl.trim(),
+          ...(aiProxyToken.trim() ? { aiProxyToken: aiProxyToken.trim() } : {}),
           ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
         });
       }
@@ -486,10 +490,27 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   className="input"
                   value={aiProxyUrl}
                   onChange={(e) => setAiProxyUrl(e.target.value)}
-                  placeholder="https://deutschdeck-ai.<account>.workers.dev"
+                  placeholder="https://toprak.tail4c4803.ts.net:8443/v1"
                 />
                 <span style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
-                  Connect your deployed Cloudflare Worker / Render proxy holding your GEMINI_API_KEY so visitors get AI out of the box.
+                  Connect your private Tailscale Toprak AI Server (ending in /v1) or a Cloudflare Worker proxy.
+                </span>
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="set-ai-proxy-token">
+                  Proxy Bearer Token (AI_SERVER_API_KEY)
+                </label>
+                <input
+                  id="set-ai-proxy-token"
+                  type="password"
+                  className="input"
+                  value={aiProxyToken}
+                  onChange={(e) => setAiProxyToken(e.target.value)}
+                  placeholder={dashboard.settings?.hasProxyToken ? "•••••••• (Token saved securely)" : "tk_..."}
+                />
+                <span style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                  Encrypted via Android Keystore (excluded from backups) on mobile. Your real GEMINI_API_KEY stays on Windows.
                 </span>
               </div>
 

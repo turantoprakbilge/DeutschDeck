@@ -39,6 +39,7 @@ import type {
 } from "../../shared/types.ts";
 import { ApiError } from "./apiError.ts";
 import { assetUrl } from "./assets.ts";
+import { createStreamScheduler } from "./streamScheduler.ts";
 
 export { ApiError };
 
@@ -127,6 +128,7 @@ export interface RealmDetail {
 export interface DashboardSettings {
   agyModel: string;
   aiProxyUrl?: string;
+  hasProxyToken?: boolean;
   edgeVoiceTier?: EdgeVoiceTier;
   geminiTtsModel?: GeminiTtsModel;
   fishTtsModel?: FishTtsModel;
@@ -159,6 +161,7 @@ export interface ProfilePatch {
   audioPlaybackRate?: number;
   agyModel?: string;
   aiProxyUrl?: string;
+  aiProxyToken?: string;
   edgeVoiceTier?: EdgeVoiceTier;
   geminiApiKey?: string;
   geminiTtsModel?: GeminiTtsModel;
@@ -606,32 +609,42 @@ async function streamSsePost<T>(
   const dec = new TextDecoder("utf-8");
   let buf = "";
   let fullText = "";
-  let firstPainted = false;
-  let lastPaint = 0;
-  let timer = 0;
   let donePayload: T | null = null;
   let streamErr: Error | null = null;
+  const scheduler = createStreamScheduler(() => {
+    callbacks?.onText?.(fullText);
+  }, 35);
 
-  const scheduleText = () => {
-    const paint = () => {
-      timer = 0;
-      lastPaint = performance.now();
-      callbacks?.onText?.(fullText);
-    };
-    if (!firstPainted) {
-      firstPainted = true;
-      paint();
+  const processChunk = (chunk: string) => {
+    let evt = "message";
+    const dataLines: string[] = [];
+    for (const line of chunk.split(/\r?\n/)) {
+      if (line.startsWith("event:")) evt = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    let obj: Record<string, unknown>;
+    try {
+      obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+    } catch {
       return;
     }
-    const wait = Math.max(0, 35 - (performance.now() - lastPaint));
-    if (wait === 0) {
-      if (timer) {
-        window.clearTimeout(timer);
-        timer = 0;
-      }
-      paint();
-    } else if (!timer) {
-      timer = window.setTimeout(paint, wait);
+    if (evt === "status" && typeof obj.phase === "string") {
+      callbacks?.onStatus?.(obj.phase);
+    } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
+      fullText += obj.text;
+      scheduler.schedule();
+    } else if (evt === "replace" && typeof obj.text === "string") {
+      fullText = obj.text;
+      scheduler.schedule();
+    } else if (evt === "done") {
+      scheduler.flush();
+      donePayload = obj as unknown as T;
+    } else if (evt === "error") {
+      scheduler.flush();
+      streamErr = new Error(
+        typeof obj.message === "string" ? obj.message : "Streaming request failed.",
+      );
     }
   };
 
@@ -644,38 +657,16 @@ async function streamSsePost<T>(
       while ((sep = buf.indexOf("\n\n")) >= 0) {
         const chunk = buf.slice(0, sep);
         buf = buf.slice(sep + 2);
-        let evt = "message";
-        const dataLines: string[] = [];
-        for (const line of chunk.split(/\r?\n/)) {
-          if (line.startsWith("event:")) evt = line.slice(6).trim();
-          else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-        }
-        if (!dataLines.length) continue;
-        let obj: Record<string, unknown>;
-        try {
-          obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
-        } catch {
-          continue;
-        }
-        if (evt === "status" && typeof obj.phase === "string") {
-          callbacks?.onStatus?.(obj.phase);
-        } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
-          fullText += obj.text;
-          scheduleText();
-        } else if (evt === "replace" && typeof obj.text === "string") {
-          fullText = obj.text;
-          scheduleText();
-        } else if (evt === "done") {
-          donePayload = obj as unknown as T;
-        } else if (evt === "error") {
-          streamErr = new Error(
-            typeof obj.message === "string" ? obj.message : "Streaming request failed.",
-          );
-        }
+        processChunk(chunk);
       }
     }
+    buf += dec.decode();
+    if (buf.trim()) {
+      processChunk(buf);
+    }
+    scheduler.flush();
   } finally {
-    if (timer) window.clearTimeout(timer);
+    scheduler.cancel();
   }
   if (streamErr) throw streamErr;
   if (!donePayload) throw new Error("Stream ended before completion.");

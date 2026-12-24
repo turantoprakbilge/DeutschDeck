@@ -1,6 +1,6 @@
 {
   "name": "deutschdeck",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "DeutschDeck — telc Deutsch B1 practice studio with mock exams, German neural audio, local agy AI & Windows desktop app",

@@ -26,6 +26,7 @@ import {
   speakGermanInBrowser,
 } from "../lib/api.ts";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
+import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface SpeakingStudioProps {
@@ -95,6 +96,8 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
+  const dialogueRef = useRef<HTMLDivElement | null>(null);
+  const dialogueStickRef = useRef(true);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
 
   const scenario = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
@@ -134,7 +137,9 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   }, []);
 
   useEffect(() => {
-    streamEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (dialogueStickRef.current && dialogueRef.current) {
+      dialogueRef.current.scrollTop = dialogueRef.current.scrollHeight;
+    }
   }, [session?.turns.length, turnStreamText]);
 
   const cleanupActiveAudio = () => {
@@ -217,6 +222,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   const handleSendTurn = async () => {
     if (!session || !inputText.trim() || sending) return;
     const msg = inputText.trim();
+    dialogueStickRef.current = true;
     setInputText("");
     setSending(true);
     setTurnStreamText("");
@@ -542,7 +548,17 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
             </div>
           ) : (
             <>
-              <div className="dialogue-stream" role="log" aria-live="polite">
+              <div
+                ref={dialogueRef}
+                className="dialogue-stream"
+                role="log"
+                aria-live="polite"
+                onScroll={() => {
+                  const el = dialogueRef.current;
+                  if (!el) return;
+                  dialogueStickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                }}
+              >
                 {session.turns.map((turn) => (
                   <div key={turn.id} className="turn-bubble" data-role={turn.speaker}>
                     <div className="row-between" style={{ gap: "0.5rem" }}>
@@ -574,9 +590,9 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                         </button>
                       )}
                     </div>
-                    <p lang="de" style={{ fontFamily: "var(--font-reading)", lineHeight: 1.55 }}>
-                      {turn.text}
-                    </p>
+                    <div lang="de">
+                      <StreamingMarkdown text={turn.text} compact className="md-reading" />
+                    </div>
                     {turn.hintDe && (
                       <p lang="de" style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)", fontStyle: "italic" }}>
                         Tipp: {turn.hintDe}
@@ -600,10 +616,20 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                         {part === 1 ? "Prüfer/in" : "Partner/in"} · T{part} (live)
                       </span>
                     </div>
-                    <p lang="de" style={{ fontFamily: "var(--font-reading)", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
-                      {turnStreamText || turnStreamPhase || "…"}
-                      {turnStreamText && <span style={{ color: "var(--primary)", marginLeft: 2 }}>▍</span>}
-                    </p>
+                    <div lang="de">
+                      {turnStreamText ? (
+                        <StreamingMarkdown
+                          text={turnStreamText}
+                          isStreaming
+                          compact
+                          className="md-reading"
+                        />
+                      ) : (
+                        <p style={{ margin: 0, fontFamily: "var(--font-reading)", color: "var(--ink-muted)" }}>
+                          {turnStreamPhase || "…"}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
                 <div ref={streamEndRef} />
@@ -667,10 +693,15 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                   <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
                     <Loader2 size={13} className="spin" /> Live Oral Evaluation ({modelLabel})
                   </div>
-                  <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-sm)", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>
-                    {evalStreamText || evalStreamPhase || "Evaluating…"}
-                    {evalStreamText && <span style={{ color: "var(--accent-gold)", marginLeft: 2 }}>▍</span>}
-                  </p>
+                  <div style={{ maxHeight: 220, overflowY: "auto" }}>
+                    {evalStreamText ? (
+                      <StreamingMarkdown text={evalStreamText} isStreaming compact />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
+                        {evalStreamPhase || "Evaluating…"}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </>

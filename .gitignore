@@ -1,5 +1,7 @@
 node_modules/
 dist/
+release-mac/
+dist-server/
 data/audio-cache/
 data/*.sqlite*
 public/audio/

@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import express, { type NextFunction, type Request, type Response } from "express";
-import cors from "cors";
 import { z } from "zod";
 import {
   ALL_AUDIO_CLIPS,
@@ -112,6 +111,7 @@ import {
 } from "./db.ts";
 import {
   AGY_MODELS,
+  API_MODEL_ID,
   DEFAULT_AGY_MODEL,
   EXT_TO_MIME,
   cancelActiveChat,
@@ -462,7 +462,17 @@ function computeStreakAndSyncProfile(db: ReturnType<typeof openDatabase>, today:
 
 function handleError(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   const message = err instanceof Error ? err.message : "Internal server error";
-  const status = err instanceof z.ZodError ? 400 : 500;
+  let status = 500;
+  if (err instanceof z.ZodError) {
+    status = 400;
+  } else if (err && typeof err === "object") {
+    const rawStatus =
+      (err as { status?: unknown; statusCode?: unknown }).status ??
+      (err as { statusCode?: unknown }).statusCode;
+    if (typeof rawStatus === "number" && rawStatus >= 400 && rawStatus < 600) {
+      status = rawStatus;
+    }
+  }
   res.status(status).json({ error: message });
 }
 
@@ -652,19 +662,58 @@ export function createApp(options?: { dbPath?: string }): {
         .filter(Boolean)
     : null;
 
-  app.use(
-    allowedOrigins && allowedOrigins.length > 0
-      ? cors({
-          origin(origin, callback) {
-            if (!origin || allowedOrigins.includes(origin)) {
-              callback(null, true);
-              return;
-            }
-            callback(null, false);
-          },
-        })
-      : cors(),
-  );
+  const defaultLocalOrigins = new Set<string>([
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3847",
+    "http://127.0.0.1:3847",
+    "http://localhost:3857",
+    "http://127.0.0.1:3857",
+    "https://localhost",
+    "capacitor://localhost",
+  ]);
+
+  const isOriginAllowed = (origin: string | undefined, hostHeader: string | undefined): boolean => {
+    if (!origin) return true;
+    if (allowedOrigins && allowedOrigins.length > 0) {
+      return allowedOrigins.includes(origin);
+    }
+    if (defaultLocalOrigins.has(origin)) return true;
+    if (hostHeader) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.host.toLowerCase() === hostHeader.toLowerCase()) {
+          return true;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  app.use((req, res, next) => {
+    if (!req.path.startsWith("/api/")) {
+      next();
+      return;
+    }
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
+    if (origin && !isOriginAllowed(origin, req.headers.host)) {
+      res.status(403).json({ error: "Cross-origin request denied." });
+      return;
+    }
+    if (origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 function isCompressibleContentType(headerVal: unknown): boolean {
   if (typeof headerVal !== "string") return false;
   const ct = headerVal.toLowerCase();
@@ -1502,6 +1551,20 @@ function createCompressionMiddleware(): express.RequestHandler {
       const isCorrect = normalizedUser !== "" && normalizedUser === normalizedCorrect;
 
       const txResult = withTransaction(db, () => {
+        const state = getOrCreateDailyQuestState(db, today);
+        const existingItem = state.items.find((item) => item.questionId === q.id);
+        if (existingItem?.answered) {
+          return {
+            alreadyAnswered: true,
+            isCorrect: Boolean(existingItem.isCorrect),
+            mistakeStatus: getMistakeEntry(db, q.id)?.status,
+            completedCount: state.completedCount,
+            totalCount: state.totalCount,
+            isCompleted: state.isCompleted,
+            streakDays: computeStreakAndSyncProfile(db, today),
+          };
+        }
+
         insertQuestionAttempt(db, {
           questionId: q.id,
           subtest: q.subtest,
@@ -1537,7 +1600,6 @@ function createCompressionMiddleware(): express.RequestHandler {
           updatedMistake = upsertMistakeEntry(db, applySm2Correct(existingMistake, today));
         }
 
-        const state = getOrCreateDailyQuestState(db, today);
         let newlyAnswered = false;
         const nextItems = state.items.map((item) => {
           if (item.questionId !== q.id) return item;
@@ -1578,6 +1640,8 @@ function createCompressionMiddleware(): express.RequestHandler {
         const streakDays = computeStreakAndSyncProfile(db, today);
 
         return {
+          alreadyAnswered: false,
+          isCorrect,
           mistakeStatus: updatedMistake?.status ?? existingMistake?.status,
           completedCount,
           totalCount,
@@ -1587,7 +1651,6 @@ function createCompressionMiddleware(): express.RequestHandler {
       });
 
       res.json({
-        isCorrect,
         correctAnswer: q.answer,
         explanationDe: q.explanationDe,
         explanationEn: q.explanationEn,
@@ -1759,6 +1822,10 @@ function createCompressionMiddleware(): express.RequestHandler {
         res.status(404).json({ error: "Exam session not found." });
         return;
       }
+      if (session.status === "completed") {
+        res.status(409).json({ error: "Exam session is already completed." });
+        return;
+      }
       const patch = PatchExamSessionSchema.parse(req.body);
       const updated = updateExamSession(db, {
         ...session,
@@ -1780,6 +1847,10 @@ function createCompressionMiddleware(): express.RequestHandler {
       const session = getExamSession(db, paramStr(req.params.id));
       if (!session) {
         res.status(404).json({ error: "Exam session not found." });
+        return;
+      }
+      if (session.status === "completed") {
+        res.status(409).json({ error: "Exam session has already been submitted." });
         return;
       }
       const body = SubmitExamSessionSchema.parse(req.body);
@@ -2270,7 +2341,7 @@ function createCompressionMiddleware(): express.RequestHandler {
   });
 
   app.get("/api/ai/media/:filename", (req, res) => {
-    const filename = decodeURIComponent(String(req.params.filename || ""));
+    const filename = paramStr(req.params.filename);
     const full = getSafeMediaPath(filename);
     if (!full || !fs.existsSync(full)) {
       res.status(404).json({ error: "Media not found." });
@@ -2279,7 +2350,7 @@ function createCompressionMiddleware(): express.RequestHandler {
     const ext = path.extname(full).toLowerCase();
     res.setHeader("Content-Type", EXT_TO_MIME[ext] || "application/octet-stream");
     res.setHeader("Cache-Control", "private, max-age=3600");
-    res.sendFile(full);
+    res.sendFile(path.basename(full), { root: ensureChatMediaDir() });
   });
 
   app.post("/api/ai/warm", (req, res) => {
@@ -2326,11 +2397,8 @@ function createCompressionMiddleware(): express.RequestHandler {
         res.end();
         return;
       }
-      if (process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim()) {
-        emit("error", { message: "Streaming uses local agy; use /api/ai/ask-mentor for cloud." });
-        res.end();
-        return;
-      }
+      const forceCloud = Boolean(process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim());
+      const effectiveModel = forceCloud ? API_MODEL_ID : model;
       const contextBlock = body.context?.trim()
         ? `\nContext: ${body.context.trim().slice(0, 1000)}\n`
         : "";
@@ -2354,7 +2422,7 @@ Antworte in sauberem Markdown (kein JSON): klare B1-Erklärung + kurze englische
       const chatRes = await runAgyChat({
         prompt: chatPrompt,
         followUpPrompt,
-        model,
+        model: effectiveModel,
         conversationId: body.conversationId,
         webEnabled,
         timeoutMs: 180_000,
@@ -3197,6 +3265,11 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         res.end();
         return;
       }
+      if (session.status === "completed") {
+        emit("error", { message: "Speaking session is already completed." });
+        res.end();
+        return;
+      }
       const scenario = SPEAKING_BY_ID.get(session.scenarioId);
       if (!scenario) {
         emit("error", { message: "Speaking scenario not found." });
@@ -3298,6 +3371,10 @@ Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${body.pa
         res.status(404).json({ error: "Speaking session not found." });
         return;
       }
+      if (session.status === "completed") {
+        res.status(409).json({ error: "Speaking session is already completed." });
+        return;
+      }
       const scenario = SPEAKING_BY_ID.get(session.scenarioId);
       if (!scenario) {
         res.status(404).json({ error: "Speaking scenario not found." });
@@ -3392,6 +3469,11 @@ Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${body.pa
       const session = getSpeakingSession(db, body.sessionId);
       if (!session) {
         emit("error", { message: "Speaking session not found." });
+        res.end();
+        return;
+      }
+      if (session.status === "completed") {
+        emit("error", { message: "Speaking session has already been evaluated." });
         res.end();
         return;
       }
@@ -3525,6 +3607,10 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
       const session = getSpeakingSession(db, body.sessionId);
       if (!session) {
         res.status(404).json({ error: "Speaking session not found." });
+        return;
+      }
+      if (session.status === "completed") {
+        res.status(409).json({ error: "Speaking session has already been evaluated." });
         return;
       }
       const scenario = SPEAKING_BY_ID.get(session.scenarioId);
@@ -3730,7 +3816,7 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
         return;
       }
       res.setHeader("Cache-Control", "no-cache");
-      res.sendFile(path.join(distDir, "index.html"));
+      res.sendFile("index.html", { root: distDir });
     });
   }
 

@@ -1410,9 +1410,23 @@ export function saveDailyQuestState(
 // Backup, Import & Reset
 // ---------------------------------------------------------------------------
 
+const SECRET_SETTING_KEYS = new Set<string>([
+  "gemini_api_key",
+  "fish_api_key",
+  "elevenlabs_api_key",
+  "openai_api_key",
+]);
+
+function makeBadRequestError(message: string): Error & { status: number } {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
 export function exportBackup(db: DatabaseSync): BackupPayload {
   const dump = (table: string): DbRow[] =>
     db.prepare(`SELECT * FROM ${table}`).all() as DbRow[];
+  const appSettings = dump("app_settings").filter(
+    (row) => !SECRET_SETTING_KEYS.has(asString(row.key)),
+  );
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -1425,7 +1439,7 @@ export function exportBackup(db: DatabaseSync): BackupPayload {
     speaking_sessions: dump("speaking_sessions"),
     generated_sets: dump("generated_sets"),
     daily_quest_state: dump("daily_quest_state"),
-    app_settings: dump("app_settings"),
+    app_settings: appSettings,
   };
 }
 
@@ -1443,21 +1457,78 @@ const BACKUP_TABLES: ReadonlyArray<{ key: keyof Omit<BackupPayload, "version" | 
 ];
 
 export function importBackup(db: DatabaseSync, payload: Partial<BackupPayload>): { restoredRows: number } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw makeBadRequestError("Invalid backup payload.");
+  }
+
+  // Validate all table rows and column names against the real SQLite schema before mutating data.
+  const validatedEntries: Array<{ table: string; rows: DbRow[] }> = [];
+  for (const { key, table } of BACKUP_TABLES) {
+    const rows = payload[key];
+    if (rows === undefined) continue;
+    if (!Array.isArray(rows)) {
+      throw makeBadRequestError(`Backup field "${key}" must be an array.`);
+    }
+    const schemaCols = new Set(
+      (db.prepare(`PRAGMA table_info("${table}")`).all() as DbRow[]).map((c) => asString(c.name)),
+    );
+    const cleanRows: DbRow[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        throw makeBadRequestError(`Row ${i} in "${key}" must be an object.`);
+      }
+      const cols = Object.keys(row);
+      if (cols.length === 0) {
+        throw makeBadRequestError(`Row ${i} in "${key}" has no columns.`);
+      }
+      for (const col of cols) {
+        if (!schemaCols.has(col)) {
+          throw makeBadRequestError(`Invalid column "${col}" for table "${table}".`);
+        }
+      }
+      cleanRows.push(row);
+    }
+    validatedEntries.push({ table, rows: cleanRows });
+  }
+
   let restoredRows = 0;
   db.exec("BEGIN TRANSACTION;");
   try {
-    for (const { key, table } of BACKUP_TABLES) {
-      const rows = payload[key];
-      if (!Array.isArray(rows)) continue;
-      db.prepare(`DELETE FROM ${table}`).run();
+    // Preserve existing local API keys when importing a redacted backup.
+    const preservedSecrets = new Map<string, { value: string; updatedAt: string }>();
+    const hasAppSettingsImport = validatedEntries.some((entry) => entry.table === "app_settings");
+    if (hasAppSettingsImport) {
+      const existingSettings = db
+        .prepare("SELECT key, value, updated_at FROM app_settings")
+        .all() as DbRow[];
+      for (const row of existingSettings) {
+        const k = asString(row.key);
+        const v = asString(row.value);
+        if (SECRET_SETTING_KEYS.has(k) && v) {
+          preservedSecrets.set(k, {
+            value: v,
+            updatedAt: asString(row.updated_at, new Date().toISOString()),
+          });
+        }
+      }
+    }
+
+    for (const { table, rows } of validatedEntries) {
+      db.prepare(`DELETE FROM "${table}"`).run();
       if (rows.length === 0) continue;
 
-      const columns = Object.keys(rows[0]);
-      if (columns.length === 0) continue;
-      const placeholders = columns.map(() => "?").join(", ");
-      const sql = `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders})`;
-      const stmt = db.prepare(sql);
+      const stmtByShape = new Map<string, StatementSync>();
       for (const row of rows) {
+        const columns = Object.keys(row);
+        const shapeKey = columns.join("\0");
+        let stmt = stmtByShape.get(shapeKey);
+        if (!stmt) {
+          const quotedCols = columns.map((col) => `"${col}"`).join(", ");
+          const placeholders = columns.map(() => "?").join(", ");
+          stmt = db.prepare(`INSERT INTO "${table}" (${quotedCols}) VALUES (${placeholders})`);
+          stmtByShape.set(shapeKey, stmt);
+        }
         const values: SQLInputValue[] = columns.map((col) => {
           const val = row[col];
           if (
@@ -1475,6 +1546,20 @@ export function importBackup(db: DatabaseSync, payload: Partial<BackupPayload>):
         restoredRows += 1;
       }
     }
+
+    if (hasAppSettingsImport && preservedSecrets.size > 0) {
+      const upsertSecret = db.prepare(
+        `INSERT INTO app_settings (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = CASE WHEN app_settings.value = '' THEN excluded.value ELSE app_settings.value END,
+           updated_at = CASE WHEN app_settings.value = '' THEN excluded.updated_at ELSE app_settings.updated_at END`,
+      );
+      for (const [k, meta] of preservedSecrets) {
+        upsertSecret.run(k, meta.value, meta.updatedAt);
+      }
+    }
+
     ensureDefaultProfile(db);
     db.exec("COMMIT;");
   } catch (err) {

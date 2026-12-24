@@ -588,7 +588,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                     className="btn btn-secondary btn-sm"
                     onClick={() => onNavigate("studio")}
                   >
-                    Open Übungskammern
+                    {isStandard ? "Open Practice" : "Open Übungskammern"}
                   </button>
                 </div>
               )}

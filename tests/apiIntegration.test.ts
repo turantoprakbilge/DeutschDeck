@@ -256,26 +256,33 @@ describe("API integration tests", () => {
   });
 
   it("GET /api/ai/status reports gemini-helium-low and multi-engine TTS flags", async () => {
-    const res = await fetch(`${baseUrl}/api/ai/status`);
-    assert.equal(res.status, 200);
-    const body = (await res.json()) as {
-      selectedModel: string;
-      edgeTtsAvailable: boolean;
-      geminiTtsAvailable: boolean;
-      fishTtsAvailable: boolean;
-      elevenlabsTtsAvailable: boolean;
-      openaiTtsAvailable: boolean;
-      customTtsAvailable: boolean;
-      activeTtsProvider: string;
-    };
-    assert.equal(body.selectedModel, "gemini-helium-low");
-    assert.equal(body.edgeTtsAvailable, true);
-    assert.equal(body.geminiTtsAvailable, false);
-    assert.equal(body.fishTtsAvailable, false);
-    assert.equal(body.elevenlabsTtsAvailable, false);
-    assert.equal(body.openaiTtsAvailable, false);
-    assert.equal(body.customTtsAvailable, false);
-    assert.equal(body.activeTtsProvider, "edge");
+    const prevGeminiKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const res = await fetch(`${baseUrl}/api/ai/status`);
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as {
+        selectedModel: string;
+        edgeTtsAvailable: boolean;
+        geminiTtsAvailable: boolean;
+        fishTtsAvailable: boolean;
+        elevenlabsTtsAvailable: boolean;
+        openaiTtsAvailable: boolean;
+        customTtsAvailable: boolean;
+        activeTtsProvider: string;
+      };
+      assert.equal(body.selectedModel, "gemini-helium-low");
+      assert.equal(body.edgeTtsAvailable, true);
+      assert.equal(body.geminiTtsAvailable, false);
+      assert.equal(body.fishTtsAvailable, false);
+      assert.equal(body.elevenlabsTtsAvailable, false);
+      assert.equal(body.openaiTtsAvailable, false);
+      assert.equal(body.customTtsAvailable, false);
+      assert.equal(body.activeTtsProvider, "edge");
+    } finally {
+      if (prevGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGeminiKey;
+    }
   });
 
   it("PATCH /api/profile persists Voice Studio settings and POST /api/audio/clear-cache succeeds", async () => {
@@ -395,5 +402,151 @@ describe("API integration tests", () => {
       req.on("error", reject);
     });
     assert.ok(zlib.inflateSync(rawCompressed).equals(diskBytes), `${target.name} deflate equality`);
+  });
+
+  it("enforces backup secret redaction, key preservation, and column allowlist (400)", async () => {
+    setAppSetting(dbHandle, "gemini_api_key", "secret-test-key-123");
+    const exportRes = await fetch(`${baseUrl}/api/backup`);
+    assert.equal(exportRes.status, 200);
+    const backup = (await exportRes.json()) as {
+      app_settings: Array<{ key: string; value: string }>;
+    };
+    assert.ok(
+      !backup.app_settings.some((row) => /api_key/i.test(row.key) && row.value),
+      "Backup must redact API keys",
+    );
+
+    const injectRes = await fetch(`${baseUrl}/api/backup/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ generated_sets: [{ "id) VALUES (1); --": 1 }] }),
+    });
+    assert.equal(injectRes.status, 400);
+
+    const importRes = await fetch(`${baseUrl}/api/backup/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(backup),
+    });
+    assert.equal(importRes.status, 200);
+    assert.equal(getAppSettings(dbHandle).geminiApiKey, "secret-test-key-123");
+  });
+
+  it("blocks cross-origin API requests while allowing same-origin", async () => {
+    const evilOrigin = "https://evil.example";
+    const preflight = await fetch(`${baseUrl}/api/ai/ask-mentor-stream`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: evilOrigin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    assert.equal(preflight.status, 403);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), null);
+
+    const postRes = await fetch(`${baseUrl}/api/audio/clear-cache`, {
+      method: "POST",
+      headers: { Origin: evilOrigin },
+    });
+    assert.equal(postRes.status, 403);
+
+    const backupRes = await fetch(`${baseUrl}/api/backup`, {
+      headers: { Origin: evilOrigin },
+    });
+    assert.equal(backupRes.status, 403);
+
+    const sameRes = await fetch(`${baseUrl}/api/ai/cancel`, {
+      method: "POST",
+      headers: { Origin: baseUrl },
+    });
+    assert.equal(sameRes.status, 200);
+  });
+
+  it("returns 4xx for invalid upload/JSON/media and 200 for SPA fallback", async () => {
+    const emptyUpload = await fetch(`${baseUrl}/api/ai/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(emptyUpload.status, 400);
+
+    const exeUpload = await fetch(`${baseUrl}/api/ai/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "x.exe", dataBase64: "QUJD" }),
+    });
+    assert.equal(exeUpload.status, 400);
+
+    const badJson = await fetch(`${baseUrl}/api/attempts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad",
+    });
+    assert.equal(badJson.status, 400);
+
+    const badMedia = await fetch(`${baseUrl}/api/ai/media/%E0%A4%A`);
+    assert.ok(badMedia.status === 400 || badMedia.status === 404, `got ${badMedia.status}`);
+
+    const spa = await fetch(`${baseUrl}/journey`);
+    assert.equal(spa.status, 200);
+    const html = await spa.text();
+    assert.match(html, /<html/i);
+  });
+
+  it("prevents double-submit / post-submit mutation on exams and double XP on daily quest", async () => {
+    const sumRes = await fetch(`${baseUrl}/api/content/summary`);
+    const sum = (await sumRes.json()) as { exams: Array<{ id: string }> };
+    const createRes = await fetch(`${baseUrl}/api/exams/sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ examId: sum.exams[0].id, mode: "written_mock" }),
+    });
+    const session = (await createRes.json()) as { id: string };
+    const sub1 = await fetch(`${baseUrl}/api/exams/sessions/${session.id}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: {}, elapsedSeconds: 10 }),
+    });
+    assert.equal(sub1.status, 200);
+
+    const sub2 = await fetch(`${baseUrl}/api/exams/sessions/${session.id}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: {}, elapsedSeconds: 10 }),
+    });
+    assert.equal(sub2.status, 409);
+
+    const patchAfter = await fetch(`${baseUrl}/api/exams/sessions/${session.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ elapsedSeconds: 99 }),
+    });
+    assert.equal(patchAfter.status, 409);
+
+    // Daily quest item answered earlier in suite should be idempotent on re-answer
+    const quest = (await (await fetch(`${baseUrl}/api/daily-quest`)).json()) as {
+      items: Array<{ answered?: boolean; question: { id: string; answer: string } }>;
+    };
+    const already = quest.items.find((i) => i.answered);
+    assert.ok(already);
+    const dashBefore = (await (await fetch(`${baseUrl}/api/dashboard`)).json()) as {
+      totalXp: number;
+      today: { questionsAnswered: number };
+    };
+    const replay = await fetch(`${baseUrl}/api/daily-quest/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questionId: already.question.id, userAnswer: already.question.answer }),
+    });
+    assert.equal(replay.status, 200);
+    const replayData = (await replay.json()) as { alreadyAnswered?: boolean };
+    assert.equal(replayData.alreadyAnswered, true);
+    const dashAfter = (await (await fetch(`${baseUrl}/api/dashboard`)).json()) as {
+      totalXp: number;
+      today: { questionsAnswered: number };
+    };
+    assert.equal(dashAfter.totalXp, dashBefore.totalXp);
+    assert.equal(dashAfter.today.questionsAnswered, dashBefore.today.questionsAnswered);
   });
 });

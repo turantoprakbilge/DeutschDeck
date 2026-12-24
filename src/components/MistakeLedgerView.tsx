@@ -423,27 +423,33 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
             <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
               Mistake Ledger ({mistakes.length})
             </h2>
-            <span
-              className="badge badge-gold"
-              style={{ padding: "0.2rem 0.65rem 0.2rem 0.28rem", gap: "0.4rem" }}
-            >
-              <img
-                src={assetUrl("art/gollum-riddler.webp")}
-                alt="Rätselwächter"
-                width={24}
-                height={24}
-                loading="lazy"
-                decoding="async"
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  objectFit: "cover",
-                  transform: "scale(1.22)",
-                }}
-              />
-              <span>Fang deine kniffligen Fehler ein!</span>
-            </span>
+            {isStandard ? (
+              <span className="badge badge-gold">
+                <span>Review &amp; master tricky items</span>
+              </span>
+            ) : (
+              <span
+                className="badge badge-gold"
+                style={{ padding: "0.2rem 0.65rem 0.2rem 0.28rem", gap: "0.4rem" }}
+              >
+                <img
+                  src={assetUrl("art/gollum-riddler.webp")}
+                  alt="Rätselwächter"
+                  width={24}
+                  height={24}
+                  loading="lazy"
+                  decoding="async"
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    transform: "scale(1.22)",
+                  }}
+                />
+                <span>Fang deine kniffligen Fehler ein!</span>
+              </span>
+            )}
           </div>
           <div className="row" style={{ gap: "0.5rem" }}>
             <select
@@ -487,7 +493,9 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
         ) : mistakes.length === 0 ? (
           <div className="card-recessed" style={{ textAlign: "center", padding: "var(--space-6)" }}>
             <p style={{ color: "var(--ink-muted)" }}>
-              No mistakes match this filter. Your scriptorium ledger is clean!
+              {isStandard
+                ? "No mistakes match this filter. Your mistake log is clean!"
+                : "No mistakes match this filter. Your scriptorium ledger is clean!"}
             </p>
           </div>
         ) : (

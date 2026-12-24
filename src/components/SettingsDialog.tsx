@@ -1038,7 +1038,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             <div>
               <div style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Otomatik Ekran Koruyucu (Boşta Kalınca)</div>
               <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                DeutschDeck açıkken belirli süre işlem yapılmazsa 363 dev B1 Learning Nugget slaytı otomatik açılır.
+                DeutschDeck açıkken belirli süre işlem yapılmazsa 400+ dev B1 Learning Nugget slaytı otomatik açılır.
               </div>
             </div>
             <input

@@ -607,7 +607,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
               </div>
             )}
 
-            <div className="row-between" style={{ paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
+            <div className="row-between daily-nav-footer" style={{ paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -624,7 +624,11 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 disabled={!currentFb}
                 onClick={handleAdvance}
               >
-                {index + 1 >= session.items.length ? "Finish Tagesmarsch" : "Next Step"}
+                {index + 1 >= session.items.length
+                  ? isStandard
+                    ? "Finish Daily Quest"
+                    : "Finish Tagesmarsch"
+                  : "Next Step"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
@@ -800,7 +804,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
               </div>
             )}
 
-            <div className="row-between" style={{ paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
+            <div className="row-between daily-nav-footer" style={{ paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -817,7 +821,11 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 disabled={!currentFb}
                 onClick={handleAdvance}
               >
-                {index + 1 >= session.items.length ? "Finish Tagesmarsch" : "Next Step"}
+                {index + 1 >= session.items.length
+                  ? isStandard
+                    ? "Finish Daily Quest"
+                    : "Finish Tagesmarsch"
+                  : "Next Step"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>

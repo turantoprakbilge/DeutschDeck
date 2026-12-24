@@ -66,6 +66,36 @@ export const API_MODEL_ID = "gemini-api:gemini-4-helium-medium";
 export const API_ENDPOINT_MODEL = "gemini-4-helium";
 export const API_THINKING_LEVEL = "medium";
 
+let cachedAgyBin: string | null = null;
+function resolveAgyBin(): string {
+  if (cachedAgyBin) return cachedAgyBin;
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const wingetPkgs = path.join(localAppData, "Microsoft", "WinGet", "Packages");
+    try {
+      if (fs.existsSync(wingetPkgs)) {
+        for (const entry of fs.readdirSync(wingetPkgs)) {
+          if (entry.startsWith("Google.AntigravityCLI")) {
+            const candidate = path.join(wingetPkgs, entry, "agy.exe");
+            if (fs.existsSync(candidate)) {
+              cachedAgyBin = candidate;
+              return cachedAgyBin;
+            }
+          }
+        }
+      }
+    } catch {
+      // fall through to PATH lookup
+    }
+  }
+  cachedAgyBin = "agy";
+  return cachedAgyBin;
+}
+
+function makeHttpError(message: string, status: number): Error & { status: number } {
+  return Object.assign(new Error(message), { status });
+}
+
 let cachedRegGeminiKey: string | null = null;
 let cachedRegGeminiChecked = false;
 
@@ -208,7 +238,7 @@ function startChatWorker(opts: {
   if (opts.conversationId && /^[a-zA-Z0-9-]{8,64}$/.test(opts.conversationId)) {
     args.push("--conversation", opts.conversationId);
   }
-  const child = spawn("agy", args, {
+  const child = spawn(resolveAgyBin(), args, {
     shell: false,
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
@@ -338,15 +368,15 @@ export function saveChatAttachment(opts: {
   let detectedMime = String(opts.mimeType || "").trim().toLowerCase();
   if (!b64 && opts.dataUrl) {
     const m = /^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,(.+)$/i.exec(String(opts.dataUrl));
-    if (!m) throw new Error("Invalid attachment data URL.");
+    if (!m) throw makeHttpError("Invalid attachment data URL.", 400);
     if (m[1]) detectedMime = m[1].toLowerCase();
     b64 = m[2];
   }
-  if (!b64) throw new Error("Empty attachment payload.");
+  if (!b64) throw makeHttpError("Empty attachment payload.", 400);
   const buf = Buffer.from(b64, "base64");
-  if (!buf.length) throw new Error("Attachment is empty.");
+  if (!buf.length) throw makeHttpError("Attachment is empty.", 400);
   if (buf.length > MAX_UPLOAD_BYTES) {
-    throw new Error(`Attachment too large (max 15 MB).`);
+    throw makeHttpError("Attachment too large (max 15 MB).", 400);
   }
 
   const rawName = path.basename(String(opts.name || "file"));
@@ -355,7 +385,7 @@ export function saveChatAttachment(opts: {
     ext = MIME_TO_EXT[detectedMime] || "";
   }
   if (!ext || !ALLOWED_CHAT_EXTS.has(ext)) {
-    throw new Error(`Unsupported file type: ${rawName}`);
+    throw makeHttpError(`Unsupported file type: ${rawName}`, 400);
   }
 
   const stem =
@@ -924,7 +954,7 @@ async function execAgy(opts: {
     }
     const execOut = await new Promise<{ raw?: string; parsed?: AgyRawJsonOutput; streamText: string }>(
       (resolve, reject) => {
-        const child = spawn("agy", args, {
+        const child = spawn(resolveAgyBin(), args, {
           shell: false,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
@@ -1442,7 +1472,7 @@ function probeAgyVersion(): Promise<{ ok: boolean; version?: string; error?: str
   if (inFlightHealthCheck) return inFlightHealthCheck;
   inFlightHealthCheck = new Promise<{ ok: boolean; version?: string; error?: string }>(
     (resolve) => {
-      const child = spawn("agy", ["--version"], {
+      const child = spawn(resolveAgyBin(), ["--version"], {
         shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],

@@ -93,8 +93,17 @@ export function hasGeminiApiKey(): boolean {
   return Boolean(resolveGeminiApiKey());
 }
 
+export const ALLOWED_LOCAL_MODELS = new Set<string>([
+  "gemini-helium-low",
+  "gemini-helium-medium",
+  "gemini-helium-xhigh",
+]);
+
 export function normalizeModel(id?: string): string {
-  return String(id || "").trim().toLowerCase() === API_MODEL_ID ? API_MODEL_ID : DEFAULT_AGY_MODEL;
+  const norm = String(id || "").trim().toLowerCase();
+  if (norm === API_MODEL_ID) return API_MODEL_ID;
+  if (ALLOWED_LOCAL_MODELS.has(norm)) return norm;
+  return DEFAULT_AGY_MODEL;
 }
 
 export function isApiModel(id?: string): boolean {
@@ -494,7 +503,9 @@ export function cancelActiveChat(): boolean {
 }
 
 export const AGY_MODELS: AgyModelOption[] = [
+  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
   { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
   { id: API_MODEL_ID, label: "Gemini Helium (Medium) · API Backup" },
 ];
 
@@ -820,7 +831,7 @@ export async function runGeminiApiStructured<T>(opts: {
   };
 }
 
-export const DEFAULT_AGY_MODEL = "gemini-helium-medium";
+export const DEFAULT_AGY_MODEL = "gemini-helium-low";
 const MAX_CONCURRENCY = 2;
 const DEFAULT_TIMEOUT_MS = 90_000;
 const HEALTH_CACHE_TTL_MS = 60_000;
@@ -886,7 +897,8 @@ async function execAgy(opts: {
 }): Promise<{ parsed: AgyRawJsonOutput; durationMs: number; firstTokenMs: number | null }> {
   await acquireSlot();
   const startedAt = Date.now();
-  const model = DEFAULT_AGY_MODEL;
+  const normalizedModel = normalizeModel(opts.model);
+  const model = isApiModel(normalizedModel) ? DEFAULT_AGY_MODEL : normalizedModel;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const useStream = typeof opts.onEvent === "function";
 
@@ -1116,7 +1128,7 @@ export async function runAgyStructured<T>(opts: {
 
   let execResult: { parsed: AgyRawJsonOutput; durationMs: number; firstTokenMs: number | null };
   try {
-    execResult = await execAgy({ ...opts, model: DEFAULT_AGY_MODEL });
+    execResult = await execAgy({ ...opts, model: chosenModel });
   } catch (err) {
     if (geminiAvailable && !isUserCancelError(err)) {
       return runGeminiApiStructured<T>({
@@ -1238,7 +1250,7 @@ export async function runAgyChat(opts: {
     return runApiChat(false);
   }
 
-  const model = DEFAULT_AGY_MODEL;
+  const model = requestedModel;
   await acquireSlot();
 
   if (chatWorker?.busy) {
@@ -1406,7 +1418,7 @@ export async function runAgyText(opts: {
     return { text: out.text, conversationId: opts.conversationId ?? "", durationMs: out.durationMs };
   }
   try {
-    const { parsed, durationMs } = await execAgy({ ...opts, model: DEFAULT_AGY_MODEL });
+    const { parsed, durationMs } = await execAgy({ ...opts, model: chosenModel });
     const text = typeof parsed.response === "string" ? parsed.response.trim() : "";
     return {
       text,

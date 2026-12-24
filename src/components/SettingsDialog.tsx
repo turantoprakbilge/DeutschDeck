@@ -49,6 +49,20 @@ interface SettingsDialogProps {
 }
 
 const PROVIDER_ORDER = TTS_PROVIDER_ORDER;
+const DEFAULT_LOCAL_MODEL = "gemini-helium-low";
+const CLOUD_BACKUP_MODEL = "gemini-api:gemini-4-helium-medium";
+const LOCAL_MODEL_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
+  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
+  { id: CLOUD_BACKUP_MODEL, label: "Gemini Helium (Medium) · API Backup" },
+];
+const VALID_LOCAL_MODEL_IDS = new Set(LOCAL_MODEL_OPTIONS.map((m) => m.id));
+
+function resolveAgyModel(value?: string | null): string {
+  if (IS_STATIC_MODE) return CLOUD_BACKUP_MODEL;
+  return value && VALID_LOCAL_MODEL_IDS.has(value) ? value : DEFAULT_LOCAL_MODEL;
+}
 
 export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   open,
@@ -97,10 +111,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
     dashboard.settings?.edgeVoiceTier ?? "natural_distinct",
   );
   const [defaultVoice, setDefaultVoice] = useState(dashboard.profile.defaultVoice);
-  const [agyModel, setAgyModel] = useState(
-    dashboard.settings?.agyModel === "gemini-api:gemini-4-helium-medium"
-      ? "gemini-api:gemini-4-helium-medium"
-      : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
+  const [agyModel, setAgyModel] = useState(() =>
+    resolveAgyModel(dashboard.settings?.agyModel),
   );
   const [aiProxyUrl, setAiProxyUrl] = useState(dashboard.settings?.aiProxyUrl ?? "");
   const [aiProxyToken, setAiProxyToken] = useState("");
@@ -160,11 +172,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setFishFemaleVoiceId(dashboard.settings?.fishFemaleVoiceId ?? "");
       setElevenlabsTtsModel(dashboard.settings?.elevenlabsTtsModel ?? "eleven_v4");
       setDefaultVoice(dashboard.profile.defaultVoice);
-      setAgyModel(
-        dashboard.settings?.agyModel === "gemini-api:gemini-4-helium-medium"
-          ? "gemini-api:gemini-4-helium-medium"
-          : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
-      );
+      setAgyModel(resolveAgyModel(dashboard.settings?.agyModel));
       setAiProxyUrl(dashboard.settings?.aiProxyUrl ?? "");
       setAiProxyToken("");
       setCustomTtsUrl(dashboard.settings?.customTtsUrl ?? "");
@@ -178,8 +186,16 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         .getAiStatus()
         .then((st) => {
           setAiStatus(st);
-          if (st.selectedModel === "gemini-api:gemini-4-helium-medium") setAgyModel(st.selectedModel);
-          else if (!IS_STATIC_MODE) setAgyModel("gemini-helium-medium");
+          if (
+            st.selectedModel &&
+            (IS_STATIC_MODE
+              ? st.selectedModel === CLOUD_BACKUP_MODEL
+              : VALID_LOCAL_MODEL_IDS.has(st.selectedModel))
+          ) {
+            setAgyModel(st.selectedModel);
+          } else if (!IS_STATIC_MODE) {
+            setAgyModel(DEFAULT_LOCAL_MODEL);
+          }
         })
         .catch(() => setAiStatus(null));
     } else if (dialog.open) {
@@ -208,7 +224,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         fishFemaleVoiceId: fishFemaleVoiceId.trim(),
         elevenlabsTtsModel,
         defaultVoice,
-        agyModel: agyModel === "gemini-api:gemini-4-helium-medium" ? agyModel : (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-medium"),
+        agyModel: resolveAgyModel(agyModel),
         ...(IS_STATIC_MODE ? { aiProxyUrl: aiProxyUrl.trim() } : {}),
         ...(aiProxyToken.trim() ? { aiProxyToken: aiProxyToken.trim() } : {}),
         ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
@@ -556,11 +572,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 <select
                   id="set-agy-model"
                   className="select"
-                  value={agyModel === "gemini-api:gemini-4-helium-medium" ? agyModel : "gemini-helium-medium"}
+                  value={resolveAgyModel(agyModel)}
                   onChange={(e) => setAgyModel(e.target.value)}
                 >
-                  <option value="gemini-helium-medium">Gemini Helium (Medium)</option>
-                  <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
+                  {LOCAL_MODEL_OPTIONS.map((m) => (
+                    <option key={m.id} value={m.id}>{m.label}</option>
+                  ))}
                 </select>
               </div>
               <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>

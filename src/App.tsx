@@ -364,7 +364,7 @@ export const App: React.FC = () => {
   const activeModel =
     aiStatus?.selectedModel ||
     dashboard?.settings?.agyModel ||
-    (IS_STATIC_MODE ? "gemini-2.5-flash" : "gemini-helium-low");
+    (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-low");
   const modelShort = formatModelShortLabel(activeModel);
   const aiPillLabel = IS_STATIC_MODE && aiStatus && !aiStatus.available ? "Setup AI" : modelShort;
   const activeTtsProvider = dashboard?.profile.ttsProvider ?? "gemini";

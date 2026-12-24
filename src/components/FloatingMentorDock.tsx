@@ -47,10 +47,20 @@ interface FailedRequest {
   attachments: ChatAttachment[];
 }
 
+const DEFAULT_LOCAL_MODEL = "gemini-helium-low";
+
 const LOCAL_MODELS: Array<{ id: string; label: string }> = [
+  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
   { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
   { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" },
 ];
+
+const VALID_LOCAL_MODEL_IDS = new Set(LOCAL_MODELS.map((m) => m.id));
+
+function sanitizeLocalModel(value?: string | null): string {
+  return value && VALID_LOCAL_MODEL_IDS.has(value) ? value : DEFAULT_LOCAL_MODEL;
+}
 
 const QUICK_PROMPTS: readonly string[] = [
   "obwohl vs. trotzdem?",
@@ -76,9 +86,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [webEnabled, setWebEnabled] = useState(true);
   const [selectedModel, setSelectedModel] = useState(() =>
-    localStorage.getItem("deutschdeck_mentor_model") === "gemini-api:gemini-4-helium-medium"
-      ? "gemini-api:gemini-4-helium-medium"
-      : "gemini-helium-medium",
+    sanitizeLocalModel(localStorage.getItem("deutschdeck_mentor_model")),
   );
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -101,7 +109,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const cancelledRef = useRef(false);
 
   const { isStandard } = useThemeStyle();
-  const effectiveModel = selectedModel || activeModel;
+  const effectiveModel = IS_STATIC_MODE
+    ? activeModel || selectedModel
+    : selectedModel || activeModel;
   const modelLabel = formatModelShortLabel(effectiveModel);
   const mentorName = isStandard ? "AI Tutor" : "Meister Gandor";
 
@@ -620,7 +630,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 className="input mono"
                 aria-label="Select AI model"
                 style={{ flex: 1, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
-                value={selectedModel === "gemini-api:gemini-4-helium-medium" ? selectedModel : "gemini-helium-medium"}
+                value={sanitizeLocalModel(selectedModel)}
                 onChange={(e) => {
                   setSelectedModel(e.target.value);
                   localStorage.setItem("deutschdeck_mentor_model", e.target.value);

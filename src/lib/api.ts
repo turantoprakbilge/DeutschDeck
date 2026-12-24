@@ -800,10 +800,11 @@ export function formatModelShortLabel(modelId?: string): string {
   if (id === "gemini-api:gemini-4-helium-medium") return "Helium Med · API";
   if (id.includes("helium-low")) return "Helium Low";
   if (id.includes("helium-medium")) return "Helium Med";
+  if (id.includes("helium-xhigh")) return "Helium XHigh";
   if (id.includes("helium-high")) return "Helium High";
   if (id.includes("hydrogen-low")) return "Hydrogen Low";
   if (id.includes("hydrogen-medium")) return "Hydrogen Med";
   if (id.includes("neon")) return "Neon Med";
   if (id.includes("carbon")) return "Carbon Med";
-  return (modelId || "Helium Med").replace(/^gemini-api:/i, "");
+  return (modelId || "Helium Low").replace(/^gemini-api:/i, "");
 }

@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Server } from "node:http";
 import { createApp } from "../server/app.ts";
 import { getAppSettings, openDatabase, setAppSetting } from "../server/db.ts";
-import { AGY_MODELS, DEFAULT_AGY_MODEL } from "../server/services/agy.ts";
+import { AGY_MODELS, API_MODEL_ID, DEFAULT_AGY_MODEL, normalizeModel } from "../server/services/agy.ts";
 import {
   buildGeminiClipStyle,
   getMp3DurationSeconds,
@@ -58,6 +58,11 @@ describe("Local agy defaults & DB migration", () => {
   it("defaults to gemini-helium-low and migrates legacy gemini-4-hydrogen-low rows", () => {
     assert.equal(DEFAULT_AGY_MODEL, "gemini-helium-low");
     assert.equal(AGY_MODELS[0].id, "gemini-helium-low");
+    assert.equal(normalizeModel(undefined), "gemini-helium-low");
+    assert.equal(normalizeModel("gemini-helium-medium"), "gemini-helium-medium");
+    assert.equal(normalizeModel("gemini-helium-xhigh"), "gemini-helium-xhigh");
+    assert.equal(normalizeModel(API_MODEL_ID), API_MODEL_ID);
+    assert.equal(normalizeModel("unknown-model"), "gemini-helium-low");
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mellon-b1-mig-"));
     const dbPath = path.join(dir, "migrate.sqlite");

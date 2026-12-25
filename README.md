@@ -16,7 +16,7 @@
 - Work through reading (`Lesen`), listening (`Hören`), writing (`Schreiben`), speaking (`Sprechen`), and language-elements (`Sprachbausteine`) exercises.
 - Take full 300-point mock exams and revisit mistakes in the spaced-repetition review ledger.
 - Listen to prerecorded D-A-CH German neural audio in listening exercises.
-- Matches the **Broadsheet & Carbon** design language of `SignalDeck` and `SchnappDeck` by default, with an optional **`LOTR` / `STUDIO`** toggle in the header and Settings.
+- Ships with the **Broadsheet & Carbon** design system (shared with `SignalDeck`), with switchable light and dark themes in Settings.
 
 ## Run as a Windows desktop app
 

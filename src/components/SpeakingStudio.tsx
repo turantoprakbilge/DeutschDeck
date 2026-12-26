@@ -689,7 +689,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                 </button>
               </div>
               {evaluating && (
-                <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--accent-gold)" }}>
+                <div className="card-recessed stack-sm" style={{ borderColor: "var(--accent-gold)", background: "color-mix(in srgb, var(--accent-gold-soft) 50%, var(--bg-recessed))" }}>
                   <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
                     <Loader2 size={13} className="spin" /> Live Oral Evaluation ({modelLabel})
                   </div>

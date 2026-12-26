@@ -329,8 +329,8 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
 
       {/* Live Streaming Grading Output */}
       {grading && (
-        <section className="card card-elevated stack-sm" style={{ borderLeft: "4px solid var(--primary)" }} aria-live="polite">
-          <div className="row" style={{ gap: "0.45rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+        <section className="card card-elevated stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 45%, var(--bg-elevated))" }} aria-live="polite">
+          <div className="row" style={{ gap: "0.45rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
             <Loader2 size={14} className="spin" /> Live Grading Feedback ({modelLabel})
           </div>
           <div style={{ maxHeight: 280, overflowY: "auto" }}>

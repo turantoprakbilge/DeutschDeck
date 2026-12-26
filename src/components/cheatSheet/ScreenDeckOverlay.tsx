@@ -18,6 +18,7 @@ import {
 } from "../../data/cheatSheet/translationsEn.ts";
 import { DEFAULT_AMBIENT_CONFIG, type AmbientConfig } from "../../lib/ambientConfig.ts";
 import { speakGerman, stopGermanAudio } from "../../lib/cheatSheetProgress.ts";
+import { cancelDialogClose, closeDialogAnimated } from "../../lib/dialogMotion.ts";
 import "./cheatSheet.css";
 
 interface ScreenDeckOverlayProps {
@@ -200,7 +201,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
     );
     const pairs: TvSlide[] = DOPPEL_PAIRS.map((p) => ({
       kind: "pair",
-      topic: "Doppelkonnekt.",
+      topic: "Doppelkonnektoren",
       first: p.first,
       second: p.second,
       de: p.example,
@@ -301,12 +302,14 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const shellCloseTimerRef = useRef<number | null>(null);
   const elapsedMsRef = useRef(0);
   const startedAtRef = useRef(0);
   const totalOpenSecRef = useRef(0);
   const tickCountRef = useRef(0);
   const uiTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
+  const [shellVisible, setShellVisible] = useState(open);
 
   const oled = ambientConfig.oledProtection;
   const effectivePerf = onBattery && perf === "balanced" ? "eco" : perf;
@@ -371,8 +374,14 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
   // Open / close native dialog
   useEffect(() => {
     const d = dialogRef.current;
+    if (shellCloseTimerRef.current !== null) {
+      window.clearTimeout(shellCloseTimerRef.current);
+      shellCloseTimerRef.current = null;
+    }
     if (!d) return;
     if (open) {
+      setShellVisible(true);
+      cancelDialogClose(d);
       if (!d.open) d.showModal();
       elapsedMsRef.current = 0;
       startedAtRef.current = 0;
@@ -387,9 +396,25 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       setShowUi(!autoTriggered);
     } else if (d.open) {
       stopGermanAudio();
-      d.close();
+      closeDialogAnimated(d);
+      const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 120 : 185;
+      shellCloseTimerRef.current = window.setTimeout(() => {
+        shellCloseTimerRef.current = null;
+        setShellVisible(false);
+      }, delay);
+    } else {
+      setShellVisible(false);
     }
   }, [open, autoTriggered]);
+
+  useEffect(() => {
+    return () => {
+      if (shellCloseTimerRef.current !== null) {
+        window.clearTimeout(shellCloseTimerRef.current);
+        shellCloseTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Screen Wake Lock (keeps monitor awake ONLY while Ambient Screen-Deck is open!)
   useEffect(() => {
@@ -594,7 +619,7 @@ export const ScreenDeckOverlay: React.FC<ScreenDeckOverlayProps> = ({
       }}
       aria-label="DeutschDeck Ambient B1 Learning Nuggets"
     >
-      {open && slide && (
+      {(open || shellVisible) && slide && (
         <div
           className={`cs-tv-shell ${oled && !sleepCurtain ? "is-oled-shift" : ""}`}
           style={{ transform: oled && !sleepCurtain ? `translate3d(${shiftPos[0]}px, ${shiftPos[1]}px, 0)` : undefined }}

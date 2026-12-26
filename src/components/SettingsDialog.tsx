@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { GERMAN_VOICES, TTS_PROVIDER_META, TTS_PROVIDER_ORDER } from "../../shared/constants.ts";
+import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
 import type {
   EdgeVoiceTier,
   ElevenLabsTtsModel,
@@ -180,6 +181,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setCustomTtsVoice(dashboard.settings?.customTtsVoice ?? "dm_bernd");
       setCustomTtsVoiceFemale(dashboard.settings?.customTtsVoiceFemale ?? "df_eva");
       setConfirmReset(false);
+      cancelDialogClose(dialog);
       if (!dialog.open) dialog.showModal();
 
       api
@@ -199,7 +201,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         })
         .catch(() => setAiStatus(null));
     } else if (dialog.open) {
-      dialog.close();
+      closeDialogAnimated(dialog);
     }
   }, [open, dashboard]);
 
@@ -556,7 +558,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     value="gemini-api:gemini-4-helium-medium"
                     onChange={(e) => setAgyModel(e.target.value)}
                   >
-                    <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API Backup</option>
+                    <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API</option>
                   </select>
                 </div>
                 <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>
@@ -629,9 +631,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   data-selected={selected ? "true" : "false"}
                   onClick={() => setTtsProvider(id)}
                 >
-                  <div className="row-between" style={{ width: "100%", gap: "0.35rem" }}>
+                  <div className="row-between" style={{ width: "100%", gap: "0.35rem 0.5rem", flexWrap: "wrap", alignItems: "center" }}>
                     <strong style={{ fontSize: "var(--text-sm)" }}>{meta.label}</strong>
-                    <span className="badge badge-gold" style={{ fontSize: "0.62rem", padding: "0.1rem 0.42rem" }}>
+                    <span className="badge badge-gold" style={{ fontSize: "0.6875rem", padding: "0.12rem 0.46rem" }}>
                       {meta.badge}
                     </span>
                   </div>
@@ -658,9 +660,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   value={edgeVoiceTier}
                   onChange={(e) => setEdgeVoiceTier(e.target.value as EdgeVoiceTier)}
                 >
-                  <option value="natural_distinct">Distinct Native Voices (Default · No Pitch Warp)</option>
-                  <option value="multilingual_hd">Multilingual V2 (Florian &amp; Seraphina)</option>
-                  <option value="dach_regional">D-A-CH Regional (DE / AT / CH accents)</option>
+                  <option value="natural_distinct">Distinct Native Voices</option>
+                  <option value="multilingual_hd">Multilingual V2 (DE)</option>
+                  <option value="dach_regional">D-A-CH Regional (DE/AT/CH)</option>
                 </select>
               </div>
               <div className="field">
@@ -703,8 +705,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     value={geminiTtsModel}
                     onChange={(e) => setGeminiTtsModel(e.target.value as GeminiTtsModel)}
                   >
-                    <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (Best Natural Quality)</option>
-                    <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (Fast / Bulk)</option>
+                    <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS</option>
+                    <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS</option>
                   </select>
                 </div>
               </div>
@@ -740,9 +742,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                     value={fishTtsModel}
                     onChange={(e) => setFishTtsModel(e.target.value as FishTtsModel)}
                   >
-                    <option value="s3-pro-free">s3-pro-free ($0 Free Dev Tier)</option>
-                    <option value="s3-pro">s3-pro ($15 / 1M bytes · Production)</option>
-                    <option value="drama-3">drama-3 ($50 / 1M bytes · Expressive)</option>
+                    <option value="s3-pro-free">s3-pro-free (Free Dev)</option>
+                    <option value="s3-pro">s3-pro (Production)</option>
+                    <option value="drama-3">drama-3 (Expressive)</option>
                   </select>
                 </div>
               </div>
@@ -796,8 +798,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   value={elevenlabsTtsModel}
                   onChange={(e) => setElevenlabsTtsModel(e.target.value as ElevenLabsTtsModel)}
                 >
-                  <option value="eleven_v4">Eleven v4 (#1 Elo · Best Quality)</option>
-                  <option value="eleven_v4_turbo">Eleven v4 Turbo (Low Latency)</option>
+                  <option value="eleven_v4">Eleven v4 (Best Quality)</option>
+                  <option value="eleven_v4_turbo">Eleven v4 Turbo (Fast)</option>
                   <option value="eleven_multilingual_v2">Multilingual v2 (Legacy)</option>
                 </select>
               </div>
@@ -924,9 +926,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
           <label
             className="card-recessed row-between"
-            style={{ cursor: "pointer", padding: "0.75rem 0.9rem", gap: "0.75rem" }}
+            style={{ cursor: "pointer", padding: "0.75rem 0.9rem", gap: "0.75rem", flexWrap: "nowrap", alignItems: "center" }}
           >
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
                 Disable LOTR Theme (Broadsheet &amp; Carbon)
               </div>
@@ -951,8 +953,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 value={themeStyle}
                 onChange={(e) => setThemeStyle(e.target.value as ThemeStyle)}
               >
-                <option value="standard">Broadsheet &amp; Carbon (SignalDeck / SchnappDeck)</option>
-                <option value="lotr">LOTR Storybook (Rivendell &amp; Mordor)</option>
+                <option value="standard">Broadsheet &amp; Carbon</option>
+                <option value="lotr">LOTR Storybook</option>
               </select>
             </div>
 
@@ -1034,8 +1036,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             )}
           </div>
 
-          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem" }}>
-            <div>
+          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem", flexWrap: "nowrap", alignItems: "center" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Otomatik Ekran Koruyucu (Boşta Kalınca)</div>
               <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                 DeutschDeck açıkken belirli süre işlem yapılmazsa 400+ dev B1 Learning Nugget slaytı otomatik açılır.
@@ -1049,8 +1051,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             />
           </label>
 
-          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem" }}>
-            <div>
+          <label className="card-recessed row-between" style={{ cursor: "pointer", padding: "0.65rem 0.85rem", gap: "0.75rem", flexWrap: "nowrap", alignItems: "center" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>OLED Yanma Koruması (#000000 + Pixel Shift)</div>
               <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                 Saf siyah arka plan, 67 sn orbital piksel kaydırma, köşe değiştiren saat, düşük parlaklık ve kademeli karartma.

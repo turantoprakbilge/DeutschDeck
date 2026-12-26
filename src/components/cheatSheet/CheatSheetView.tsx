@@ -57,6 +57,11 @@ import {
 } from "./CheatSheetExercises.tsx";
 import { TopicLabRenderer } from "./InteractiveLabs.tsx";
 import { ScreenDeckOverlay } from "./ScreenDeckOverlay.tsx";
+import {
+  cancelDialogClose,
+  closeDialogAnimated,
+  isPointerOutsideDialog,
+} from "../../lib/dialogMotion.ts";
 import "./cheatSheet.css";
 
 interface CheatSheetViewProps {
@@ -94,6 +99,14 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
   const railRef = useRef<HTMLDivElement | null>(null);
   const mixedDialogRef = useRef<HTMLDialogElement | null>(null);
   const wallDialogRef = useRef<HTMLDialogElement | null>(null);
+  const mixedOutsideRef = useRef(false);
+  const wallOutsideRef = useRef(false);
+  const mixedRunIdRef = useRef(0);
+  const [mixedSnapshot, setMixedSnapshot] = useState<{
+    runId: number;
+    title: string;
+    questions: typeof ALL_MC_QUESTIONS;
+  } | null>(null);
 
   useEffect(() => {
     saveCheatSheetProgress(progress);
@@ -118,15 +131,29 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
   useEffect(() => {
     const d = mixedDialogRef.current;
     if (!d) return;
-    if (mixedModal.open && !d.open) d.showModal();
-    if (!mixedModal.open && d.open) d.close();
-  }, [mixedModal.open]);
+    if (mixedModal.open) {
+      mixedRunIdRef.current += 1;
+      setMixedSnapshot({
+        runId: mixedRunIdRef.current,
+        title: mixedModal.title,
+        questions: mixedModal.questions,
+      });
+      cancelDialogClose(d);
+      if (!d.open) d.showModal();
+    } else if (d.open) {
+      closeDialogAnimated(d);
+    }
+  }, [mixedModal.open, mixedModal.title, mixedModal.questions]);
 
   useEffect(() => {
     const d = wallDialogRef.current;
     if (!d) return;
-    if (wallpaperInfoOpen && !d.open) d.showModal();
-    if (!wallpaperInfoOpen && d.open) d.close();
+    if (wallpaperInfoOpen) {
+      cancelDialogClose(d);
+      if (!d.open) d.showModal();
+    } else if (d.open) {
+      closeDialogAnimated(d);
+    }
   }, [wallpaperInfoOpen]);
 
   const lang = progress.lang;
@@ -235,7 +262,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 {rule.badge}
               </span>
               {rule.priority === "critical" && (
-                <span className="badge badge-danger" style={{ fontSize: "0.66rem" }}>
+                <span className="badge badge-danger" style={{ fontSize: "0.6875rem" }}>
                   Sınav Kritik
                 </span>
               )}
@@ -389,7 +416,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
             </button>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm cs-desktop-only-btn"
               onClick={() => setWallpaperInfoOpen(true)}
             >
               Ekran Koruyucu
@@ -442,7 +469,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ara: obwohl, weder, dessen, worden, nemen... (/)"
+              placeholder="Ara: obwohl, weder, dessen, nehmen... (/)"
               aria-label="Search cheat sheet rules and verbs"
             />
             {searchQuery && (
@@ -590,7 +617,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
       {/* SELECTED TOPIC HEADER + PANEL MODE TABS */}
       <section className="card cs-topic-stage">
         <div className="cs-stage-header">
-          <div>
+          <div key={activeTopicId} className="dd-swap-in">
             <div className="row" style={{ gap: "0.4rem" }}>
               <span className="badge badge-primary mono">MODUL {String(activeTopic.order).padStart(2, "0")} / 16</span>
               <span className="badge badge-gold">
@@ -648,7 +675,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
         {/* TOKEN INSPECTOR POPOVER CALLOUT */}
         {selectedToken && selectedToken.note && (
-          <div className="cs-token-inspector" role="status">
+          <div key={selectedToken.text} className="cs-token-inspector dd-swap-in" role="status">
             <div>
               <span className={`cs-tok cs-tok-${selectedToken.role}`}>{selectedToken.text}</span>{" "}
               <span style={{ fontSize: "var(--text-sm)", marginLeft: 8 }}>
@@ -668,7 +695,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
         {/* PANEL 1: INTERACTIVE GUIDE */}
         {panelTab === "guide" && (
-          <div className="stack">
+          <div key={`${activeTopicId}-guide`} className="stack panel-enter">
             <div className="cs-rules-grid">
               {activeTopic.rules.map(renderRuleCard)}
             </div>
@@ -727,7 +754,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
         {/* PANEL 2: 5 CREATIVE PRACTICE MODES */}
         {panelTab === "practice" && (
-          <div className="stack">
+          <div key={`${activeTopicId}-practice`} className="stack panel-enter">
             <div className="cs-practice-modes">
               <button
                 type="button"
@@ -766,6 +793,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               </button>
             </div>
 
+            <div key={practiceKind} className="panel-enter">
             {practiceKind === "mc" && (
               <McQuizRunner
                 questions={topicMc}
@@ -807,12 +835,13 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 }
               />
             )}
+            </div>
           </div>
         )}
 
         {/* PANEL 3: ALL LABS & TABLES */}
         {panelTab === "labs" && (
-          <div className="stack">
+          <div key={`${activeTopicId}-labs`} className="stack panel-enter">
             <TopicLabRenderer
               labId={activeTopic.labId ?? "cases"}
               lang={lang}
@@ -860,6 +889,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
         {/* PANEL 4: FLASHCARDS */}
         {panelTab === "flashcards" && (
+          <div key={`${activeTopicId}-flashcards`} className="panel-enter">
           <FlashcardDeck
             cards={topicFlashcards.length > 0 ? topicFlashcards : ALL_FLASHCARDS}
             masteredIds={progress.masteredFlashcardIds}
@@ -868,6 +898,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               setProgress((prev) => markFlashcard(prev, cardId, mastered))
             }
           />
+          </div>
         )}
       </section>
 
@@ -879,13 +910,22 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
           e.preventDefault();
           setMixedModal((m) => ({ ...m, open: false }));
         }}
+        onPointerDown={(e) => {
+          if (mixedDialogRef.current) mixedOutsideRef.current = isPointerOutsideDialog(e, mixedDialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (mixedOutsideRef.current && mixedDialogRef.current && isPointerOutsideDialog(e, mixedDialogRef.current)) {
+            setMixedModal((m) => ({ ...m, open: false }));
+          }
+          mixedOutsideRef.current = false;
+        }}
         style={{ maxWidth: "min(860px, calc(100vw - 2rem))" }}
         aria-labelledby="cs-mixed-title"
       >
         <div className="dialog-header">
           <div>
             <p className="card-kicker" style={{ marginBottom: 0 }}>telc B1 Grammatik-Test</p>
-            <h2 id="cs-mixed-title" className="card-title">{mixedModal.title}</h2>
+            <h2 id="cs-mixed-title" className="card-title">{mixedSnapshot?.title ?? mixedModal.title}</h2>
           </div>
           <button
             type="button"
@@ -897,10 +937,11 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
           </button>
         </div>
         <div className="dialog-body">
-          {mixedModal.open && (
+          {mixedSnapshot && (
             <McQuizRunner
-              questions={mixedModal.questions}
-              title={mixedModal.title}
+              key={mixedSnapshot.runId}
+              questions={mixedSnapshot.questions}
+              title={mixedSnapshot.title}
               lang={lang}
               onResult={handleExerciseResult}
               onExit={() => setMixedModal((m) => ({ ...m, open: false }))}
@@ -924,6 +965,15 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         onCancel={(e) => {
           e.preventDefault();
           setWallpaperInfoOpen(false);
+        }}
+        onPointerDown={(e) => {
+          if (wallDialogRef.current) wallOutsideRef.current = isPointerOutsideDialog(e, wallDialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (wallOutsideRef.current && wallDialogRef.current && isPointerOutsideDialog(e, wallDialogRef.current)) {
+            setWallpaperInfoOpen(false);
+          }
+          wallOutsideRef.current = false;
         }}
         style={{ maxWidth: "min(620px, calc(100vw - 2rem))" }}
         aria-labelledby="cs-wall-title"

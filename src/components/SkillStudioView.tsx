@@ -108,11 +108,10 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
   return (
     <div className="stack">
       <section className="card card-elevated card-illuminated">
-        <p className="card-kicker">Übungskammern · Focused Skill Studios</p>
         <h1 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
-          Practice by Examination Skill
+          {isStandard ? "Practice Studio" : "Übungskammern · Practice by Skill"}
         </h1>
-        <p style={{ color: "var(--ink-muted)", marginTop: "0.3rem" }}>
+        <p style={{ color: "var(--ink-muted)", marginTop: "0.3rem", maxWidth: "68ch" }}>
           Train targeted reading, grammar domains, D-A-CH neural listening, official telc letter writing, and live oral dialogues.
         </p>
 
@@ -137,7 +136,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
       {/* LESEN */}
       {tab === "lesen" && (
-        <div className="stack">
+        <div key="lesen" className="stack panel-enter">
           <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--primary-soft), var(--bg-surface) 70%)" }}>
             <FellowshipCompanion
               character="elven-archer"
@@ -196,7 +195,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
       {/* SPRACHBAUSTEINE */}
       {tab === "sprachbausteine" && (
-        <div className="stack">
+        <div key="sprachbausteine" className="stack panel-enter">
           <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--accent-gold-soft), var(--bg-surface) 72%)" }}>
             <div className="row-between" style={{ gap: "var(--space-4)", alignItems: "center", flexWrap: "nowrap" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -328,7 +327,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                     {d.grammarTags && d.grammarTags.length > 0 && (
                       <div className="row" style={{ gap: "0.25rem" }}>
                         {d.grammarTags.slice(0, 3).map((t) => (
-                          <span key={t} className="badge" style={{ fontSize: "0.68rem" }}>
+                          <span key={t} className="badge" style={{ fontSize: "0.6875rem" }}>
                             {GRAMMAR_TAG_LABELS[t]?.de ?? t}
                           </span>
                         ))}
@@ -352,7 +351,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
       {/* HÖREN */}
       {tab === "hoeren" && (
-        <div className="stack">
+        <div key="hoeren" className="stack panel-enter">
           <section className="card" style={isStandard ? undefined : { background: "linear-gradient(120deg, var(--accent-sky-soft), var(--bg-surface) 70%)" }}>
             <FellowshipCompanion
               character="elf"
@@ -425,26 +424,30 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
       {/* SCHREIBEN */}
       {tab === "schreiben" && (
-        <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
-          <WritingStudio
-            prompts={content?.writingPrompts ?? []}
-            activeModel={activeModel}
-            onToast={onToast}
-            onRefreshDashboard={onRefreshDashboard}
-          />
-        </Suspense>
+        <div key="schreiben" className="panel-enter">
+          <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
+            <WritingStudio
+              prompts={content?.writingPrompts ?? []}
+              activeModel={activeModel}
+              onToast={onToast}
+              onRefreshDashboard={onRefreshDashboard}
+            />
+          </Suspense>
+        </div>
       )}
 
       {/* SPRECHEN */}
       {tab === "sprechen" && (
-        <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
-          <SpeakingStudio
-            scenarios={content?.speakingScenarios ?? []}
-            activeModel={activeModel}
-            onToast={onToast}
-            onRefreshDashboard={onRefreshDashboard}
-          />
-        </Suspense>
+        <div key="sprechen" className="panel-enter">
+          <Suspense fallback={<div className="card skeleton" style={{ height: 320 }} />}>
+            <SpeakingStudio
+              scenarios={content?.speakingScenarios ?? []}
+              activeModel={activeModel}
+              onToast={onToast}
+              onRefreshDashboard={onRefreshDashboard}
+            />
+          </Suspense>
+        </div>
       )}
     </div>
   );

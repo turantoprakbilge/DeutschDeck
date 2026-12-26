@@ -40,6 +40,7 @@ interface AppUpdaterPluginApi {
 interface DeckUpdateBridgeApi {
   getInstallerPackage?: () => string;
   openExternalUrl?: (url: string) => boolean;
+  setSystemTheme?: (isDark: boolean, bgHex: string) => boolean;
 }
 
 declare global {
@@ -98,27 +99,28 @@ function mountBanner(appSlug: string, opts: { kind: "web-ota" | "apk" | "rollbac
   const existing = document.getElementById('deck-update-banner');
   if (existing) existing.remove();
 
+  const isDark = document.documentElement.dataset.theme === 'moria';
   const bar = document.createElement('div');
   bar.id = 'deck-update-banner';
   bar.setAttribute('role', 'status');
   bar.setAttribute('aria-live', 'polite');
   Object.assign(bar.style, {
     position: 'fixed',
-    top: 'calc(env(safe-area-inset-top, 0px) + 8px)',
-    left: '12px',
-    right: '12px',
+    top: 'calc(env(safe-area-inset-top, 0px) + 10px)',
+    left: 'max(12px, env(safe-area-inset-left, 0px))',
+    right: 'max(12px, env(safe-area-inset-right, 0px))',
     zIndex: '2147483000',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '10px',
     padding: '10px 12px',
-    borderRadius: '12px',
-    background: '#111827',
-    color: '#F8FAFC',
-    border: opts.kind === 'rollback' ? '1px solid rgba(244,63,94,0.55)' : '1px solid rgba(56,189,248,0.5)',
-    boxShadow: '0 10px 28px rgba(0,0,0,0.42)',
-    fontFamily: 'system-ui, -apple-system, sans-serif',
+    borderRadius: '10px',
+    background: isDark ? '#1c1b19' : '#151412',
+    color: '#faf8f3',
+    border: opts.kind === 'rollback' ? '1.5px solid #f87171' : '1.5px solid #ff5f2e',
+    boxShadow: '0 14px 36px rgba(0,0,0,0.44)',
+    fontFamily: "var(--font-ui, system-ui, -apple-system, sans-serif)",
     fontSize: '13px',
     lineHeight: '1.35',
   });
@@ -136,10 +138,12 @@ function mountBanner(appSlug: string, opts: { kind: "web-ota" | "apk" | "rollbac
   const sub = document.createElement('div');
   Object.assign(sub.style, {
     fontSize: '11.5px',
-    color: '#CBD5E1',
+    color: '#d2cdc2',
+    lineHeight: '1.3',
+    display: '-webkit-box',
+    webkitLineClamp: '2',
+    webkitBoxOrient: 'vertical',
     overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
   });
   sub.textContent = opts.notes || (opts.kind === 'web-ota'
     ? 'APK kurmadan anında uygulanır.'
@@ -154,11 +158,12 @@ function mountBanner(appSlug: string, opts: { kind: "web-ota" | "apk" | "rollbac
     btn.type = 'button';
     btn.textContent = opts.kind === 'web-ota' ? 'Güncelle' : 'İndir & Kur';
     Object.assign(btn.style, {
-      background: '#0EA5E9',
-      color: '#FFFFFF',
+      background: '#ff5f2e',
+      color: '#0f0f0e',
       border: 'none',
-      borderRadius: '8px',
-      padding: '7px 12px',
+      borderRadius: '6px',
+      minHeight: '44px',
+      padding: '0 14px',
       fontWeight: '700',
       fontSize: '12.5px',
       cursor: 'pointer',
@@ -189,12 +194,12 @@ function mountBanner(appSlug: string, opts: { kind: "web-ota" | "apk" | "rollbac
   closeBtn.textContent = '×';
   Object.assign(closeBtn.style, {
     background: 'transparent',
-    color: '#94A3B8',
-    border: '1px solid rgba(148,163,184,0.35)',
-    borderRadius: '8px',
-    width: '28px',
-    height: '28px',
-    fontSize: '16px',
+    color: '#d2cdc2',
+    border: '1px solid rgba(244,241,234,0.28)',
+    borderRadius: '6px',
+    minWidth: '44px',
+    minHeight: '44px',
+    fontSize: '18px',
     lineHeight: '1',
     cursor: 'pointer',
   });

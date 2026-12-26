@@ -18,6 +18,7 @@ import type {
   TtsProvider,
 } from "../../shared/types.ts";
 import { aiStreamApi, api, formatModelShortLabel } from "../lib/api.ts";
+import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
@@ -120,9 +121,10 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
       setAiExplanations({});
       setAiError(null);
       setFinished(false);
+      cancelDialogClose(dialog);
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
-      dialog.close();
+      closeDialogAnimated(dialog);
     }
   }, [open, title]);
 
@@ -468,8 +470,8 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                 )}
 
                 {aiLoadingId === current.question.id && (
-                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
-                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                  <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
                     {aiStreamText ? (

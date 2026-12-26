@@ -322,11 +322,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               </span>
             </div>
             <div className="row" style={{ gap: "0.35rem", marginTop: "0.2rem" }}>
-              <span className="badge badge-sky" style={{ fontSize: "0.68rem", padding: "0.14rem 0.5rem" }}>
+              <span className="badge badge-sky" style={{ fontSize: "0.6875rem", padding: "0.14rem 0.5rem" }}>
                 {qualityBadge}
               </span>
               {!compact && clip.contextLabel && (
-                <span className="badge" style={{ fontSize: "0.68rem", padding: "0.14rem 0.5rem" }} lang="de">
+                <span className="badge" style={{ fontSize: "0.6875rem", padding: "0.14rem 0.5rem" }} lang="de">
                   {clip.contextLabel}
                 </span>
               )}
@@ -490,7 +490,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   data-active={isActive ? "true" : "false"}
                   style={
                     isQuoteMatch
-                      ? { background: "var(--mark-bg)", borderLeftColor: "var(--mark-border)" }
+                      ? { background: "var(--mark-bg)", borderColor: "var(--mark-border)" }
                       : undefined
                   }
                 >
@@ -506,14 +506,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                     >
                       {seg.speaker}
                     </span>
-                    <span className="mono" style={{ fontSize: "0.68rem", color: "var(--ink-subtle)" }}>
+                    <span className="mono" style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)" }}>
                       {seg.voice.split("-")[1]}
                     </span>
                     {timings?.[idx] && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm mono"
-                        style={{ minHeight: 20, padding: "0 0.35rem", fontSize: "0.68rem" }}
+                        style={{ minHeight: 24, padding: "0 0.4rem", fontSize: "0.6875rem" }}
                         onClick={() => {
                           if (audioRef.current) {
                             audioRef.current.currentTime = timings[idx].startSec;

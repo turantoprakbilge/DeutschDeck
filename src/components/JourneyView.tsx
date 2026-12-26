@@ -218,7 +218,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                   speechSub={heroSub}
                 />
               </div>
-              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <div className="dd-hero-pip" style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <FellowshipCompanion
                   character="hobbit"
                   mood={allQuestsDone ? "happy" : "idle"}
@@ -229,9 +229,9 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             </div>
           )}
 
-          <div className="grid-3" style={{ gap: "var(--space-3)" }}>
-            <div className="card-recessed" style={{ padding: "var(--space-3)" }}>
-              <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Today's Pace</span>
+          <div className="dd-kpi-strip" aria-label="Today's study metrics">
+            <div className="dd-kpi-cell">
+              <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Today&apos;s Pace</span>
               <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
                 {dashboard.today.questionsAnswered} items
               </div>
@@ -240,7 +240,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               </span>
             </div>
 
-            <div className="card-recessed" style={{ padding: "var(--space-3)" }}>
+            <div className="dd-kpi-cell">
               <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Daily Quests</span>
               <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
                 {questsCompleted} / {questsTotal}
@@ -250,7 +250,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               </span>
             </div>
 
-            <div className="card-recessed" style={{ padding: "var(--space-3)" }}>
+            <div className="dd-kpi-cell">
               <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Due Reviews</span>
               <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
                 {dashboard.dueReviewCount}
@@ -261,7 +261,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             </div>
           </div>
 
-          <div className="row">
+          <div className="row hero-actions">
             <button
               type="button"
               className="btn btn-primary btn-lg"
@@ -310,11 +310,11 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
       {/* Interactive Shortcut Strip */}
       <section aria-label={isStandard ? "Practice Shortcuts" : "Fellowship Studio Shortcuts"} className="stack-sm">
         <div className="row-between">
-          <p className="card-kicker" style={{ marginBottom: 0 }}>
-            {isStandard ? "Quick Access · All Exam Sections" : "Die Gefährten · Quick Studio Companions"}
-          </p>
+          <h2 className="card-title" style={{ fontSize: "var(--text-base)" }}>
+            {isStandard ? "Quick Access" : "Die Gefährten"}
+          </h2>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-            {isStandard ? "Jump straight into any subtest or tool" : "Click any companion to jump straight into their chamber"}
+            {isStandard ? "All exam sections & tools" : "Click any companion to jump straight into their chamber"}
           </span>
         </div>
         {isStandard ? (
@@ -417,11 +417,6 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
       <section className="card stack">
         <div className="row-between">
           <div>
-            <p className="card-kicker" style={{ marginBottom: 0 }}>
-              {isStandard
-                ? "Curriculum Matrix · 8 Study Modules"
-                : `Die Karte · ${isMordor ? "Schatten & Feuer Panorama" : "Elfen-Panorama von Bruchtal"}`}
-            </p>
             <h2 className="card-title">
               {isStandard ? "telc Deutsch B1 Modules" : "Eight Realms of telc Deutsch B1"}
             </h2>
@@ -496,17 +491,12 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             <>
               <div className="row-between">
                 <div>
-                  <p className="card-kicker" style={{ marginBottom: 0 }}>
-                    {isStandard
-                      ? `Module 0${selectedRealm.id} · ${NEUTRAL_MODULES[selectedRealm.id]?.titleDe ?? selectedRealm.nameDe}`
-                      : `Realm ${selectedRealm.id} · ${selectedRealm.nameEn}`}
-                  </p>
                   <h2 className="display-title" style={{ fontSize: "var(--text-xl)" }}>
                     {isStandard
-                      ? NEUTRAL_MODULES[selectedRealm.id]?.titleEn ?? selectedRealm.nameEn
+                      ? `0${selectedRealm.id} · ${NEUTRAL_MODULES[selectedRealm.id]?.titleEn ?? selectedRealm.nameEn}`
                       : selectedRealm.nameDe}
                   </h2>
-                  <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: "0.2rem" }}>
+                  <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: "0.25rem" }}>
                     {isStandard
                       ? NEUTRAL_MODULES[selectedRealm.id]?.description ?? selectedRealm.description
                       : selectedRealm.description}

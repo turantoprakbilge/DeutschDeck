@@ -81,14 +81,14 @@ export const ReadinessOrbital: React.FC<ReadinessOrbitalProps> = ({
     <section className="card card-elevated stack dd-orbital-card" aria-labelledby="readiness-heading">
       <div className="row-between">
         <div>
-          <p className="card-kicker" style={{ marginBottom: 0 }}>
-            {latestPraedikat ? "Latest Mock Result" : "Dual-Gate Readiness Observatory"}
-          </p>
           <h2 id="readiness-heading" className="card-title">
-            telc B1 Gauge
+            {latestPraedikat ? `telc B1 Gauge · ${latestPraedikat}` : "telc B1 Gauge"}
           </h2>
+          <p className="card-subtitle" style={{ marginTop: "0.15rem", fontSize: "var(--text-xs)" }}>
+            Dual 60% pass gate · Written ≥135, Oral ≥45
+          </p>
         </div>
-        <Target size={22} style={{ color: "var(--accent-gold)" }} aria-hidden="true" />
+        <Target size={20} style={{ color: "var(--accent-gold)" }} aria-hidden="true" />
       </div>
 
       <div className="dd-orbital-top">
@@ -137,8 +137,8 @@ export const ReadinessOrbital: React.FC<ReadinessOrbitalProps> = ({
           <div className="dd-orbital-center">
             <span className="dd-orbital-score mono">{totalEstimate}</span>
             <span className="dd-orbital-max mono">/ 300</span>
-            <span className={`badge ${passing ? "badge-success" : "badge-gold"}`} style={{ fontSize: "0.62rem", padding: "1px 6px", marginTop: 3 }}>
-              {latestPraedikat ?? (passing ? "PASS TRACK" : "BUILDING")}
+            <span className={`badge ${passing ? "badge-success" : "badge-gold"}`} style={{ fontSize: "0.6875rem", padding: "1px 6px", marginTop: 3 }}>
+              {latestPraedikat ?? (passing ? "PASS" : "BUILD")}
             </span>
           </div>
         </div>
@@ -163,7 +163,7 @@ export const ReadinessOrbital: React.FC<ReadinessOrbitalProps> = ({
             )}
           </div>
           <div className="dd-skill-detail">
-            <div>
+            <div key={activeSkill.id} className="dd-swap-in">
               <div className="dd-skill-detail-k">{activeSkill.label} · {activeSkill.maxPts} pts</div>
               <div className="dd-skill-detail-v mono">{activeSkill.pct}% mastery</div>
             </div>
@@ -195,18 +195,12 @@ export const ReadinessOrbital: React.FC<ReadinessOrbitalProps> = ({
         ))}
       </div>
 
-      <div className="row" style={{ gap: "0.45rem", marginTop: "auto", paddingTop: "var(--space-2)", borderTop: "1.5px solid var(--border-hairline)" }}>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("studio", { studioTab: "hoeren" })}>
-          HD Hören
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("studio", { studioTab: "schreiben" })}>
-          Schreiben
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate("studio", { studioTab: "sprechen" })}>
-          Sprechen
-        </button>
+      <div className="row-between" style={{ gap: "0.45rem", marginTop: "auto", paddingTop: "var(--space-2)", borderTop: "1px solid var(--border-hairline)" }}>
+        <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
+          Select a skill pill to target drills
+        </span>
         <button type="button" className="btn btn-gold btn-sm" onClick={() => onNavigate("cheatsheet")}>
-          {isStandard ? "B1 Cheat Sheet" : "Runen-Spickzettel"}
+          {isStandard ? "Open B1 Cheat Sheet" : "Runen-Spickzettel"}
         </button>
       </div>
     </section>

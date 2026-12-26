@@ -6,14 +6,18 @@
     "androidScheme": "https"
   },
   "android": {
+    "backgroundColor": "#f2eee4",
     "webContentsDebuggingEnabled": false,
     "allowMixedContent": false
   },
   "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    },
     "StatusBar": {
-      "overlaysWebView": false,
       "backgroundColor": "#f2eee4",
-      "style": "LIGHT"
+      "style": "DEFAULT"
     }
   }
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#151412" />
+    <meta name="theme-color" content="#f2eee4" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>DeutschDeck — telc Deutsch B1 Studio</title>
@@ -14,6 +14,14 @@
         if (s === "standard" || s === "lotr") document.documentElement.dataset.style = s;
         var t = localStorage.getItem("deutschdeck-theme") || localStorage.getItem("mellon-theme");
         if (t === "parchment" || t === "moria") document.documentElement.dataset.theme = t;
+        var effStyle = document.documentElement.dataset.style || "standard";
+        var effTheme = document.documentElement.dataset.theme || "parchment";
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) {
+          tc.content = effStyle === "standard"
+            ? (effTheme === "moria" ? "#0f0f0e" : "#f2eee4")
+            : (effTheme === "moria" ? "#0D090A" : "#F3F7F2");
+        }
       } catch (e) {}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

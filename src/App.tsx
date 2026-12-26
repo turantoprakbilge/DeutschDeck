@@ -77,6 +77,7 @@ interface ToastItem {
   id: number;
   message: string;
   tone: "info" | "success" | "error";
+  leaving?: boolean;
 }
 
 function getInitialView(): ViewId {
@@ -115,6 +116,18 @@ export const App: React.FC = () => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastTimersRef = useRef<Set<number>>(new Set());
   const idleTimerRef = useRef<number | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!active || typeof active.scrollIntoView !== "function") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    active.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "nearest",
+      inline: "center",
+    });
+  }, [view]);
 
   // Shared Practice Runner Modal State
   const [runnerState, setRunnerState] = useState<{
@@ -202,11 +215,16 @@ export const App: React.FC = () => {
   const addToast = useCallback((message: string, tone: "info" | "success" | "error" = "info") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
-    const timer = window.setTimeout(() => {
-      toastTimersRef.current.delete(timer);
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
-    toastTimersRef.current.add(timer);
+    const leaveTimer = window.setTimeout(() => {
+      toastTimersRef.current.delete(leaveTimer);
+      setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+      const removeTimer = window.setTimeout(() => {
+        toastTimersRef.current.delete(removeTimer);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 200);
+      toastTimersRef.current.add(removeTimer);
+    }, 4000);
+    toastTimersRef.current.add(leaveTimer);
   }, []);
 
   useEffect(() => {
@@ -401,7 +419,7 @@ export const App: React.FC = () => {
             </span>
           </button>
 
-          <nav className="primary-nav" aria-label="Primary navigation">
+          <nav ref={navRef} className="primary-nav" aria-label="Primary navigation">
             {navItems.map((item) => (
               <button
                 key={item.id}
@@ -715,7 +733,7 @@ export const App: React.FC = () => {
       {/* Accessible Live-Region Toasts */}
       <div className="toast-container" role="status" aria-live="polite" aria-atomic="true">
         {toasts.map((t) => (
-          <div key={t.id} className="toast" data-tone={t.tone}>
+          <div key={t.id} className="toast" data-tone={t.tone} data-leaving={t.leaving ? "true" : undefined}>
             {t.tone === "success" && <CheckCircle2 size={16} aria-hidden="true" />}
             {t.tone === "error" && <AlertCircle size={16} aria-hidden="true" />}
             <span>{t.message}</span>

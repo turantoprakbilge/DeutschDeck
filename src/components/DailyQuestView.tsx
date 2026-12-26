@@ -558,8 +558,8 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 )}
 
                 {coachLoading === currentItem.question.id && (
-                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
-                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                  <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
                     {coachStreamText ? (
@@ -755,8 +755,8 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 )}
 
                 {coachLoading === currentItem.question.id && (
-                  <div className="card-recessed stack-sm" style={{ borderLeft: "3px solid var(--primary)" }}>
-                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary)" }}>
+                  <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
+                    <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
                       <Loader2 size={13} className="spin" /> Sprachmeister live…
                     </div>
                     {coachStreamText ? (

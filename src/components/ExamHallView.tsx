@@ -11,6 +11,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { EXAM_DURATIONS } from "../../shared/constants.ts";
+import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
 import type {
   BaseQuestion,
   EdgeVoiceTier,
@@ -100,7 +101,7 @@ const MODE_CONFIG: Record<ExamLaunchMode, { label: string; duration: number; sub
       "hoeren_t3",
       "schreiben",
     ],
-    note: "Official 225-point written simulation",
+    note: "225 pts · Official written",
   },
   lesen_sb: {
     label: "Lesen + SB (90m)",
@@ -334,7 +335,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
         remainingSeconds: remainingRef.current,
         audioPlayCounts,
       });
-      confirmDialogRef.current?.close();
+      closeDialogAnimated(confirmDialogRef.current);
       setScorecardSession(submitted);
       setFocusMode(false);
       onRefreshDashboard();
@@ -448,7 +449,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => confirmDialogRef.current?.showModal()}
+              onClick={() => {
+                cancelDialogClose(confirmDialogRef.current);
+                confirmDialogRef.current?.showModal();
+              }}
             >
               <Send size={15} aria-hidden="true" />
               Submit Exam
@@ -484,7 +488,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
         {/* Split Workspace */}
         <div className="exam-workspace">
           {/* Left Content Area */}
-          <div className="stack">
+          <div key={activeTab} className="stack panel-enter">
             {activeTab === "lesen_t1" && (
               <div className="card stack">
                 <div>
@@ -1042,7 +1046,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     title={`Question #${q.number}: ${ans || "Unanswered"}${flagged ? " (Flagged)" : ""}`}
                   >
                     <span>{q.number}</span>
-                    <span style={{ fontSize: "0.62rem", opacity: 0.85, textTransform: "uppercase" }}>
+                    <span style={{ fontSize: "0.6875rem", opacity: 0.85, textTransform: "uppercase" }}>
                       {ans ? (ans.length > 2 ? ans[0] : ans) : "·"}
                     </span>
                     {flagged && <span className="flag-dot" aria-hidden="true" />}
@@ -1055,7 +1059,10 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               type="button"
               className="btn btn-primary"
               style={{ width: "100%", marginTop: "var(--space-2)" }}
-              onClick={() => confirmDialogRef.current?.showModal()}
+              onClick={() => {
+                cancelDialogClose(confirmDialogRef.current);
+                confirmDialogRef.current?.showModal();
+              }}
             >
               <Send size={15} aria-hidden="true" />
               Finish & Score Exam
@@ -1067,10 +1074,14 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
         <dialog
           ref={confirmDialogRef}
           closedby="any"
+          onCancel={(e) => {
+            e.preventDefault();
+            closeDialogAnimated(confirmDialogRef.current);
+          }}
           onPointerDown={(e) => { pointerDownOutsideRef.current = e.target === confirmDialogRef.current; }}
           onPointerUp={(e) => {
             if (pointerDownOutsideRef.current && e.target === confirmDialogRef.current) {
-              confirmDialogRef.current?.close();
+              closeDialogAnimated(confirmDialogRef.current);
             }
             pointerDownOutsideRef.current = false;
           }}
@@ -1102,7 +1113,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => confirmDialogRef.current?.close()}
+              onClick={() => closeDialogAnimated(confirmDialogRef.current)}
             >
               Keep Working
             </button>
@@ -1210,7 +1221,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                         {isStandard ? `Mock Exam ${exam.order}` : `Modelltest ${exam.order} · ${exam.realmName}`}
                       </p>
                       {isMordorExam && (
-                        <span className="badge badge-danger" style={{ fontSize: "0.66rem", padding: "0.1rem 0.45rem" }}>
+                        <span className="badge badge-danger" style={{ fontSize: "0.6875rem", padding: "0.12rem 0.46rem" }}>
                           Boss Exam
                         </span>
                       )}
@@ -1262,10 +1273,13 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   >
                     {(Object.keys(MODE_CONFIG) as ExamLaunchMode[]).map((k) => (
                       <option key={k} value={k}>
-                        {MODE_CONFIG[k].label} — {MODE_CONFIG[k].note}
+                        {MODE_CONFIG[k].label}
                       </option>
                     ))}
                   </select>
+                  <span style={{ fontSize: "0.74rem", color: "var(--ink-subtle)" }}>
+                    {MODE_CONFIG[mode].note}
+                  </span>
                 </div>
 
                 <div className="row">

@@ -19,6 +19,7 @@ import type { ChatAttachment, MentorReply } from "../../shared/types.ts";
 import { IS_STATIC_MODE, api, formatModelShortLabel } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { createStreamScheduler, type StreamScheduler } from "../lib/streamScheduler.ts";
+import { cancelDialogClose, closeDialogAnimated, isPointerOutsideDialog } from "../lib/dialogMotion.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 
@@ -80,6 +81,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   onOpenSettings,
 }) => {
   const [open, setOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const drawerCloseTimerRef = useRef<number | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -90,6 +94,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   );
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const [lastLightbox, setLastLightbox] = useState<{ src: string; alt: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFailed, setLastFailed] = useState<FailedRequest | null>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
@@ -102,6 +107,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const lightRef = useRef<HTMLDialogElement | null>(null);
+  const lightOutsideRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamTextRef = useRef("");
   const activeMsgIdRef = useRef<string | null>(null);
@@ -207,10 +213,45 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   }, [messages.length, loading]);
 
   useEffect(() => {
+    if (drawerCloseTimerRef.current !== null) {
+      window.clearTimeout(drawerCloseTimerRef.current);
+      drawerCloseTimerRef.current = null;
+    }
+    if (open) {
+      setDrawerMounted(true);
+      setDrawerClosing(false);
+      return;
+    }
+    if (!drawerMounted) return;
+    setDrawerClosing(true);
+    const delay =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 120 : 170;
+    drawerCloseTimerRef.current = window.setTimeout(() => {
+      drawerCloseTimerRef.current = null;
+      setDrawerMounted(false);
+      setDrawerClosing(false);
+    }, delay);
+  }, [open, drawerMounted]);
+
+  useEffect(() => {
+    return () => {
+      if (drawerCloseTimerRef.current !== null) {
+        window.clearTimeout(drawerCloseTimerRef.current);
+        drawerCloseTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lightbox) setLastLightbox(lightbox);
     const dlg = lightRef.current;
     if (!dlg) return;
-    if (lightbox && !dlg.open) dlg.showModal();
-    if (!lightbox && dlg.open) dlg.close();
+    if (lightbox) {
+      cancelDialogClose(dlg);
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      closeDialogAnimated(dlg);
+    }
   }, [lightbox]);
 
   const uploadFiles = useCallback(async (fileList: FileList | File[]) => {
@@ -489,9 +530,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
 
   return (
     <div className="floating-mentor-dock">
-      {open && (
+      {drawerMounted && (
         <section
           className="mentor-drawer"
+          data-state={drawerClosing ? "closing" : "open"}
+          aria-hidden={drawerClosing ? "true" : undefined}
+          inert={drawerClosing || undefined}
           style={{ width: "min(460px, 94vw)", position: "relative" }}
           aria-label={`${mentorName} AI Chat`}
           onDragOver={(e) => {
@@ -555,7 +599,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     className="ai-dot"
                     data-online={aiOnline === true ? "true" : aiOnline === false ? "false" : undefined}
                   />
-                  <span style={{ fontSize: "0.68rem", color: "var(--ink-subtle)", fontWeight: 700 }}>
+                  <span style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)", fontWeight: 700 }}>
                     {IS_STATIC_MODE
                       ? aiOnline === false
                         ? "Cloud AI · Setup"
@@ -574,7 +618,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   style={{
                     minHeight: 28,
                     padding: "0.18rem 0.48rem",
-                    fontSize: "0.68rem",
+                    fontSize: "0.6875rem",
                     borderColor: webEnabled ? "var(--success)" : undefined,
                     color: webEnabled ? "var(--success)" : undefined,
                   }}
@@ -622,7 +666,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             >
               <span
                 className="mono"
-                style={{ fontSize: "0.64rem", fontWeight: 700, color: "var(--ink-subtle)" }}
+                style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--ink-subtle)" }}
               >
                 MODEL
               </span>
@@ -736,7 +780,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                             key={att.id}
                             className="mono"
                             style={{
-                              fontSize: "0.66rem",
+                              fontSize: "0.6875rem",
                               border: "1px solid currentColor",
                               padding: "1px 5px",
                               borderRadius: 3,
@@ -761,7 +805,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 >
                   {m.streaming && (
                     <div className="row" style={{ justifyContent: "space-between", gap: "0.5rem" }}>
-                      <span className="mono" style={{ fontSize: "0.65rem", fontWeight: 700, color: "var(--primary)" }}>
+                      <span className="mono" style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
                         {mentorName} · {(elapsedMs / 1000).toFixed(1)}s
                       </span>
                       {!IS_STATIC_MODE && (
@@ -771,7 +815,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                           style={{
                             minHeight: 24,
                             padding: "0.1rem 0.45rem",
-                            fontSize: "0.68rem",
+                            fontSize: "0.6875rem",
                             color: "var(--danger)",
                             borderColor: "var(--danger)",
                           }}
@@ -827,7 +871,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                         >
                           <span
                             style={{
-                              fontSize: "0.68rem",
+                              fontSize: "0.6875rem",
                               fontWeight: 800,
                               textTransform: "uppercase",
                               color: "var(--accent-gold-ink)",
@@ -879,7 +923,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                           rel="noopener noreferrer"
                           className="badge mono"
                           style={{
-                            fontSize: "0.63rem",
+                            fontSize: "0.6875rem",
                             maxWidth: 185,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -902,14 +946,14 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                       <div className="row" style={{ gap: "0.3rem" }}>
                         <span
                           className="badge badge-gold mono"
-                          style={{ fontSize: "0.63rem", padding: "0.1rem 0.4rem" }}
+                          style={{ fontSize: "0.6875rem", padding: "0.1rem 0.4rem" }}
                         >
                           {formatModelShortLabel(m.reply.model)}
                         </span>
                         {m.reply.webEnabled && (
                           <span
                             className="badge mono"
-                            style={{ fontSize: "0.62rem", padding: "0.1rem 0.35rem", color: "var(--success)" }}
+                            style={{ fontSize: "0.6875rem", padding: "0.1rem 0.35rem", color: "var(--success)" }}
                           >
                             WEB
                           </span>
@@ -917,14 +961,14 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                         {m.stopped && (
                           <span
                             className="badge mono"
-                            style={{ fontSize: "0.6rem", padding: "0.1rem 0.35rem", color: "var(--danger)" }}
+                            style={{ fontSize: "0.6875rem", padding: "0.1rem 0.35rem", color: "var(--danger)" }}
                           >
                             STOPPED
                           </span>
                         )}
                         <span
                           className="mono"
-                          style={{ fontSize: "0.63rem", color: "var(--ink-subtle)" }}
+                          style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)" }}
                           title={
                             m.reply.firstTokenMs
                               ? `First token: ${(m.reply.firstTokenMs / 1000).toFixed(1)}s`
@@ -971,7 +1015,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   gap: "0.45rem",
                 }}
               >
-                <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
+                <div className="row" style={{ gap: "0.45rem", flexWrap: "nowrap", alignItems: "center" }}>
                   <AlertCircle size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
                   <span>{errorMsg}</span>
                 </div>
@@ -1036,7 +1080,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                       border: "1px solid var(--border)",
                       borderRadius: 4,
                       padding: "2px 6px",
-                      fontSize: "0.68rem",
+                      fontSize: "0.6875rem",
                     }}
                   >
                     {att.isImage ? (
@@ -1050,7 +1094,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     <button
                       type="button"
                       aria-label={`Remove attachment ${att.name}`}
-                      style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                      style={{ background: "none", border: "none", color: "var(--ink)", cursor: "pointer", padding: "0 2px", fontSize: "0.95rem", lineHeight: 1 }}
                       onClick={() => setAttachments((p) => p.filter((x) => x.id !== att.id))}
                     >
                       ×
@@ -1060,7 +1104,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               </div>
             )}
 
-            <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
+            <div className="row" style={{ gap: "0.45rem", flexWrap: "nowrap", alignItems: "center" }}>
               {!IS_STATIC_MODE && (
                 <>
                   <input
@@ -1107,8 +1151,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   uploading
                     ? "Uploading…"
                     : isStandard
-                      ? "Ask (Shift+Enter newline), search web, Ctrl+V…"
-                      : "Frag Meister Gandor (Shift+Enter / Ctrl+V)…"
+                      ? "Ask a German B1 question…"
+                      : "Frag Meister Gandor…"
                 }
                 aria-label={`Ask ${mentorName} a German B1 question`}
               />
@@ -1127,27 +1171,38 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
 
       <dialog
         ref={lightRef}
-        onClick={(e) => {
-          if (e.target === lightRef.current) setLightbox(null);
+        onCancel={(e) => {
+          e.preventDefault();
+          setLightbox(null);
+        }}
+        onPointerDown={(e) => {
+          if (lightRef.current) lightOutsideRef.current = isPointerOutsideDialog(e, lightRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (lightOutsideRef.current && lightRef.current && isPointerOutsideDialog(e, lightRef.current)) {
+            setLightbox(null);
+          }
+          lightOutsideRef.current = false;
         }}
         onClose={() => setLightbox(null)}
         style={{
           maxWidth: "90vw",
           maxHeight: "90vh",
-          padding: 10,
+          padding: 14,
+          borderRadius: "var(--radius-lg)",
           background: "#12110f",
           color: "#f4f1ea",
           border: "1px solid #3c3830",
         }}
       >
-        {lightbox && (
+        {lastLightbox && (
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 8 }}>
-              <span className="mono" style={{ fontSize: "0.72rem" }}>{lightbox.alt}</span>
+              <span className="mono" style={{ fontSize: "0.72rem" }}>{lastLightbox.alt}</span>
               <div className="row" style={{ gap: 10 }}>
                 <a
-                  href={lightbox.src}
-                  download={sanitizeFileName(lightbox.alt)}
+                  href={lastLightbox.src}
+                  download={sanitizeFileName(lastLightbox.alt)}
                   className="mono"
                   style={{ fontSize: "0.72rem", color: "#f59e0b", display: "inline-flex", alignItems: "center", gap: 3 }}
                 >
@@ -1157,13 +1212,13 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   type="button"
                   aria-label="Close image preview"
                   onClick={() => setLightbox(null)}
-                  style={{ background: "none", border: "none", color: "#f4f1ea", cursor: "pointer" }}
+                  style={{ background: "none", border: "1px solid rgba(244,241,234,0.22)", borderRadius: 6, color: "#f4f1ea", cursor: "pointer", minWidth: 32, minHeight: 32, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                 >
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <img src={lightbox.src} alt={lightbox.alt} style={{ maxWidth: "84vw", maxHeight: "78vh", objectFit: "contain" }} />
+            <img src={lastLightbox.src} alt={lastLightbox.alt} style={{ maxWidth: "84vw", maxHeight: "78vh", objectFit: "contain" }} />
           </div>
         )}
       </dialog>
@@ -1215,7 +1270,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
           </span>
           <span
             style={{
-              fontSize: "0.66rem",
+              fontSize: "0.6875rem",
               color: isStandard ? "inherit" : "var(--accent-gold-ink)",
               opacity: isStandard ? 0.78 : 1,
               fontWeight: 700,

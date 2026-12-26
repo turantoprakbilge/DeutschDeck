@@ -9,8 +9,28 @@
 html {
   font-size: 16px;
   scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-height) + 20px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
+  scroll-padding-bottom: calc(5rem + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
   background-color: var(--bg-canvas);
   color: var(--ink);
+  accent-color: var(--primary);
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+html:has(.cs-tv-dialog[open]) {
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  color: var(--ink);
+}
+
+input,
+textarea {
+  caret-color: var(--primary);
 }
 
 body {
@@ -92,12 +112,13 @@ h1, h2, h3, h4 {
   margin: 0;
   color: var(--ink);
   line-height: 1.22;
+  text-wrap: balance;
 }
 
 h1, h2 {
   font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 h3, h4 {
@@ -107,10 +128,11 @@ h3, h4 {
 
 p {
   margin: 0;
+  text-wrap: pretty;
 }
 
 a {
-  color: var(--primary);
+  color: var(--primary-ink, var(--primary));
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
@@ -190,7 +212,7 @@ svg {
   outline-offset: 2px;
 }
 
-/* Native <dialog> Top-Layer Compliance */
+/* Native <dialog> Top-Layer Compliance + Smooth Entry/Exit */
 dialog {
   padding: 0;
   border: 2px solid var(--border-strong);
@@ -202,11 +224,47 @@ dialog {
   width: 100%;
   max-height: calc(100dvh - 2.5rem);
   overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 155ms;
+  transition-timing-function: ease-in;
+  transition-behavior: allow-discrete;
 }
 
-dialog[open] {
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
+dialog[open]:not([data-closing]) {
   display: flex;
   flex-direction: column;
+  opacity: 1;
+  transition-duration: 240ms;
+  transition-timing-function: var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+dialog[open][data-closing] {
+  display: flex;
+  flex-direction: column;
+}
+
+@starting-style {
+  dialog[open]:not([data-closing]) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]:not([data-closing]) {
+    transform: translateY(0) scale(1);
+  }
+  @starting-style {
+    dialog[open]:not([data-closing]) {
+      transform: translateY(10px) scale(0.96);
+    }
+  }
 }
 
 dialog:modal {
@@ -214,10 +272,36 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: var(--backdrop-color);
-  backdrop-filter: blur(5px);
+  background: rgba(12, 14, 12, 0);
+  backdrop-filter: blur(0px);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 155ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]:not([data-closing])::backdrop {
+  background: var(--backdrop-color);
+  backdrop-filter: blur(5px);
+  transition-duration: 230ms;
+}
+
+@starting-style {
+  dialog[open]:not([data-closing])::backdrop {
+    background: rgba(12, 14, 12, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog[open]:not([data-closing]),
+  dialog::backdrop,
+  dialog[open]:not([data-closing])::backdrop {
+    transition-duration: 105ms;
+  }
 }
 
 /* Evidence Highlight */

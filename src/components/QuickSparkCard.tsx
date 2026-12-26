@@ -75,9 +75,10 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
       <div className="row-between">
         <div className="row" style={{ gap: "0.45rem" }}>
           <Sparkles size={16} style={{ color: "var(--accent-gold)" }} aria-hidden="true" />
-          <p className="card-kicker" style={{ marginBottom: 0 }}>
-            B1 Quick-Spark · {idx + 1}/{orderedDeck.length}
-          </p>
+          <h2 className="card-title" style={{ fontSize: "var(--text-base)" }}>
+            B1 Quick-Spark
+          </h2>
+          <span className="badge mono">{idx + 1} / {orderedDeck.length}</span>
           {isWeakMatch && <span className="badge badge-gold">Weak-Tag Boost</span>}
         </div>
         <div className="row" style={{ gap: "0.35rem" }}>

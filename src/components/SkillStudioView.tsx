@@ -14,6 +14,10 @@ import { assetUrl } from "../lib/assets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForDrill } from "../data/visualCatalog.ts";
+import { consumePendingAppAction, onAppAction } from "../lib/actionBus.ts";
+import { useI18n } from "../lib/i18n.tsx";
 
 const WritingStudio = lazy(() =>
   import("./WritingStudio.tsx").then((m) => ({ default: m.WritingStudio })),
@@ -63,15 +67,34 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
   onRefreshDashboard,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx, isTr } = useI18n();
   const [tab, setTab] = useState<StudioTab>(initialTab);
+  const [subFilter, setSubFilter] = useState<string>("all");
+  const [grammarFilter, setGrammarFilter] = useState<GrammarTag | "all">("all");
+  const [regionFilter, setRegionFilter] = useState<"ALL" | "DE" | "AT" | "CH">("ALL");
+
   useEffect(() => {
     setTab(initialTab);
     setSubFilter("all");
     setGrammarFilter("all");
   }, [initialTab]);
-  const [subFilter, setSubFilter] = useState<string>("all");
-  const [grammarFilter, setGrammarFilter] = useState<GrammarTag | "all">("all");
-  const [regionFilter, setRegionFilter] = useState<"ALL" | "DE" | "AT" | "CH">("ALL");
+
+  useEffect(() => {
+    const applyPayload = (p: {
+      tab?: StudioTab;
+      subFilter?: string;
+      grammarTag?: GrammarTag | "all";
+      regionFilter?: "ALL" | "DE" | "AT" | "CH";
+    }) => {
+      if (p.tab) setTab(p.tab);
+      if (p.subFilter) setSubFilter(p.subFilter);
+      if (p.grammarTag) setGrammarFilter(p.grammarTag);
+      if (p.regionFilter) setRegionFilter(p.regionFilter);
+    };
+    const pending = consumePendingAppAction("studio-filters");
+    if (pending) applyPayload(pending);
+    return onAppAction("studio-filters", applyPayload);
+  }, []);
 
   const drills = content?.drills ?? [];
   const audioClips = content?.audioClips ?? [];
@@ -109,13 +132,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
     <div className="stack">
       <section className="card card-elevated card-illuminated">
         <h1 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
-          {isStandard ? "Practice Studio" : "Übungskammern · Practice by Skill"}
+          {isStandard
+            ? tx("Pratik Stüdyosu", "Practice Studio")
+            : tx("Übungskammern · Beceriye Göre Pratik", "Übungskammern · Practice by Skill")}
         </h1>
         <p style={{ color: "var(--ink-muted)", marginTop: "0.3rem", maxWidth: "68ch" }}>
-          Train targeted reading, grammar domains, D-A-CH neural listening, official telc letter writing, and live oral dialogues.
+          {tx(
+            "Okuma, dilbilgisi, D-A-CH nöral dinleme, resmi telc mektup yazımı ve canlı konuşma diyaloglarıyla odaklı çalış.",
+            "Train targeted reading, grammar domains, D-A-CH neural listening, official telc letter writing, and live oral dialogues.",
+          )}
         </p>
 
-        <div className="tab-strip" style={{ marginTop: "var(--space-5)", marginBottom: 0, borderBottom: 0, paddingBottom: 0 }} role="tablist" aria-label="Skill studio tabs">
+        <div className="tab-strip" style={{ marginTop: "var(--space-5)", marginBottom: 0, borderBottom: 0, paddingBottom: 0 }} role="tablist" aria-label={tx("Beceri stüdyosu sekmeleri", "Skill studio tabs")}>
           <button type="button" role="tab" aria-selected={tab === "lesen"} className="tab-btn" onClick={() => handleTabChange("lesen")}>
             <BookOpen size={15} /> Leseverstehen
           </button>
@@ -143,22 +171,25 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
               mood="idle"
               size="md"
               nameTag="Legolas"
-              badge={isStandard ? "Leseverstehen Studio" : "Leseverstehen Studio · Sharp Eye"}
+              badge={isStandard ? tx("Leseverstehen Stüdyosu", "Leseverstehen Studio") : "Leseverstehen Studio · Sharp Eye"}
               speech={
                 isStandard
-                  ? "Focus on keywords across headlines, articles, and classified notices."
+                  ? tx("Başlık, makale ve ilanlardaki anahtar kelimelere odaklan.", "Focus on keywords across headlines, articles, and classified notices.")
                   : "Scharfer Blick! Finde Schlüsselwörter in Überschriften, Artikeln und Anzeigen — genau wie ein Elben-Späher."
               }
-              speechSub="Practice global reading (Teil 1), detail comprehension (Teil 2), and selective ad matching (Teil 3)."
+              speechSub={tx(
+                "Genel okuma (Teil 1), detaylı anlama (Teil 2) ve seçici ilan eşleştirme (Teil 3) çalış.",
+                "Practice global reading (Teil 1), detail comprehension (Teil 2), and selective ad matching (Teil 3).",
+              )}
             />
           </section>
 
           <div className="row">
             {[
-              { id: "all", label: "All Parts" },
-              { id: "lesen_t1", label: "Teil 1 (Global)" },
-              { id: "lesen_t2", label: "Teil 2 (Detail)" },
-              { id: "lesen_t3", label: "Teil 3 (Selektiv)" },
+              { id: "all", label: tx("Tüm Bölümler", "All Parts") },
+              { id: "lesen_t1", label: tx("Teil 1 (Genel)", "Teil 1 (Global)") },
+              { id: "lesen_t2", label: tx("Teil 2 (Detay)", "Teil 2 (Detail)") },
+              { id: "lesen_t3", label: tx("Teil 3 (Seçici)", "Teil 3 (Selektiv)") },
             ].map((f) => (
               <button
                 key={f.id}
@@ -173,8 +204,15 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
           <div className="drill-grid stagger-grid">
             {filteredDrills.map((d) => (
-              <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
+              <article key={d.id} className="card stack-sm offscreen-card" style={{ justifyContent: "space-between" }}>
                 <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                  <StudyVisualCard
+                    entry={getVisualForDrill(d.id)}
+                    variant="card"
+                    interactive={false}
+                    showCaption={false}
+                    className="dd-drill-card-cover"
+                  />
                   <span className="badge badge-gold">{SUBTEST_META[d.subtest].shortLabelDe}</span>
                   <h3 style={{ fontSize: "var(--text-base)" }} lang="de">{d.title}</h3>
                   <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
@@ -182,12 +220,12 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                   </p>
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
-                  <Play size={14} /> Start Drill
+                  <Play size={14} /> {tx("Alıştırmayı Başlat", "Start Drill")}
                 </button>
               </article>
             ))}
             {filteredDrills.length === 0 && (
-              <div className="card">No reading drills match this filter.</div>
+              <div className="card">{tx("Bu filtreye uygun okuma alıştırması bulunamadı.", "No reading drills match this filter.")}</div>
             )}
           </div>
         </div>
@@ -204,16 +242,16 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                   mood="idle"
                   size="md"
                   nameTag="Baumbart"
-                  badge={isStandard ? "Sprachbausteine Studio" : "Sprachbausteine Studio · Deep Roots"}
+                  badge={isStandard ? tx("Sprachbausteine Stüdyosu", "Sprachbausteine Studio") : "Sprachbausteine Studio · Deep Roots"}
                   speech={
                     isStandard
-                      ? "Check case, tense, and connector before filling each gap."
+                      ? tx("Her boşluğu doldurmadan önce hal, zaman ve bağlacı kontrol et.", "Check case, tense, and connector before filling each gap.")
                       : "Langsam und gründlich wachsen die stärksten Wurzeln! Prüfe Fall, Zeit und Konnektor vor jeder Lücke."
                   }
                   speechSub={
                     isStandard
-                      ? "Filter by all 12 core telc B1 grammar domains."
-                      : "Filter by all 12 core B1 grammar domains — watch out for the cheeky Rätselwächter on tricky traps!"
+                      ? tx("12 temel telc B1 gramer alanına göre filtrele.", "Filter by all 12 core telc B1 grammar domains.")
+                      : tx("12 temel B1 gramer alanına göre filtrele ve tuzaklara dikkat et!", "Filter by all 12 core B1 grammar domains — watch out for the cheeky Rätselwächter on tricky traps!")
                   }
                 />
               </div>
@@ -232,9 +270,9 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
           <div className="row">
             {[
-              { id: "all", label: "All Parts" },
-              { id: "sprachbausteine_t1", label: "Teil 1 (MC Cloze)" },
-              { id: "sprachbausteine_t2", label: "Teil 2 (Word Bank)" },
+              { id: "all", label: tx("Tüm Bölümler", "All Parts") },
+              { id: "sprachbausteine_t1", label: tx("Teil 1 (Çoktan Seçmeli)", "Teil 1 (MC Cloze)") },
+              { id: "sprachbausteine_t2", label: tx("Teil 2 (Kelime Bankası)", "Teil 2 (Word Bank)") },
             ].map((f) => (
               <button
                 key={f.id}
@@ -250,14 +288,14 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
           {/* 12 Core B1 Grammar Filter Chips */}
           <div className="card stack-sm">
             <div className="row-between">
-              <span className="field-label">Filter by B1 Grammar Domain</span>
+              <span className="field-label">{tx("B1 Gramer Alanına Göre Filtrele", "Filter by B1 Grammar Domain")}</span>
               {onOpenCheatSheet && (
                 <button
                   type="button"
                   className="btn btn-gold btn-sm"
                   onClick={onOpenCheatSheet}
                 >
-                  Open Interactive B1 Cheat Sheet →
+                  {tx("Etkileşimli B1 Gramer Özetini Aç →", "Open Interactive B1 Cheat Sheet →")}
                 </button>
               )}
             </div>
@@ -267,7 +305,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                 className={`btn btn-sm ${grammarFilter === "all" ? "btn-gold" : "btn-ghost"}`}
                 onClick={() => setGrammarFilter("all")}
               >
-                All Domains
+                {tx("Tüm Alanlar", "All Domains")}
               </button>
               {CORE_GRAMMAR_TAGS.map((tag) => (
                 <button
@@ -291,15 +329,22 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                 ),
               );
               return (
-                <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
+                <article key={d.id} className="card stack-sm offscreen-card" style={{ justifyContent: "space-between" }}>
                   <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                    <StudyVisualCard
+                      entry={getVisualForDrill(d.id)}
+                      variant="card"
+                      interactive={false}
+                      showCaption={false}
+                      className="dd-drill-card-cover"
+                    />
                     <div className="row-between" style={{ alignItems: "center" }}>
                       <span className="badge badge-primary">{SUBTEST_META[d.subtest].shortLabelDe}</span>
                       {isTricky && (
                         <span
                           className="badge badge-gold"
                           style={isStandard ? undefined : { padding: "0.14rem 0.48rem 0.14rem 0.22rem", gap: "0.32rem" }}
-                          title="Tricky grammar trap! Watch carefully."
+                          title={tx("Zorlu gramer tuzağı! Dikkatle incele.", "Tricky grammar trap! Watch carefully.")}
                         >
                           {!isStandard && (
                             <img
@@ -335,14 +380,17 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                     )}
                   </div>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
-                    <Play size={14} /> Start Drill
+                    <Play size={14} /> {tx("Alıştırmayı Başlat", "Start Drill")}
                   </button>
                 </article>
               );
             })}
             {filteredDrills.length === 0 && (
               <div className="card">
-                No grammar drills directly tagged with this filter yet. Try "All Domains" or forge an AI set in Fehlerbuch!
+                {tx(
+                  "Bu filtreyle etiketlenmiş gramer alıştırması yok. 'Tüm Alanlar'ı dene veya Hata Defteri'nde AI seti oluştur!",
+                  "No grammar drills directly tagged with this filter yet. Try \"All Domains\" or forge an AI set in Fehlerbuch!",
+                )}
               </div>
             )}
           </div>
@@ -358,13 +406,16 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
               mood="idle"
               size="md"
               nameTag="Lirael"
-              badge="HD Listening Studio"
+              badge={tx("HD Dinleme Stüdyosu", "HD Listening Studio")}
               speech={
                 isStandard
-                  ? "Practice German, Austrian, and Swiss neural voices with speed controls and transcripts."
+                  ? tx("Hız kontrolü ve dökümlerle Almanya, Avusturya ve İsviçre nöral seslerini çalış.", "Practice German, Austrian, and Swiss neural voices with speed controls and transcripts.")
                   : "Spitz die Ohren! Mit den Stimmen aus Deutschland, Österreich und der Schweiz meisterst du jedes Gespräch."
               }
-              speechSub="Listen in Study Mode with unlimited speed controls (0.8×–1.15×) and live karaoke-synced German transcripts."
+              speechSub={tx(
+                "Çalışma modunda 0.8×–1.15× hız ayarı ve eşzamanlı Almanca dökümle sınırsız dinle.",
+                "Listen in Study Mode with unlimited speed controls (0.8×–1.15×) and live karaoke-synced German transcripts.",
+              )}
             />
           </section>
 
@@ -377,23 +428,30 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
                   className={`btn btn-sm ${regionFilter === reg ? "btn-primary" : "btn-secondary"}`}
                   onClick={() => setRegionFilter(reg)}
                 >
-                  {reg === "ALL" ? "All D-A-CH" : reg}
+                  {reg === "ALL" ? tx("Tüm D-A-CH", "All D-A-CH") : reg}
                 </button>
               ))}
             </div>
-            <span className="badge badge-gold">{filteredAudio.length} neural clips</span>
+            <span className="badge badge-gold">{isTr ? `${filteredAudio.length} nöral ses kaydı` : `${filteredAudio.length} neural clips`}</span>
           </div>
 
           {filteredDrills.length > 0 && (
             <div className="drill-grid stagger-grid">
               {filteredDrills.map((d) => (
-                <article key={d.id} className="card stack-sm" style={{ justifyContent: "space-between" }}>
-                  <div>
+                <article key={d.id} className="card stack-sm offscreen-card" style={{ justifyContent: "space-between" }}>
+                  <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                    <StudyVisualCard
+                      entry={getVisualForDrill(d.id)}
+                      variant="card"
+                      interactive={false}
+                      showCaption={false}
+                      className="dd-drill-card-cover"
+                    />
                     <span className="badge badge-gold">{SUBTEST_META[d.subtest].shortLabelDe}</span>
-                    <h3 style={{ fontSize: "var(--text-base)", marginTop: "0.3rem" }} lang="de">{d.title}</h3>
+                    <h3 style={{ fontSize: "var(--text-base)", marginTop: "0.1rem" }} lang="de">{d.title}</h3>
                   </div>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchDrill(d.id)}>
-                    <Play size={14} /> Practice Listening
+                    <Play size={14} /> {tx("Dinleme Pratiği Yap", "Practice Listening")}
                   </button>
                 </article>
               ))}
@@ -402,7 +460,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
 
           <div className="stack-sm">
             <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-              D-A-CH Audio Library (Synced Transcripts)
+              {tx("D-A-CH Ses Kütüphanesi (Eşzamanlı Dökümlü)", "D-A-CH Audio Library (Synced Transcripts)")}
             </h2>
             {filteredAudio.slice(0, 12).map((clip) => (
               <AudioPlayer
@@ -416,7 +474,7 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
               />
             ))}
             {filteredAudio.length === 0 && (
-              <div className="card">No audio clips found for region {regionFilter}.</div>
+              <div className="card">{tx(`${regionFilter} bölgesi için ses kaydı bulunamadı.`, `No audio clips found for region ${regionFilter}.`)}</div>
             )}
           </div>
         </div>

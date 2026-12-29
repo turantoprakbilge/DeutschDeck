@@ -14,6 +14,7 @@ import type {
   TtsProvider,
 } from "../../shared/types.ts";
 import type { AppSettings } from "../db.ts";
+import { recordGeminiUsage } from "./quota.ts";
 
 export interface SegmentTiming {
   speaker: string;
@@ -450,7 +451,45 @@ interface ResolvedCachedAudio {
   meta: AudioMetaWithTimings | null;
 }
 
-function resolveCachedAudio(clipId: string): ResolvedCachedAudio | null {
+function getBundledAudioDirs(): string[] {
+  return [
+    path.resolve(process.cwd(), "public", "audio"),
+    path.resolve(process.cwd(), "dist", "audio"),
+  ];
+}
+
+function resolveBundledAudio(clipId: string): ResolvedCachedAudio | null {
+  const stem = sanitizeFileStem(clipId);
+  for (const dir of getBundledAudioDirs()) {
+    const metaPath = path.join(dir, `${stem}.json`);
+    const mp3Path = path.join(dir, `${stem}.mp3`);
+    const wavPath = path.join(dir, `${stem}.wav`);
+    if (!fs.existsSync(metaPath)) continue;
+
+    let parsedMeta: AudioMetaWithTimings | null = null;
+    try {
+      parsedMeta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as AudioMetaWithTimings;
+      if (parsedMeta.format === "mp3" && fs.existsSync(mp3Path) && fs.statSync(mp3Path).size > 0) {
+        return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3", meta: parsedMeta };
+      }
+      if (parsedMeta.format === "wav" && fs.existsSync(wavPath) && fs.statSync(wavPath).size > 0) {
+        return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav", meta: parsedMeta };
+      }
+    } catch {
+      // fall through to extension probe
+    }
+
+    if (fs.existsSync(mp3Path) && fs.statSync(mp3Path).size > 0) {
+      return { audioPath: mp3Path, metaPath, mimeType: "audio/mpeg", format: "mp3", meta: parsedMeta };
+    }
+    if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 0) {
+      return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav", meta: parsedMeta };
+    }
+  }
+  return null;
+}
+
+function resolveCacheOnlyAudio(clipId: string): ResolvedCachedAudio | null {
   const cacheDir = ensureCacheDir();
   const stem = sanitizeFileStem(clipId);
   const metaPath = path.join(cacheDir, `${stem}.meta.json`);
@@ -479,6 +518,19 @@ function resolveCachedAudio(clipId: string): ResolvedCachedAudio | null {
     return { audioPath: wavPath, metaPath, mimeType: "audio/wav", format: "wav", meta: parsedMeta };
   }
   return null;
+}
+
+function resolveCachedAudio(clipId: string): ResolvedCachedAudio | null {
+  const cached = resolveCacheOnlyAudio(clipId);
+  if (cached) {
+    // If cache holds an older edge fallback while a pre-bundled Gemini 3.8 MP3 exists, prefer studio audio.
+    if (cached.meta?.provider === "edge") {
+      const bundled = resolveBundledAudio(clipId);
+      if (bundled?.meta?.provider === "gemini") return bundled;
+    }
+    return cached;
+  }
+  return resolveBundledAudio(clipId);
 }
 
 export function getCachedAudioPath(
@@ -607,6 +659,8 @@ export function mapGeminiVoice(voice: GermanNeuralVoice): string {
 }
 
 interface GeminiInteractionResult {
+  usage?: Record<string, unknown>;
+  usageMetadata?: Record<string, unknown>;
   output_audio?: {
     data?: string;
     mime_type?: string;
@@ -763,30 +817,67 @@ export function buildGeminiClipStyle(clip: AudioClip): string {
 async function callGeminiInteractions(
   apiKey: string,
   payload: Record<string, unknown>,
+  model: string = "gemini-3.8-flash-tts",
 ): Promise<Buffer> {
   // Use the v1beta REST Interactions endpoint directly so Gemini 3.8 TTS works
   // consistently regardless of the installed @google/genai SDK minor version.
-  const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/interactions",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(payload),
-    },
-  );
-  if (!res.ok) {
-    throw new Error(`Gemini TTS failed (${res.status}): ${await res.text()}`);
-  }
-  const interaction = (await res.json()) as GeminiInteractionResult;
+  const startedAt = Date.now();
+  let httpStatus = 0;
+  let serviceTier: string | null = null;
+  let usagePayload: Record<string, unknown> | null = null;
+  let quotaRecorded = false;
+  const flushQuota = (statusOverride?: number) => {
+    if (quotaRecorded) return;
+    quotaRecorded = true;
+    const status = statusOverride ?? httpStatus;
+    try {
+      recordGeminiUsage({
+        app: "deutschdeck",
+        model,
+        endpoint: "tts_interactions",
+        usageMetadata: usagePayload,
+        serviceTier,
+        status,
+        rateLimited: status === 429,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch {
+      // Never break TTS synthesis if quota persistence fails
+    }
+  };
 
-  const audioBase64 = extractGeminiAudioBase64(interaction);
-  if (!audioBase64) {
-    throw new Error("Gemini TTS response contained no audio payload.");
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    httpStatus = res.status;
+    serviceTier = res.headers?.get?.("x-gemini-service-tier") || null;
+
+    if (!res.ok) {
+      flushQuota(res.status);
+      throw new Error(`Gemini TTS failed (${res.status}): ${await res.text()}`);
+    }
+    const interaction = (await res.json()) as GeminiInteractionResult;
+    usagePayload = interaction.usage ?? interaction.usageMetadata ?? null;
+    flushQuota(res.status);
+
+    const audioBase64 = extractGeminiAudioBase64(interaction);
+    if (!audioBase64) {
+      throw new Error("Gemini TTS response contained no audio payload.");
+    }
+    return ensureWavContainer(Buffer.from(audioBase64, "base64"));
+  } catch (err) {
+    flushQuota(httpStatus);
+    throw err;
   }
-  return ensureWavContainer(Buffer.from(audioBase64, "base64"));
 }
 
 function buildProportionalTimings(
@@ -810,7 +901,7 @@ function buildProportionalTimings(
   });
 }
 
-async function synthesizeGeminiClip(
+export async function synthesizeGeminiClip(
   clip: AudioClip,
   apiKey: string,
   model: GeminiTtsModel = "gemini-3.8-flash-tts",
@@ -913,7 +1004,7 @@ async function synthesizeGeminiClip(
     };
   }
 
-  const wavBuffer = await callGeminiInteractions(apiKey, payload);
+  const wavBuffer = await callGeminiInteractions(apiKey, payload, model);
   const durationSeconds = estimateWavDurationSeconds(wavBuffer);
   const segmentTimings = buildProportionalTimings(clip.segments, durationSeconds);
   return { wavBuffer, durationSeconds, segmentTimings };
@@ -949,7 +1040,7 @@ async function synthesizeGeminiAdHoc(
       speech_config: [{ voice: mapGeminiVoice(voice) }],
     },
   };
-  return callGeminiInteractions(apiKey, payload);
+  return callGeminiInteractions(apiKey, payload, model);
 }
 
 async function synthesizeFishSegment(
@@ -1370,9 +1461,40 @@ export function synthesizeClip(
 ): Promise<AudioMetaWithTimings> {
   const requestedProvider = resolveEffectiveProvider(options);
   const cacheKey = buildClipCacheKey(clip, requestedProvider, options);
-  const cachedMeta = readCachedAudioMeta(clip.id);
+  const cachedMeta = resolveCacheOnlyAudio(clip.id)?.meta ?? null;
   if (cachedMeta && cachedMeta.cacheKey === cacheKey) {
     return Promise.resolve(cachedMeta);
+  }
+
+  const bundledMeta = resolveBundledAudio(clip.id)?.meta ?? null;
+  if (bundledMeta && bundledMeta.cacheKey === cacheKey) {
+    return Promise.resolve(bundledMeta);
+  }
+
+  // Serve pre-generated studio Gemini 3.8 TTS MP3s immediately (0 ms) for default requests,
+  // even when GEMINI_API_KEY is not configured on this machine (accepts flash or flash-lite).
+  const isDefaultGeminiRequest =
+    (!options?.provider || options.provider === "gemini") &&
+    (!options?.geminiTtsModel ||
+      options.geminiTtsModel === "gemini-3.8-flash-tts" ||
+      options.geminiTtsModel === "gemini-3.8-flash-lite-tts") &&
+    !normalizeRateOption(options?.rate);
+  if (isDefaultGeminiRequest) {
+    const defaultFlashKey = buildClipCacheKey(clip, "gemini", {
+      provider: "gemini",
+      geminiTtsModel: "gemini-3.8-flash-tts",
+    });
+    const defaultLiteKey = buildClipCacheKey(clip, "gemini", {
+      provider: "gemini",
+      geminiTtsModel: "gemini-3.8-flash-lite-tts",
+    });
+    const acceptedKeys = new Set([defaultFlashKey, defaultLiteKey]);
+    if (cachedMeta && cachedMeta.provider === "gemini" && acceptedKeys.has(cachedMeta.cacheKey)) {
+      return Promise.resolve(cachedMeta);
+    }
+    if (bundledMeta && bundledMeta.provider === "gemini" && acceptedKeys.has(bundledMeta.cacheKey)) {
+      return Promise.resolve(bundledMeta);
+    }
   }
 
   const inFlightKey = `${clip.id}::${cacheKey}`;

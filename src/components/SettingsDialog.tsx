@@ -15,6 +15,10 @@ import {
 } from "lucide-react";
 import { GERMAN_VOICES, TTS_PROVIDER_META, TTS_PROVIDER_ORDER } from "../../shared/constants.ts";
 import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
+import DeckVaultCard from "./DeckVaultCard.tsx";
+import DeckOtaCard from "./DeckOtaCard.tsx";
+import { QuotaSettingsSummary } from "./QuotaPanel.tsx";
+import { VAULT_CHANGED_EVENT, isTailnetProxyUrl } from "../lib/deckAiVault.ts";
 import type {
   EdgeVoiceTier,
   ElevenLabsTtsModel,
@@ -30,18 +34,25 @@ import {
   speakGermanInBrowser,
   type AiStatusResponse,
   type DashboardResponse,
+  type QuotaSnapshot,
 } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { useThemeStyle, type ThemeStyle } from "../lib/themeStyle.tsx";
+import { LanguageTogglePill, useI18n } from "../lib/i18n.tsx";
 import {
   loadAmbientConfig,
   saveAmbientConfig,
   type AmbientConfig,
 } from "../lib/ambientConfig.ts";
+import { useStudyVisualsEnabled } from "../lib/visualPrefs.ts";
 
 interface SettingsDialogProps {
   open: boolean;
   dashboard: DashboardResponse;
+  quota?: QuotaSnapshot | null;
+  quotaLoading?: boolean;
+  onRefreshQuota?: () => void;
+  onOpenQuota?: () => void;
   onClose: () => void;
   onThemeChange: (theme: ThemeId) => void;
   onRefreshDashboard: () => void;
@@ -68,6 +79,10 @@ function resolveAgyModel(value?: string | null): string {
 export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   open,
   dashboard,
+  quota = null,
+  quotaLoading = false,
+  onRefreshQuota,
+  onOpenQuota,
   onClose,
   onThemeChange,
   onRefreshDashboard,
@@ -75,6 +90,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onToast,
 }) => {
   const { themeStyle, isStandard, setThemeStyle } = useThemeStyle();
+  const { tx } = useI18n();
+  const [studyVisualsEnabled, setStudyVisualsEnabled] = useStudyVisualsEnabled();
   const [ambientCfg, setAmbientCfg] = useState<AmbientConfig>(loadAmbientConfig);
   const updateAmbient = (patch: Partial<AmbientConfig>) => {
     setAmbientCfg((prev) => {
@@ -244,26 +261,50 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setElevenlabsKey("");
       setOpenaiKey("");
       onRefreshDashboard();
-      onToast(isStandard ? "Settings saved!" : "Settings & Voice Forge saved!", "success");
+      onToast(
+        isStandard
+          ? tx("Ayarlar kaydedildi!", "Settings saved!")
+          : tx("Ayarlar ve Ses Stüdyosu kaydedildi!", "Settings & Voice Forge saved!"),
+        "success",
+      );
       onClose();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not save settings", "error");
+      onToast(err instanceof Error ? err.message : tx("Ayarlar kaydedilemedi", "Could not save settings"), "error");
     } finally {
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onVaultChanged = () => {
+      if (isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken.trim()) {
+        setAiProxyUrl("");
+      }
+      api.getAiStatus().then(setAiStatus).catch(() => {});
+    };
+    window.addEventListener(VAULT_CHANGED_EVENT, onVaultChanged);
+    return () => window.removeEventListener(VAULT_CHANGED_EVENT, onVaultChanged);
+  }, [open, aiProxyUrl, aiProxyToken]);
 
   const handleTestAi = async () => {
     setTestingAi(true);
     setAiTestStreamText("");
     try {
       if (IS_STATIC_MODE) {
-        await api.patchProfile({
+        const patch: Record<string, string> = {
           agyModel: "gemini-api:gemini-4-helium-medium",
-          aiProxyUrl: aiProxyUrl.trim(),
-          ...(aiProxyToken.trim() ? { aiProxyToken: aiProxyToken.trim() } : {}),
-          ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
-        });
+        };
+        const trimmedProxy = aiProxyUrl.trim();
+        if (trimmedProxy && !isTailnetProxyUrl(trimmedProxy)) {
+          patch.aiProxyUrl = trimmedProxy;
+        } else if (isTailnetProxyUrl(trimmedProxy) && !aiProxyToken.trim()) {
+          patch.aiProxyUrl = "";
+          setAiProxyUrl("");
+        }
+        if (aiProxyToken.trim()) patch.aiProxyToken = aiProxyToken.trim();
+        if (geminiKey.trim()) patch.geminiApiKey = geminiKey.trim();
+        await api.patchProfile(patch);
       }
       const res = await aiStreamApi.testAi({
         onStatus: (p) => setAiTestStreamText((prev) => prev || p),
@@ -271,7 +312,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       });
       onToast(
         res.ok
-          ? `${IS_STATIC_MODE ? "Cloud AI" : "Local agy"} ready (${res.model} · ${res.latencyMs} ms${res.firstTokenMs ? ` · 1st ${res.firstTokenMs} ms` : ""})`
+          ? `${IS_STATIC_MODE ? tx("Bulut AI", "Cloud AI") : tx("Yerel agy", "Local agy")} ${tx("hazır", "ready")} (${res.model} · ${res.latencyMs} ms${res.firstTokenMs ? ` · ${tx("ilk", "1st")} ${res.firstTokenMs} ms` : ""})`
           : res.message,
         res.ok ? "success" : "error",
       );
@@ -285,8 +326,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         err instanceof Error
           ? err.message
           : IS_STATIC_MODE
-            ? "Cloud AI test failed"
-            : "Local agy test failed",
+            ? tx("Bulut AI testi başarısız oldu", "Cloud AI test failed")
+            : tx("Yerel agy testi başarısız oldu", "Local agy test failed"),
         "error",
       );
     } finally {
@@ -306,7 +347,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         });
         if (!started) {
           setPreviewingVoice(false);
-          onToast("Browser speech synthesis is unavailable in this browser.", "info");
+          onToast(tx("Bu tarayıcıda ses sentezleme desteklenmiyor.", "Browser speech synthesis is unavailable in this browser."), "info");
         }
         return;
       }
@@ -338,7 +379,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       audio.onerror = clearPreview;
       await audio.play();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Voice preview failed", "error");
+      onToast(err instanceof Error ? err.message : tx("Ses önizlemesi başarısız", "Voice preview failed"), "error");
     } finally {
       if (!IS_STATIC_MODE) setPreviewingVoice(false);
     }
@@ -348,9 +389,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
     setClearingCache(true);
     try {
       const res = await api.clearAudioCache();
-      onToast(`Cleared ${res.deletedFiles} cached audio files`, "success");
+      onToast(tx(`${res.deletedFiles} önbellek ses dosyası temizlendi`, `Cleared ${res.deletedFiles} cached audio files`), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not clear cache", "error");
+      onToast(err instanceof Error ? err.message : tx("Önbellek temizlenemedi", "Could not clear cache"), "error");
     } finally {
       setClearingCache(false);
     }
@@ -381,9 +422,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       a.download = `deutschdeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      onToast("Backup JSON exported", "success");
+      onToast(tx("Yedek JSON dosyası dışa aktarıldı", "Backup JSON exported"), "success");
     } catch {
-      onToast("Export failed", "error");
+      onToast(tx("Dışa aktarma başarısız", "Export failed"), "error");
     }
   };
 
@@ -394,9 +435,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       const text = await file.text();
       await api.importBackup(JSON.parse(text));
       onRefreshDashboard();
-      onToast("Backup imported successfully!", "success");
+      onToast(tx("Yedek başarıyla içe aktarıldı!", "Backup imported successfully!"), "success");
     } catch {
-      onToast("Invalid backup JSON file", "error");
+      onToast(tx("Geçersiz yedek JSON dosyası", "Invalid backup JSON file"), "error");
     } finally {
       e.target.value = "";
     }
@@ -407,10 +448,10 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       await api.resetProgress();
       setConfirmReset(false);
       onRefreshDashboard();
-      onToast("Progress has been reset", "info");
+      onToast(tx("İlerleme sıfırlandı", "Progress has been reset"), "info");
       onClose();
     } catch {
-      onToast("Reset failed", "error");
+      onToast(tx("Sıfırlama başarısız", "Reset failed"), "error");
     }
   };
 
@@ -456,20 +497,20 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           )}
           <div>
             <p className="card-kicker" style={{ marginBottom: 0 }}>
-              {isStandard ? "Studio Preferences" : "Meister Gandors Einstellungen"}
+              {isStandard ? tx("Stüdyo Tercihleri", "Studio Preferences") : "Meister Gandors Einstellungen"}
             </p>
             <h1 id="settings-title" className="card-title" style={{ fontSize: "var(--text-lg)" }}>
               {isStandard
                 ? IS_STATIC_MODE
-                  ? "Settings, Cloud AI & Voice Studio"
-                  : "Settings, Local agy & Voice Studio"
+                  ? tx("Ayarlar, Bulut AI ve Ses Stüdyosu", "Settings, Cloud AI & Voice Studio")
+                  : tx("Ayarlar, Yerel agy ve Ses Stüdyosu", "Settings, Local agy & Voice Studio")
                 : IS_STATIC_MODE
-                  ? "Settings, Cloud AI & Voice Forge"
-                  : "Settings, Local agy & Voice Forge"}
+                  ? tx("Ayarlar, Bulut AI ve Ses Atölyesi", "Settings, Cloud AI & Voice Forge")
+                  : tx("Ayarlar, Yerel agy ve Ses Atölyesi", "Settings, Local agy & Voice Forge")}
             </h1>
           </div>
         </div>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close settings">
+        <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label={tx("Ayarları kapat", "Close settings")}>
           <X size={20} />
         </button>
       </div>
@@ -481,23 +522,44 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             <div>
               <h2 style={{ fontSize: "var(--text-sm)", fontWeight: 800 }}>
                 {IS_STATIC_MODE
-                  ? "Cloud AI Engine (Server Proxy or Gemini API)"
-                  : "Local agy AI Engine"}
+                  ? tx("Bulut AI Motoru (Sunucu Proxy veya Gemini API)", "Cloud AI Engine (Server Proxy or Gemini API)")
+                  : tx("Yerel agy AI Motoru", "Local agy AI Engine")}
               </h2>
               <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
                 {isStandard
-                  ? "Powers AI Tutor, Schreiben /45 grading, Sprechen partner & targeted review sets."
-                  : "Powers Meister Gandor, Schreiben /45 grading, Sprechen partner & Fehlerschmiede."}
+                  ? tx("AI Tutor, Schreiben /45 değerlendirme, Sprechen partneri ve hedefli tekrar setlerini çalıştırır.", "Powers AI Tutor, Schreiben /45 grading, Sprechen partner & targeted review sets.")
+                  : tx("Meister Gandor, Schreiben /45 değerlendirme, Sprechen partneri ve Fehlerschmiede'yi çalıştırır.", "Powers Meister Gandor, Schreiben /45 grading, Sprechen partner & Fehlerschmiede.")}
               </p>
             </div>
             <span className={`badge ${aiStatus?.available ? "badge-success" : "badge-danger"}`}>
               {aiStatus?.available ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-              {aiStatus?.available ? "Connected" : IS_STATIC_MODE ? "Setup AI" : "Offline"}
+              {aiStatus?.available ? tx("Bağlı", "Connected") : IS_STATIC_MODE ? tx("AI Kurulumu", "Setup AI") : tx("Çevrimdışı", "Offline")}
             </span>
           </div>
 
           {IS_STATIC_MODE ? (
             <div className="stack-sm">
+              <DeckVaultCard
+                appSlug="deutschdeck"
+                onUnlocked={async () => {
+                  if (isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken.trim()) {
+                    setAiProxyUrl("");
+                    await api.patchProfile({ aiProxyUrl: "" }).catch(() => {});
+                  }
+                  api.getAiStatus().then(setAiStatus).catch(() => {});
+                  onRefreshDashboard();
+                  handleTestAi();
+                }}
+                onLocked={() => {
+                  api.getAiStatus().then(setAiStatus).catch(() => {});
+                  onRefreshDashboard();
+                }}
+              />
+              <details style={{ border: "1px solid var(--border-subtle, rgba(148,163,184,0.3))", borderRadius: 8, padding: "8px 10px" }}>
+                <summary style={{ cursor: "pointer", fontSize: "0.78rem", fontWeight: 700 }}>
+                  Manuel API Key / Gateway Değiştir (Opsiyonel)
+                </summary>
+                <div className="stack-sm" style={{ marginTop: 8 }}>
               <div className="field">
                 <label className="field-label" htmlFor="set-ai-proxy-url">
                   Server AI Proxy URL
@@ -548,29 +610,33 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   Stored only in this browser&apos;s localStorage and sent directly to Google&apos;s Gemini API.
                 </span>
               </div>
+                </div>
+              </details>
+              <DeckOtaCard appSlug="deutschdeck" />
 
-              <div className="row" style={{ alignItems: "flex-end" }}>
-                <div className="field" style={{ flex: 1 }}>
-                  <label className="field-label" htmlFor="set-agy-model">Cloud Model</label>
+              <div className="row" style={{ alignItems: "flex-end", gap: "0.5rem" }}>
+                <div className="field" style={{ flex: 1, minWidth: 0 }}>
+                  <label className="field-label" htmlFor="set-agy-model">{tx("Bulut Modeli", "Cloud Model")}</label>
                   <select
                     id="set-agy-model"
                     className="select"
+                    style={{ width: "100%" }}
                     value="gemini-api:gemini-4-helium-medium"
                     onChange={(e) => setAgyModel(e.target.value)}
                   >
-                    <option value="gemini-api:gemini-4-helium-medium">Gemini Helium (Medium) · API</option>
+                    <option value="gemini-api:gemini-4-helium-medium">Gemini 4 Helium · API</option>
                   </select>
                 </div>
-                <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>
+                <button type="button" className="btn btn-gold" style={{ flexShrink: 0 }} disabled={testingAi} onClick={handleTestAi}>
                   {testingAi ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-                  Test Cloud AI
+                  {tx("Bulut AI Test Et", "Test Cloud AI")}
                 </button>
               </div>
             </div>
           ) : (
             <div className="row" style={{ alignItems: "flex-end" }}>
               <div className="field" style={{ flex: 1 }}>
-                <label className="field-label" htmlFor="set-agy-model">Active Local Model</label>
+                <label className="field-label" htmlFor="set-agy-model">{tx("Aktif Yerel Model", "Active Local Model")}</label>
                 <select
                   id="set-agy-model"
                   className="select"
@@ -584,7 +650,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
               </div>
               <button type="button" className="btn btn-gold" disabled={testingAi} onClick={handleTestAi}>
                 {testingAi ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-                Test Local agy
+                {tx("Yerel agy Test Et", "Test Local agy")}
               </button>
             </div>
           )}
@@ -597,6 +663,16 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             <p style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}>{aiStatus.error}</p>
           )}
         </section>
+
+        {/* Live 8-App Cloud-Synced Gemini API Quota & Credits */}
+        {onOpenQuota && (
+          <QuotaSettingsSummary
+            quota={quota}
+            loading={quotaLoading}
+            onRefresh={() => onRefreshQuota?.()}
+            onOpenModal={onOpenQuota}
+          />
+        )}
 
         {/* Upgraded Voice Forge (6 Engines) */}
         <section className="card-recessed stack-sm">
@@ -921,8 +997,26 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         {/* Theme & Learner Profile */}
         <section className="stack-sm">
           <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
-            Appearance &amp; Learner Profile
+            {tx("Görünüm, Dil ve Öğrenci Profili", "Appearance, Language & Learner Profile")}
           </h2>
+
+          <div
+            className="card-recessed row-between"
+            style={{ padding: "0.75rem 0.9rem", gap: "0.75rem", flexWrap: "nowrap", alignItems: "center" }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                {tx("Arayüz ve Açıklama Dili", "Interface & Explanation Language")}
+              </div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                {tx(
+                  "Uygulama arayüzünü ve Gramer Özeti açıklamalarını anında değiştirir. Almanca sınav içerikleri özgün dilinde kalır.",
+                  "Switches app chrome and Cheat Sheet explanations immediately. German exam items remain authentic.",
+                )}
+              </div>
+            </div>
+            <LanguageTogglePill />
+          </div>
 
           <label
             className="card-recessed row-between"
@@ -930,10 +1024,13 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
-                Disable LOTR Theme (Broadsheet &amp; Carbon)
+                {tx("LOTR Temasını Kapat (Stüdyo Görünümü)", "Disable LOTR Theme (Broadsheet & Carbon)")}
               </div>
               <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                Matches your SignalDeck &amp; SchnappDeck design language: warm newsprint paper / carbon dark mode, crisp rules, International Orange accent, and zero fantasy artwork.
+                {tx(
+                  "Temiz açık/koyu renk paleti, net çizgiler ve fantezi görseli olmadan odaklanmış okuma arayüzü sunar.",
+                  "Matches your SignalDeck & SchnappDeck design language: warm newsprint paper / carbon dark mode, crisp rules, International Orange accent, and zero fantasy artwork.",
+                )}
               </div>
             </div>
             <input
@@ -944,22 +1041,57 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             />
           </label>
 
+          <label
+            className="dd-setting-toggle"
+            style={{ cursor: "pointer" }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                {tx("Çalışma Görselleri ve İllüstrasyonlar", "Study Visuals & Illustrations")}
+              </div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                {tx(
+                  "Alıştırma, günlük pratik ve stüdyolarda sahne ve gramer görsellerini gösterir; süreli denemelerde yalnızca sınav görselleri yer alır.",
+                  "Shows scene & grammar illustrations across practice drills, daily quests, and studios; timed Mock Exams only display authentic exam visuals.",
+                )}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={studyVisualsEnabled}
+              onChange={(e) => setStudyVisualsEnabled(e.target.checked)}
+              style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+            />
+          </label>
+
           <div className="grid-2" style={{ gap: "var(--space-3)" }}>
             <div className="field">
-              <label className="field-label" htmlFor="set-style">Design Language</label>
+              <label className="field-label" htmlFor="set-style">{tx("Tasarım Dili", "Design Language")}</label>
               <select
                 id="set-style"
                 className="select"
-                value={themeStyle}
-                onChange={(e) => setThemeStyle(e.target.value as ThemeStyle)}
+                value={themeStyle === "lotr" ? "lotr" : (document.documentElement.dataset.design === "classic" ? "classic" : "modern")}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "lotr") {
+                    setThemeStyle("lotr");
+                    document.documentElement.dataset.design = "classic";
+                    try { window.localStorage.setItem("deutschdeck-design", "classic"); } catch {}
+                  } else {
+                    setThemeStyle("standard");
+                    document.documentElement.dataset.design = val;
+                    try { window.localStorage.setItem("deutschdeck-design", val); } catch {}
+                  }
+                }}
               >
-                <option value="standard">Broadsheet &amp; Carbon</option>
-                <option value="lotr">LOTR Storybook</option>
+                <option value="modern">{tx("Modern Stüdyo (Varsayılan)", "Modern Studio (Default)")}</option>
+                <option value="classic">{tx("Klasik Gazete ve Karbon", "Classic Broadsheet & Carbon")}</option>
+                <option value="lotr">{tx("LOTR Hikâye Modu", "LOTR Storybook")}</option>
               </select>
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="set-theme">Color Mode</label>
+              <label className="field-label" htmlFor="set-theme">{tx("Renk Modu", "Color Mode")}</label>
               <select
                 id="set-theme"
                 className="select"
@@ -972,20 +1104,20 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
               >
                 {isStandard ? (
                   <>
-                    <option value="parchment">Paper (Light · Newsprint)</option>
-                    <option value="moria">Carbon (Dark · Night Ops)</option>
+                    <option value="parchment">{tx("Açık Tema", "Paper (Light · Newsprint)")}</option>
+                    <option value="moria">{tx("Koyu Tema", "Carbon (Dark · Night Ops)")}</option>
                   </>
                 ) : (
                   <>
-                    <option value="parchment">Rivendell · Elfen (Light)</option>
-                    <option value="moria">Mordor · Schatten &amp; Feuer (Dark)</option>
+                    <option value="parchment">{tx("Rivendell Açık Tema", "Rivendell · Elfen (Light)")}</option>
+                    <option value="moria">{tx("Mordor Koyu Tema", "Mordor · Schatten & Feuer (Dark)")}</option>
                   </>
                 )}
               </select>
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="set-name">Display Name</label>
+              <label className="field-label" htmlFor="set-name">{tx("Görünen Ad", "Display Name")}</label>
               <input
                 id="set-name"
                 type="text"
@@ -996,7 +1128,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="set-exam-date">Target Exam Date</label>
+              <label className="field-label" htmlFor="set-exam-date">{tx("Hedef Sınav Tarihi", "Target Exam Date")}</label>
               <input
                 id="set-exam-date"
                 type="date"
@@ -1007,16 +1139,16 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="set-daily-goal">Daily Goal</label>
+              <label className="field-label" htmlFor="set-daily-goal">{tx("Günlük Hedef", "Daily Goal")}</label>
               <select
                 id="set-daily-goal"
                 className="select"
                 value={dailyGoal}
                 onChange={(e) => setDailyGoal(Number(e.target.value))}
               >
-                <option value={5}>5 min (Calm)</option>
-                <option value={10}>10 min (Steady)</option>
-                <option value={15}>15 min (Focused)</option>
+                <option value={5}>{tx("5 dk (Sakin)", "5 min (Calm)")}</option>
+                <option value={10}>{tx("10 dk (Dengeli)", "10 min (Steady)")}</option>
+                <option value={15}>{tx("15 dk (Odaklı)", "15 min (Focused)")}</option>
               </select>
             </div>
           </div>
@@ -1122,14 +1254,14 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         {/* Backup & Danger Zone */}
         <section className="stack-sm">
           <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
-            Data Backup &amp; Reset
+            {tx("Veri Yedekleme ve Sıfırlama", "Data Backup & Reset")}
           </h2>
           <div className="row">
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleExport}>
-              <Download size={14} /> Export JSON Backup
+              <Download size={14} /> {tx("JSON Yedek İndir", "Export JSON Backup")}
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileInputRef.current?.click()}>
-              <Upload size={14} /> Import Backup
+              <Upload size={14} /> {tx("Yedek İçe Aktar", "Import Backup")}
             </button>
             <input
               ref={fileInputRef}
@@ -1143,20 +1275,23 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           {!confirmReset ? (
             <div>
               <button type="button" className="btn btn-danger btn-sm" onClick={() => setConfirmReset(true)}>
-                Reset All Progress
+                {tx("Tüm İlerlemeyi Sıfırla", "Reset All Progress")}
               </button>
             </div>
           ) : (
             <div className="feedback-panel" data-status="incorrect">
               <p style={{ fontSize: "var(--text-sm)" }}>
-                Are you sure? This clears all exam sessions, attempts, streaks, and mistakes permanently.
+                {tx(
+                  "Emin misin? Bu işlem tüm deneme sınavlarını, soruları, seriyi ve hata kayıtlarını kalıcı olarak siler.",
+                  "Are you sure? This clears all exam sessions, attempts, streaks, and mistakes permanently.",
+                )}
               </p>
               <div className="row">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmReset(false)}>
-                  Cancel
+                  {tx("İptal", "Cancel")}
                 </button>
                 <button type="button" className="btn btn-danger btn-sm" onClick={handleReset}>
-                  Yes, Reset Everything
+                  {tx("Evet, Tümünü Sıfırla", "Yes, Reset Everything")}
                 </button>
               </div>
             </div>
@@ -1166,11 +1301,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
       <div className="dialog-footer">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Cancel
+          {tx("İptal", "Cancel")}
         </button>
         <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSave}>
           {saving ? <Loader2 size={15} className="spin" /> : null}
-          Save Settings
+          {tx("Ayarları Kaydet", "Save Settings")}
         </button>
       </div>
     </dialog>

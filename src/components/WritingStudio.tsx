@@ -15,8 +15,11 @@ import type {
 } from "../../shared/types.ts";
 import { aiStreamApi, api, countWords, formatModelShortLabel } from "../lib/api.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { useI18n } from "../lib/i18n.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForWriting } from "../data/visualCatalog.ts";
 
 interface WritingStudioProps {
   prompts: WritingPrompt[];
@@ -39,6 +42,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
   onRefreshDashboard,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx } = useI18n();
   const modelLabel = formatModelShortLabel(activeModel);
   const [selectedId, setSelectedId] = useState(prompts[0]?.id ?? "");
   const [text, setText] = useState("");
@@ -73,12 +77,17 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
 
   const handleGrade = async () => {
     if (!prompt || words < 15) {
-      setErrorMsg("Please write at least 15 German words before requesting official grading.");
+      setErrorMsg(
+        tx(
+          "Resmi değerlendirme istemeden önce lütfen en az 15 Almanca kelime yaz.",
+          "Please write at least 15 German words before requesting official grading.",
+        ),
+      );
       return;
     }
     setGrading(true);
     setGradeStreamText("");
-    setGradeStreamPhase("Evaluating against telc B1 rubric…");
+    setGradeStreamPhase(tx("telc B1 ölçütlerine göre değerlendiriliyor…", "Evaluating against telc B1 rubric…"));
     setErrorMsg(null);
     try {
       const res = await aiStreamApi.gradeWriting(
@@ -94,12 +103,15 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
       setEvaluation(res.evaluation);
       setSubmissions((prev) => [res.submission, ...prev]);
       onRefreshDashboard();
-      onToast(`Graded! Score: ${res.evaluation.totalScore}/45`, "success");
+      onToast(tx(`Puanlandı! Skor: ${res.evaluation.totalScore}/45`, `Graded! Score: ${res.evaluation.totalScore}/45`), "success");
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Local agy grader is currently offline. Check Settings > Local agy Status.",
+          : tx(
+              "Yerel agy değerlendiricisi şu anda çevrimdışı. Ayarlar'dan durumunu kontrol et.",
+              "Local agy grader is currently offline. Check Settings > Local agy Status.",
+            ),
       );
     } finally {
       setGrading(false);
@@ -156,7 +168,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
       <div className="card row-between">
         <div className="field" style={{ flex: 1, minWidth: 260 }}>
           <label className="field-label" htmlFor="writing-prompt-select">
-            Select Schreiben Prompt ({prompts.length} available)
+            {tx(`Schreiben Konusu Seç (${prompts.length} adet)`, `Select Schreiben Prompt (${prompts.length} available)`)}
           </label>
           <select
             id="writing-prompt-select"
@@ -180,6 +192,11 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
       <div className="grid-2" style={{ alignItems: "start" }}>
         {/* Left: Task Brief & Collapsibles */}
         <section className="card stack-sm">
+          <StudyVisualCard
+            entry={getVisualForWriting(prompt.id)}
+            variant="banner"
+            badge={`Schreiben · ${prompt.register}`}
+          />
           <div>
             <p className="card-kicker" style={{ marginBottom: 0 }}>
               Aufgabe · {prompt.register}
@@ -260,10 +277,10 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
           <div className="row-between">
             <div className="row" style={{ gap: "0.45rem" }}>
               <PenTool size={16} style={{ color: "var(--primary)" }} aria-hidden="true" />
-              <h3 style={{ fontSize: "var(--text-base)" }}>Your Response</h3>
+              <h3 style={{ fontSize: "var(--text-base)" }}>{tx("Yanıtın", "Your Response")}</h3>
             </div>
             <span className={`badge ${wordStatus} mono`}>
-              {words} words (target {prompt.minWords}–{prompt.maxWords})
+              {tx(`${words} kelime (hedef ${prompt.minWords}–${prompt.maxWords})`, `${words} words (target ${prompt.minWords}–${prompt.maxWords})`)}
             </span>
           </div>
 
@@ -311,7 +328,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
                 setEvaluation(null);
               }}
             >
-              Clear Draft
+              {tx("Taslağı Temizle", "Clear Draft")}
             </button>
 
             <button
@@ -321,7 +338,7 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
               onClick={handleGrade}
             >
               {grading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-              {grading ? `Grading with ${modelLabel}…` : `Grade with ${modelLabel}`}
+              {grading ? tx(`${modelLabel} ile puanlanıyor…`, `Grading with ${modelLabel}…`) : tx(`${modelLabel} ile Puanla`, `Grade with ${modelLabel}`)}
             </button>
           </div>
         </section>

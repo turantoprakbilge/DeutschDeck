@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="com.turantoprak.deck.permission.SHARED_AI_VAULT"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.turantoprak.deck.permission.SHARED_AI_VAULT" />
+
+        <queries>
+        <package android:name="com.turantoprak.deckapps" />
+        <package android:name="com.turantoprak.voyagedeck" />
+        <package android:name="com.turantoprak.careerdeck" />
+        <package android:name="com.turantoprak.deutschdeck" />
+        <package android:name="com.turantoprak.schnappdeck" />
+        <package android:name="com.turantoprak.signaldeck" />
+        <package android:name="com.turantoprak.vitaldeck" />
+        <package android:name="com.turantoprak.navdeck" />
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -25,6 +40,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="deckvault" android:host="deutschdeck" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -36,6 +58,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <provider
+            android:name=".DeckSharedVaultProvider"
+            android:authorities="${applicationId}.deckvault"
+            android:exported="true"
+            android:permission="com.turantoprak.deck.permission.SHARED_AI_VAULT" />
     </application>
 
     <!-- Permissions -->

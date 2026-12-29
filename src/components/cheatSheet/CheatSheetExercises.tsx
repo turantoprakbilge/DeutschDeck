@@ -21,6 +21,30 @@ import type {
 } from "../../data/cheatSheet/index.ts";
 import { QUIZ_SENTENCE_EN, TRAP_SENTENCE_EN } from "../../data/cheatSheet/translationsEn.ts";
 import { speakGerman } from "../../lib/cheatSheetProgress.ts";
+import type { VisualEntry } from "../../data/visualCatalog.ts";
+import { assetUrl } from "../../lib/assets.ts";
+import { useStudyVisualsEnabled } from "../../lib/visualPrefs.ts";
+
+const ExerciseTopicVisual: React.FC<{ visual?: VisualEntry }> = ({ visual }) => {
+  const [enabled] = useStudyVisualsEnabled();
+  if (!enabled || !visual) return null;
+  return (
+    <div className="dd-cs-exercise-visual">
+      <img
+        src={assetUrl(visual.path)}
+        alt={visual.alt}
+        width={96}
+        height={54}
+        loading="lazy"
+        decoding="async"
+      />
+      <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "0.1rem" }}>
+        <strong lang="de" style={{ fontSize: "0.8rem", color: "var(--ink)" }}>{visual.captionDe}</strong>
+        <span style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>{visual.captionEn}</span>
+      </div>
+    </div>
+  );
+};
 
 function shuffleArray<T>(arr: T[]): T[] {
   const out = [...arr];
@@ -50,6 +74,7 @@ interface McQuizRunnerProps {
   questions: McQuestion[];
   title: string;
   lang: ExplainLang;
+  topicVisual?: VisualEntry;
   onResult: (id: string, topicId: CheatTopicId, isCorrect: boolean) => void;
   onExit?: () => void;
 }
@@ -78,6 +103,7 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
   questions,
   title,
   lang,
+  topicVisual,
   onResult,
   onExit,
 }) => {
@@ -185,6 +211,8 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
           style={{ width: `${Math.round(((idx + 1) / questions.length) * 100)}%` }}
         />
       </div>
+
+      <ExerciseTopicVisual visual={topicVisual} />
 
       {q.sentence && (
         <div className="cs-quiz-sentence" lang="de">
@@ -305,12 +333,14 @@ export const McQuizRunner: React.FC<McQuizRunnerProps> = ({
 interface WordOrderBuilderProps {
   challenges: WordOrderChallenge[];
   lang: ExplainLang;
+  topicVisual?: VisualEntry;
   onResult: (id: string, topicId: CheatTopicId, isCorrect: boolean) => void;
 }
 
 export const WordOrderBuilder: React.FC<WordOrderBuilderProps> = ({
   challenges,
   lang,
+  topicVisual,
   onResult,
 }) => {
   const [idx, setIdx] = useState(0);
@@ -360,6 +390,8 @@ export const WordOrderBuilder: React.FC<WordOrderBuilderProps> = ({
           <RotateCcw size={14} /> Temizle
         </button>
       </div>
+
+      <ExerciseTopicVisual visual={topicVisual} />
 
       <p className="cs-quiz-prompt">{item.hint[lang]}</p>
 
@@ -623,10 +655,11 @@ export const PairMatcherGame: React.FC<PairMatcherProps> = ({ decks, lang, onCom
 interface ErrorSpotterProps {
   questions: ErrorSpotQuestion[];
   lang: ExplainLang;
+  topicVisual?: VisualEntry;
   onResult: (id: string, topicId: CheatTopicId, isCorrect: boolean) => void;
 }
 
-export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lang, onResult }) => {
+export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lang, topicVisual, onResult }) => {
   const [idx, setIdx] = useState(0);
   const [pickedWord, setPickedWord] = useState<number | null>(null);
   const [pickedFix, setPickedFix] = useState<string | null>(null);
@@ -668,6 +701,8 @@ export const ErrorSpotterRunner: React.FC<ErrorSpotterProps> = ({ questions, lan
           Adım 1: Hatalı kelimeye dokun → Adım 2: Doğrusunu seç!
         </span>
       </div>
+
+      <ExerciseTopicVisual visual={topicVisual} />
 
       {pickedFix && q.correctedSentence ? (
         <div className="cs-quiz-sentence" lang="de" style={{ borderColor: "var(--success)", background: "var(--success-soft)" }}>
@@ -940,6 +975,7 @@ interface FlashcardDeckProps {
   cards: FlashCard[];
   masteredIds: string[];
   lang: ExplainLang;
+  topicVisual?: VisualEntry;
   onRate: (cardId: string, mastered: boolean) => void;
 }
 
@@ -947,6 +983,7 @@ export const FlashcardDeck: React.FC<FlashcardDeckProps> = ({
   cards,
   masteredIds,
   lang,
+  topicVisual,
   onRate,
 }) => {
   const [idx, setIdx] = useState(0);
@@ -979,6 +1016,8 @@ export const FlashcardDeck: React.FC<FlashcardDeckProps> = ({
           Kartın üzerine dokunarak çevir!
         </span>
       </div>
+
+      <ExerciseTopicVisual visual={topicVisual} />
 
       <button
         type="button"

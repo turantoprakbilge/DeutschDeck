@@ -57,11 +57,15 @@ import {
 } from "./CheatSheetExercises.tsx";
 import { TopicLabRenderer } from "./InteractiveLabs.tsx";
 import { ScreenDeckOverlay } from "./ScreenDeckOverlay.tsx";
+import { StudyVisualCard } from "../StudyVisualCard.tsx";
+import { getVisualForGrammar } from "../../data/visualCatalog.ts";
 import {
   cancelDialogClose,
   closeDialogAnimated,
   isPointerOutsideDialog,
 } from "../../lib/dialogMotion.ts";
+import { consumePendingAppAction, onAppAction } from "../../lib/actionBus.ts";
+import { useI18n } from "../../lib/i18n.tsx";
 import "./cheatSheet.css";
 
 interface CheatSheetViewProps {
@@ -80,8 +84,12 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
   onOpenStudioGrammar,
   onToast,
 }) => {
+  const { lang: appLang, setLang: setAppLang, tx, fmtPct } = useI18n();
   const stats = useMemo(() => getCheatSheetStats(), []);
-  const [progress, setProgress] = useState<CheatSheetProgress>(loadCheatSheetProgress);
+  const [progress, setProgress] = useState<CheatSheetProgress>(() => {
+    const loaded = loadCheatSheetProgress();
+    return { ...loaded, lang: appLang };
+  });
   const [activeTopicId, setActiveTopicId] = useState<CheatTopicId>("konnektoren");
   const [panelTab, setPanelTab] = useState<TopicPanelTab>("guide");
   const [practiceKind, setPracticeKind] = useState<PracticeKind>("mc");
@@ -94,6 +102,44 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
   }>({ open: false, title: "", questions: [] });
   const [wallpaperInfoOpen, setWallpaperInfoOpen] = useState(false);
   const [tvModeOpen, setTvModeOpen] = useState(false);
+
+  // Keep CheatSheet explanation lang synced when global TR | EN pill changes
+  useEffect(() => {
+    setProgress((prev) => (prev.lang === appLang || prev.lang === "de" ? prev : { ...prev, lang: appLang }));
+  }, [appLang]);
+
+  // Listen to In-App Agent cheatsheet-topic actions
+  useEffect(() => {
+    const applyAction = (p: {
+      topicId?: CheatTopicId;
+      tab?: TopicPanelTab;
+      practiceKind?: PracticeKind;
+      bookmarkRuleId?: string;
+      bookmarked?: boolean;
+      flashcardId?: string;
+      flashcardMastered?: boolean;
+    }) => {
+      if (p.topicId && CHEAT_TOPICS.some((t) => t.id === p.topicId)) {
+        setActiveTopicId(p.topicId);
+        setSelectedToken(null);
+      }
+      if (p.tab) setPanelTab(p.tab);
+      if (p.practiceKind) setPracticeKind(p.practiceKind);
+      if (p.bookmarkRuleId) {
+        setProgress((prev) => {
+          const exists = prev.bookmarkedRuleIds.includes(p.bookmarkRuleId!);
+          const want = typeof p.bookmarked === "boolean" ? p.bookmarked : !exists;
+          return want !== exists ? toggleBookmark(prev, p.bookmarkRuleId!) : prev;
+        });
+      }
+      if (p.flashcardId && typeof p.flashcardMastered === "boolean") {
+        setProgress((prev) => markFlashcard(prev, p.flashcardId!, p.flashcardMastered!));
+      }
+    };
+    const pending = consumePendingAppAction("cheatsheet-topic");
+    if (pending) applyAction(pending);
+    return onAppAction("cheatsheet-topic", applyAction);
+  }, []);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -217,28 +263,28 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
   const launchMixedExam = (mode: "all20" | "all40" | "wrong" | "weak" | "doppel") => {
     let pool = ALL_MC_QUESTIONS;
-    let title = "Karışık B1 Gramer Testi";
+    let title = tx("Karışık B1 Gramer Testi", "Mixed B1 Grammar Quiz");
     if (mode === "wrong") {
       const wrongSet = new Set(progress.wrongIds);
       pool = ALL_MC_QUESTIONS.filter((q) => wrongSet.has(q.id));
-      title = `Yanlışlarım (${pool.length} Soru)`;
+      title = tx(`Yanlışlarım (${pool.length} Soru)`, `My Mistakes (${pool.length} Items)`);
       if (pool.length === 0) {
-        onToast?.("Harika! Şu an bekleyen yanlış sorun yok.", "success");
+        onToast?.(tx("Harika! Şu an bekleyen yanlış sorun yok.", "Great! No pending wrong questions right now."), "success");
         return;
       }
     } else if (mode === "weak") {
       pool = ALL_MC_QUESTIONS.filter((q) => weakTopicIds.includes(q.topicId));
-      title = "Zayıf Konular Sprinti";
+      title = tx("Zayıf Konular Sprinti", "Weak Topics Sprint");
       if (pool.length === 0) pool = ALL_MC_QUESTIONS;
     } else if (mode === "doppel") {
       pool = ALL_MC_QUESTIONS.filter(
         (q) => q.topicId === "doppelkonnektoren" || q.topicId === "konnektoren" || q.topicId === "nebensaetze",
       );
-      title = "Bağlaçlar & Doppelkonnektoren Master Test";
+      title = tx("Bağlaçlar ve Doppelkonnektoren Testi", "Connectors & Doppelkonnektoren Test");
     } else if (mode === "all20") {
-      title = "B1 Sınav Provası (20 Rastgele Soru)";
+      title = tx("B1 Sınav Provası (20 Rastgele Soru)", "B1 Quick Quiz (20 Random Items)");
     } else {
-      title = "B1 Tam Maraton (40 Rastgele Soru)";
+      title = tx("B1 Tam Maraton (40 Rastgele Soru)", "B1 Full Marathon (40 Random Items)");
     }
 
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -249,6 +295,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
   const setLang = (next: ExplainLang) => {
     setProgress((prev) => ({ ...prev, lang: next }));
+    if (next === "tr" || next === "en") setAppLang(next);
   };
 
   const renderRuleCard = (rule: RuleCard) => {
@@ -263,7 +310,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               </span>
               {rule.priority === "critical" && (
                 <span className="badge badge-danger" style={{ fontSize: "0.6875rem" }}>
-                  Sınav Kritik
+                  {tx("Sınav Kritik", "Exam Critical")}
                 </span>
               )}
             </div>
@@ -359,7 +406,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               setPracticeKind("mc");
             }}
           >
-            <Play size={13} /> Pratik Yap
+            <Play size={13} /> {tx("Pratik Yap", "Practice")}
           </button>
         </div>
       </article>
@@ -377,25 +424,27 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 <Sparkles size={12} /> Grammatik-Kodex · B1 Master
               </span>
               <span className="badge badge-sky mono">
-                <Calendar size={12} /> Sınava {daysLeft} gün
+                <Calendar size={12} /> {tx(`Sınava ${daysLeft} gün`, `${daysLeft}d to exam`)}
               </span>
               {progress.streak > 0 && (
                 <span className="badge badge-gold mono">
-                  <Flame size={12} /> {progress.streak} seri
+                  <Flame size={12} /> {tx(`${progress.streak} seri`, `${progress.streak} streak`)}
                 </span>
               )}
             </div>
             <h1 className="display-title cs-hero-title">
-              İnteraktif telc Deutsch B1 Cheat Sheet
+              {tx("Etkileşimli telc Deutsch B1 Gramer Özeti", "Interactive telc Deutsch B1 Cheat Sheet")}
             </h1>
             <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>
-              Tüm bağlaçlar, Doppelkonnektoren, çekimler, n-Deklination, sıfat ekleri, edatlar,
-              fiil zamanları, Passiv, Konjunktiv II, Redemittel — dokun, keşfet, 6 farklı oyunla test et!
+              {tx(
+                "Tüm bağlaçlar, Doppelkonnektoren, çekimler, n-Deklination, sıfat ekleri, edatlar, fiil zamanları, Passiv, Konjunktiv II ve Redemittel — dokun, keşfet ve 6 oyunla pekiştir!",
+                "Every connector, Doppelkonnektoren, verb conjugation, n-Deklination, adjective endings, prepositions, tenses, Passiv, Konjunktiv II, and Redemittel — explore and test across 6 game modes!",
+              )}
             </p>
           </div>
 
           <div className="cs-hero-controls">
-            <div className="cs-lang-toggle" role="group" aria-label="Explanation language">
+            <div className="cs-lang-toggle" role="group" aria-label={tx("Açıklama dili", "Explanation language")}>
               {(["tr", "en", "de"] as const).map((code) => (
                 <button
                   key={code}
@@ -412,14 +461,14 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               className="btn btn-gold btn-sm"
               onClick={() => setTvModeOpen(true)}
             >
-              <Monitor size={14} /> TV / Ambient Modu
+              <Monitor size={14} /> {tx("TV / Ambient Modu", "TV / Ambient Mode")}
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm cs-desktop-only-btn"
               onClick={() => setWallpaperInfoOpen(true)}
             >
-              Ekran Koruyucu
+              {tx("Ekran Koruyucu", "Screensaver")}
             </button>
           </div>
         </div>
@@ -428,11 +477,11 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         <div className="cs-stats-strip">
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.topics}</span>
-            <span className="cs-stat-lbl">Gramer Konusu</span>
+            <span className="cs-stat-lbl">{tx("Gramer Konusu", "Grammar Topics")}</span>
           </div>
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.mcQuestions}</span>
-            <span className="cs-stat-lbl">Sınav Sorusu</span>
+            <span className="cs-stat-lbl">{tx("Sınav Sorusu", "Quiz Items")}</span>
           </div>
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.wordOrder}</span>
@@ -444,7 +493,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
           </div>
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.matchPairs}</span>
-            <span className="cs-stat-lbl">Eşleştirme Çifti</span>
+            <span className="cs-stat-lbl">{tx("Eşleştirme Çifti", "Match Pairs")}</span>
           </div>
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.gridDrills}</span>
@@ -452,11 +501,11 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
           </div>
           <div className="cs-stat-tile">
             <span className="cs-stat-num mono">{stats.flashcards}</span>
-            <span className="cs-stat-lbl">Flash-Karten</span>
+            <span className="cs-stat-lbl">{tx("Bilgi Kartı", "Flashcards")}</span>
           </div>
           <div className="cs-stat-tile is-highlight">
-            <span className="cs-stat-num mono">{solvedPct}%</span>
-            <span className="cs-stat-lbl">Çözülen · {progress.xp} XP</span>
+            <span className="cs-stat-num mono">{fmtPct(solvedPct)}</span>
+            <span className="cs-stat-lbl">{tx(`Çözülen · ${progress.xp} XP`, `Solved · ${progress.xp} XP`)}</span>
           </div>
         </div>
 
@@ -469,15 +518,15 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ara: obwohl, weder, dessen, nehmen... (/)"
-              aria-label="Search cheat sheet rules and verbs"
+              placeholder={tx("Ara: obwohl, weder, dessen, nehmen... (/)", "Search: obwohl, weder, dessen, nehmen... (/)")}
+              aria-label={tx("Gramer kurallarını ve fiilleri ara", "Search cheat sheet rules and verbs")}
             />
             {searchQuery && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
+                aria-label={tx("Aramayı temizle", "Clear search")}
                 style={{ padding: "0.2rem" }}
               >
                 <X size={14} />
@@ -487,17 +536,17 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
 
           <div className="row" style={{ gap: "0.45rem" }}>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => launchMixedExam("all20")}>
-              <Zap size={14} /> Karışık 20 Soru
+              <Zap size={14} /> {tx("Karışık 20 Soru", "Mixed 20 Items")}
             </button>
             <button type="button" className="btn btn-gold btn-sm" onClick={() => launchMixedExam("doppel")}>
-              <Compass size={14} /> Bağlaç Master Test
+              <Compass size={14} /> {tx("Bağlaç Testi", "Connectors Test")}
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => launchMixedExam("all40")}>
-              40 Soru Maraton
+              {tx("40 Soru Maraton", "40-Item Marathon")}
             </button>
             {progress.wrongIds.length > 0 && (
               <button type="button" className="btn btn-danger btn-sm" onClick={() => launchMixedExam("wrong")}>
-                <RotateCcw size={14} /> Yanlışlarım ({progress.wrongIds.length})
+                <RotateCcw size={14} /> {tx(`Yanlışlarım (${progress.wrongIds.length})`, `Mistakes (${progress.wrongIds.length})`)}
               </button>
             )}
             {onOpenStudioGrammar && (
@@ -621,9 +670,9 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
             <div className="row" style={{ gap: "0.4rem" }}>
               <span className="badge badge-primary mono">MODUL {String(activeTopic.order).padStart(2, "0")} / 16</span>
               <span className="badge badge-gold">
-                Sınav Ağırlığı: {lang === "en" ? activeTopic.examWeightEn : activeTopic.examWeight}
+                {tx("Sınav Ağırlığı: ", "Exam Weight: ")}{lang === "en" ? activeTopic.examWeightEn : activeTopic.examWeight}
               </span>
-              <span className="badge mono">{topicMc.length} Soru</span>
+              <span className="badge mono">{tx(`${topicMc.length} Soru`, `${topicMc.length} Items`)}</span>
             </div>
             <h2 className="display-title cs-stage-title" lang="de">
               {activeTopic.titleDe}
@@ -633,7 +682,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
             </p>
           </div>
 
-          <div className="cs-panel-tabs" role="tablist" aria-label="Cheat sheet view mode">
+          <div className="cs-panel-tabs" role="tablist" aria-label={tx("Gramer özeti görünüm modu", "Cheat sheet view mode")}>
             <button
               type="button"
               role="tab"
@@ -641,7 +690,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               className="tab-btn"
               onClick={() => setPanelTab("guide")}
             >
-              <BookOpen size={15} /> Rehber
+              <BookOpen size={15} /> {tx("Rehber", "Guide")}
             </button>
             <button
               type="button"
@@ -650,7 +699,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               className="tab-btn"
               onClick={() => setPanelTab("practice")}
             >
-              <Zap size={15} /> Pratik &amp; Oyunlar
+              <Zap size={15} /> {tx("Pratik ve Oyunlar", "Practice & Games")}
             </button>
             <button
               type="button"
@@ -659,7 +708,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               className="tab-btn"
               onClick={() => setPanelTab("labs")}
             >
-              <Table2 size={15} /> Tablolar &amp; Lab
+              <Table2 size={15} /> {tx("Tablolar ve Lab", "Tables & Lab")}
             </button>
             <button
               type="button"
@@ -668,7 +717,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               className="tab-btn"
               onClick={() => setPanelTab("flashcards")}
             >
-              <Layers size={15} /> Flashcards ({topicFlashcards.length})
+              <Layers size={15} /> {tx(`Bilgi Kartları (${topicFlashcards.length})`, `Flashcards (${topicFlashcards.length})`)}
             </button>
           </div>
         </div>
@@ -696,6 +745,11 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
         {/* PANEL 1: INTERACTIVE GUIDE */}
         {panelTab === "guide" && (
           <div key={`${activeTopicId}-guide`} className="stack panel-enter">
+            <StudyVisualCard
+              entry={getVisualForGrammar(activeTopicId)}
+              variant="banner"
+              badge={`MODUL ${String(activeTopic.order).padStart(2, "0")} · ${activeTopic.shortLabel}`}
+            />
             <div className="cs-rules-grid">
               {activeTopic.rules.map(renderRuleCard)}
             </div>
@@ -761,7 +815,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 className={`btn btn-sm ${practiceKind === "mc" ? "btn-primary" : "btn-secondary"}`}
                 onClick={() => setPracticeKind("mc")}
               >
-                Çoktan Seçmeli ({topicMc.length})
+                {tx(`Çoktan Seçmeli (${topicMc.length})`, `Multiple Choice (${topicMc.length})`)}
               </button>
               <button
                 type="button"
@@ -782,14 +836,14 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 className={`btn btn-sm ${practiceKind === "match" ? "btn-primary" : "btn-secondary"}`}
                 onClick={() => setPracticeKind("match")}
               >
-                Paar-Matcher ({MATCH_DECKS.length} deste)
+                {tx(`Paar-Matcher (${MATCH_DECKS.length} deste)`, `Pair Matcher (${MATCH_DECKS.length} decks)`)}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${practiceKind === "grid" ? "btn-primary" : "btn-secondary"}`}
                 onClick={() => setPracticeKind("grid")}
               >
-                Tabellen-Sprint ({GRID_DRILLS.length} tablo)
+                {tx(`Tabellen-Sprint (${GRID_DRILLS.length} tablo)`, `Table Sprint (${GRID_DRILLS.length} grids)`)}
               </button>
             </div>
 
@@ -799,6 +853,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
                 questions={topicMc}
                 title={`${activeTopic.shortLabel} Quiz`}
                 lang={lang}
+                topicVisual={getVisualForGrammar(activeTopicId)}
                 onResult={handleExerciseResult}
               />
             )}
@@ -806,6 +861,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               <WordOrderBuilder
                 challenges={topicWordOrder.length > 0 ? topicWordOrder : WORD_ORDER_CHALLENGES}
                 lang={lang}
+                topicVisual={getVisualForGrammar(activeTopicId)}
                 onResult={handleExerciseResult}
               />
             )}
@@ -813,6 +869,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
               <ErrorSpotterRunner
                 questions={topicErrorSpot.length > 0 ? topicErrorSpot : ERROR_SPOT_QUESTIONS}
                 lang={lang}
+                topicVisual={getVisualForGrammar(activeTopicId)}
                 onResult={handleExerciseResult}
               />
             )}
@@ -894,6 +951,7 @@ export const CheatSheetView: React.FC<CheatSheetViewProps> = ({
             cards={topicFlashcards.length > 0 ? topicFlashcards : ALL_FLASHCARDS}
             masteredIds={progress.masteredFlashcardIds}
             lang={lang}
+            topicVisual={getVisualForGrammar(activeTopicId)}
             onRate={(cardId, mastered) =>
               setProgress((prev) => markFlashcard(prev, cardId, mastered))
             }

@@ -1,0 +1,500 @@
+/* ============================================================================
+   DeutschDeck — Editorial Study Visuals & Authentic Exam Booklet Styling
+   Zero-CLS aspect-ratio frames, crisp across Modern / Broadsheet / LOTR themes
+   ============================================================================ */
+
+.dd-visual-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-recessed);
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.dd-visual-card[data-aspect="3/2"] {
+  aspect-ratio: 3 / 2;
+}
+
+.dd-visual-card.is-interactive {
+  cursor: zoom-in;
+  text-align: left;
+  transition:
+    border-color var(--dur-fast) var(--ease-calm),
+    box-shadow var(--dur-fast) var(--ease-calm);
+}
+
+.dd-visual-card.is-interactive:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.dd-visual-card:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.dd-visual-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 280ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+:root[data-theme="moria"] .dd-visual-img {
+  filter: brightness(0.92) contrast(1.03);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .dd-visual-card.is-interactive:hover .dd-visual-img {
+    transform: scale(1.028);
+  }
+}
+
+.dd-visual-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 1.6rem 0.7rem 0.52rem;
+  background: linear-gradient(180deg, transparent 0%, rgba(10, 14, 20, 0.72) 100%);
+  color: #f8fafc;
+  pointer-events: none;
+  line-height: 1.25;
+}
+
+.dd-visual-caption {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-visual-zoom-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
+}
+
+.dd-visual-top-badge {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.52rem;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+/* Variant: Banner (Writing Brief, Cheat Sheet Topic Stage, Daily Quest Passage) */
+.dd-visual-banner {
+  aspect-ratio: 16 / 9;
+  max-height: 230px;
+  border-radius: var(--radius-lg);
+}
+
+/* Variant: Card (Exam Hall Gallery + 48 Drill Grid Cards) */
+.dd-visual-card-cover {
+  border-radius: calc(var(--radius-lg) - 2px);
+  aspect-ratio: 16 / 9;
+}
+
+.dd-exam-card-cover {
+  margin-bottom: var(--space-2);
+}
+
+.dd-drill-card-cover {
+  margin-bottom: 0.2rem;
+}
+
+/* Variant: Stimulus (Official telc B1 / DTZ Bildkarte for Sprechen Teil 2 & Teil 3) */
+.dd-visual-stimulus-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.dd-visual-stimulus {
+  aspect-ratio: 16 / 9;
+  max-height: 250px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.dd-visual-stimulus-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-subtle);
+  padding-inline: 0.15rem;
+}
+
+/* Variant: Compact (AudioPlayer scene header, PracticeRunner, MistakeLedger, WaxSealScorecard) */
+.dd-visual-compact {
+  aspect-ratio: 16 / 9;
+  width: 148px;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.dd-visual-compact-wide {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-height: 156px;
+  border-radius: var(--radius-md);
+}
+
+.dd-audio-scene-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.dd-audio-scene-row > .dd-visual-compact {
+  flex-shrink: 0;
+}
+
+/* Variant: Ad Thumb (Practice Lesen T3 12-ad visual bulletin board) */
+.dd-visual-ad-thumb {
+  aspect-ratio: 3 / 2;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  margin-bottom: 0.45rem;
+}
+
+.dd-ad-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-elevated);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.dd-ad-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.dd-ad-card[data-correct="true"] {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+/* Authentic Mock Exam Lesen T3 Printed German Newspaper Classified Box */
+.dd-kleinanzeige-card {
+  position: relative;
+  padding: 0.78rem 0.9rem;
+  border: 1.5px solid var(--border-strong);
+  border-top: 3px solid var(--ink);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  font-family: var(--font-reading);
+}
+
+.dd-kleinanzeige-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
+  border-bottom: 1px dashed var(--border-strong);
+}
+
+.dd-kleinanzeige-stamp {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--ink-muted);
+  background: var(--bg-recessed);
+}
+
+/* Authentic Mock Exam Letter / Email Stationery Framing (SB T1/T2 & Schreiben) */
+.dd-stationery-card {
+  position: relative;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.dd-stationery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.85rem;
+  background: var(--bg-recessed);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.dd-stationery-body {
+  padding: 0.9rem 1rem;
+}
+
+/* Quick-Spark miniature thumbnail */
+.dd-spark-layout {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+}
+
+.dd-spark-thumb {
+  width: 112px;
+  flex-shrink: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.dd-spark-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dd-spark-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* Lightbox Native <dialog> */
+dialog.dd-visual-lightbox {
+  max-width: min(920px, calc(100vw - 24px - var(--inset-left) - var(--inset-right)));
+  max-height: calc(100dvh - 28px - var(--inset-top) - var(--inset-bottom));
+  padding: 0;
+  background: #0d1117;
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.dd-lightbox-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.95rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dd-lightbox-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.dd-lightbox-de {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.dd-lightbox-en {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+}
+
+.dd-lightbox-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dd-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.dd-lightbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #090c10;
+}
+
+.dd-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 140px - var(--inset-top) - var(--inset-bottom));
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+/* PracticeRunner compact spacing for modals */
+dialog .dd-visual-banner,
+dialog .dd-visual-compact-wide {
+  max-height: 152px;
+}
+
+/* Grammar Cheat Sheet compact topic exercise badge */
+.dd-cs-exercise-visual {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-recessed);
+}
+
+.dd-cs-exercise-visual img {
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+/* Settings Toggle Row */
+.dd-setting-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-recessed);
+}
+
+/* Responsive Mobile Adjustments */
+@media (max-width: 768px) {
+  .dd-visual-banner {
+    max-height: 165px;
+  }
+
+  .dd-visual-stimulus {
+    max-height: 195px;
+  }
+
+  dialog .dd-visual-banner,
+  dialog .dd-visual-compact-wide {
+    max-height: 132px;
+  }
+
+  .dd-visual-zoom-pill {
+    width: 30px;
+    height: 30px;
+  }
+
+  .dd-audio-scene-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .dd-audio-scene-row > .dd-visual-compact {
+    width: 100%;
+    max-height: 148px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dd-spark-layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .dd-spark-thumb {
+    width: 100%;
+    max-height: 112px;
+  }
+}
+
+@media (max-width: 412px) {
+  .dd-visual-scrim {
+    padding: 1.25rem 0.55rem 0.42rem;
+  }
+
+  .dd-visual-caption {
+    font-size: 0.7rem;
+  }
+
+  .dd-ad-card {
+    padding: 0.52rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-visual-img {
+    transition: none;
+  }
+}

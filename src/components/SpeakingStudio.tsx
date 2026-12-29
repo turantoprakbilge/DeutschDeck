@@ -27,7 +27,10 @@ import {
 } from "../lib/api.ts";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForSpeaking } from "../data/visualCatalog.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { useI18n } from "../lib/i18n.tsx";
 
 interface SpeakingStudioProps {
   scenarios: SpeakingScenario[];
@@ -71,6 +74,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
   onRefreshDashboard,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx } = useI18n();
   const modelLabel = formatModelShortLabel(activeModel);
   const [selectedId, setSelectedId] = useState(scenarios[0]?.id ?? "");
   const [selectedCard, setSelectedCard] = useState<"A" | "B">("A");
@@ -213,7 +217,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
         playPartnerVoice(first.text, first.voice);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not start speaking session.");
+      setErrorMsg(err instanceof Error ? err.message : tx("Konuşma oturumu başlatılamadı.", "Could not start speaking session."));
     } finally {
       setStarting(false);
     }
@@ -226,7 +230,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
     setInputText("");
     setSending(true);
     setTurnStreamText("");
-    setTurnStreamPhase("Partner thinking…");
+    setTurnStreamPhase(tx("Partner düşünüyor…", "Partner thinking…"));
     setErrorMsg(null);
 
     try {
@@ -265,7 +269,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
     if (!session) return;
     setEvaluating(true);
     setEvalStreamText("");
-    setEvalStreamPhase("Grading oral exam (/75)…");
+    setEvalStreamPhase(tx("Sözlü sınav puanlanıyor (/75)…", "Grading oral exam (/75)…"));
     setErrorMsg(null);
     try {
       const res = await aiStreamApi.evaluateSpeaking(
@@ -278,9 +282,9 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
       setSession(res.session);
       setEvaluation(res.evaluation);
       onRefreshDashboard();
-      onToast(`Oral evaluation complete: ${res.evaluation.totalScore}/75`, "success");
+      onToast(tx(`Sözlü değerlendirme tamamlandı: ${res.evaluation.totalScore}/75`, `Oral evaluation complete: ${res.evaluation.totalScore}/75`), "success");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not evaluate oral session.");
+      setErrorMsg(err instanceof Error ? err.message : tx("Sözlü oturum değerlendirilemedi.", "Could not evaluate oral session."));
     } finally {
       setEvaluating(false);
       setEvalStreamText("");
@@ -362,7 +366,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
       <div className="card row-between">
         <div className="field" style={{ flex: 1, minWidth: 260 }}>
           <label className="field-label" htmlFor="speaking-scenario-select">
-            Select Sprechen Scenario ({scenarios.length} available)
+            {tx(`Sprechen Senaryosu Seç (${scenarios.length} adet)`, `Select Sprechen Scenario (${scenarios.length} available)`)}
           </label>
           <select
             id="speaking-scenario-select"
@@ -464,6 +468,12 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
               <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
                 Teil 2: Gespräch über ein Thema (30 P.)
               </h3>
+              <StudyVisualCard
+                entry={getVisualForSpeaking(scenario.id, 2)}
+                variant="stimulus"
+                alwaysShow
+                badge="Bildimpuls · Teil 2"
+              />
               <div className="card-recessed stack-sm">
                 <span className="badge badge-gold">Kandidatenkarte {selectedCard} · {card.authorRole}</span>
                 <strong lang="de">{card.titleDe}</strong>
@@ -482,6 +492,12 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
               <h3 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
                 Teil 3: Gemeinsam etwas planen (30 P.)
               </h3>
+              <StudyVisualCard
+                entry={getVisualForSpeaking(scenario.id, 3)}
+                variant="stimulus"
+                alwaysShow
+                badge="Planungsaufgabe · Teil 3"
+              />
               <p lang="de" style={{ fontWeight: 600 }}>{scenario.part3.taskDe}</p>
               <p lang="de" className="reading-text">{scenario.part3.situationDe}</p>
               <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
@@ -543,7 +559,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
               </p>
               <button type="button" className="btn btn-primary" disabled={starting} onClick={handleStartSession}>
                 {starting ? <Loader2 size={16} className="spin" /> : <Play size={16} />}
-                Start Speaking Session
+                {tx("Konuşma Oturumunu Başlat", "Start Speaking Session")}
               </button>
             </div>
           ) : (
@@ -670,13 +686,13 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                   onClick={handleSendTurn}
                 >
                   {sending ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-                  Send
+                  {tx("Gönder", "Send")}
                 </button>
               </div>
 
               <div className="row-between">
                 <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-                  {session.turns.length} turns recorded
+                  {tx(`${session.turns.length} tur kaydedildi`, `${session.turns.length} turns recorded`)}
                 </span>
                 <button
                   type="button"
@@ -685,7 +701,7 @@ export const SpeakingStudio: React.FC<SpeakingStudioProps> = ({
                   onClick={handleEvaluate}
                 >
                   {evaluating ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-                  Finish & Grade (/75)
+                  {tx("Bitir ve Puanla (/75)", "Finish & Grade (/75)")}
                 </button>
               </div>
               {evaluating && (

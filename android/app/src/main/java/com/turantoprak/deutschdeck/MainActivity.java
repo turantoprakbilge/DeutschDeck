@@ -12,6 +12,9 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.util.regex.Pattern;
@@ -24,6 +27,10 @@ public class MainActivity extends BridgeActivity {
 
     private volatile boolean activeIsDark;
     private volatile int activeBgColor;
+    private volatile int lastTopDp = 28;
+    private volatile int lastBottomDp = 0;
+    private volatile int lastLeftDp = 0;
+    private volatile int lastRightDp = 0;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -54,8 +61,13 @@ public class MainActivity extends BridgeActivity {
                 webView.setHorizontalScrollBarEnabled(false);
                 webView.addJavascriptInterface(new DeckUpdateBridge(), "DeckUpdateBridge");
                 webView.addJavascriptInterface(new DeckSecureVault(this), "DeckSecureVault");
+                dispatchOAuthDeepLink(getIntent());
+                installWindowInsetsBridge();
                 // Re-apply after Capacitor SystemBars.initSystemBars() posts its default theme sync
-                webView.post(() -> applyWindowSurface(activeIsDark, activeBgColor));
+                webView.post(() -> {
+                    applyWindowSurface(activeIsDark, activeBgColor);
+                    refreshSafeAreaInsets();
+                });
             }
         }
     }
@@ -64,6 +76,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         applyWindowSurface(activeIsDark, activeBgColor);
+        refreshSafeAreaInsets();
     }
 
     @Override
@@ -71,6 +84,64 @@ public class MainActivity extends BridgeActivity {
         super.onConfigurationChanged(newConfig);
         // Re-apply user's chosen DeutschDeck palette after Capacitor SystemBars resets to OS default
         applyWindowSurface(activeIsDark, activeBgColor);
+        refreshSafeAreaInsets();
+    }
+
+    private void installWindowInsetsBridge() {
+        Window window = getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+            applyInsetsToCss(insets);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(decor);
+    }
+
+    private void refreshSafeAreaInsets() {
+        Window window = getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
+        if (insets != null) {
+            applyInsetsToCss(insets);
+        } else {
+            injectSafeAreaCss(lastTopDp, lastBottomDp, lastLeftDp, lastRightDp);
+        }
+    }
+
+    private void applyInsetsToCss(WindowInsetsCompat insets) {
+        Insets topInsets = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()
+        );
+        Insets navInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) density = 1f;
+        int topDp = Math.max(28, Math.round(topInsets.top / density));
+        int bottomDp = Math.max(0, Math.round(navInsets.bottom / density));
+        int leftDp = Math.max(0, Math.round(Math.max(topInsets.left, navInsets.left) / density));
+        int rightDp = Math.max(0, Math.round(Math.max(topInsets.right, navInsets.right) / density));
+        lastTopDp = topDp;
+        lastBottomDp = bottomDp;
+        lastLeftDp = leftDp;
+        lastRightDp = rightDp;
+        injectSafeAreaCss(topDp, bottomDp, leftDp, rightDp);
+    }
+
+    private void injectSafeAreaCss(int topDp, int bottomDp, int leftDp, int rightDp) {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        final WebView targetWv = this.bridge.getWebView();
+        final String js = "(function(){var s=document.documentElement.style;"
+                + "s.setProperty('--safe-top','" + topDp + "px');"
+                + "s.setProperty('--safe-bottom','" + bottomDp + "px');"
+                + "s.setProperty('--safe-left','" + leftDp + "px');"
+                + "s.setProperty('--safe-right','" + rightDp + "px');"
+                + "s.setProperty('--safe-area-inset-top','" + topDp + "px');"
+                + "s.setProperty('--safe-area-inset-bottom','" + bottomDp + "px');"
+                + "s.setProperty('--safe-area-inset-left','" + leftDp + "px');"
+                + "s.setProperty('--safe-area-inset-right','" + rightDp + "px');"
+                + "})();";
+        targetWv.post(() -> targetWv.evaluateJavascript(js, null));
     }
 
     @SuppressWarnings("deprecation")
@@ -136,5 +207,27 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> applyWindowSurface(isDark, parsed));
             return true;
         }
+    }
+
+    private void dispatchOAuthDeepLink(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null || !"deckvault".equalsIgnoreCase(data.getScheme())) return;
+        String sid = data.getQueryParameter("sessionId");
+        if (sid == null || !sid.matches("^[0-9a-fA-F]{48}$")) return;
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        final WebView targetWv = this.bridge.getWebView();
+        final String safeSid = sid.toLowerCase();
+        targetWv.post(() -> targetWv.evaluateJavascript(
+                "window.__deckOAuthCallback && window.__deckOAuthCallback('" + safeSid + "');",
+                null
+        ));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchOAuthDeepLink(intent);
     }
 }

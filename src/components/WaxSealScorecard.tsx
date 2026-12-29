@@ -15,6 +15,9 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { WaxSealSvg } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { useI18n } from "../lib/i18n.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForQuestion } from "../data/visualCatalog.ts";
 
 interface WaxSealScorecardProps {
   session: ExamSession;
@@ -77,6 +80,7 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
   onForgeFollowup,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx, fmtPct } = useI18n();
   const [showReview, setShowReview] = useState(false);
 
   const result = session.telcResult;
@@ -98,9 +102,9 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
   if (!result) {
     return (
       <div className="card">
-        <p>No scoring record available for this session.</p>
+        <p>{tx("Bu oturum için puanlama kaydı bulunamadı.", "No scoring record available for this session.")}</p>
         <button className="btn btn-secondary" onClick={onBack} style={{ marginTop: "var(--space-4)" }}>
-          Back to Exam Hall
+          {tx("Deneme Sınavlarına Dön", "Back to Exam Hall")}
         </button>
       </div>
     );
@@ -124,7 +128,7 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
       <div className="row-between">
         <button type="button" className="btn btn-ghost" onClick={onBack}>
           <ArrowLeft size={16} aria-hidden="true" />
-          {isStandard ? "Back to Mock Exams" : "Back to Prüfungshalle"}
+          {isStandard ? tx("Deneme Sınavlarına Dön", "Back to Mock Exams") : "Back to Prüfungshalle"}
         </button>
         {!isStandard && <span className="badge badge-gold">{exam.realmName}</span>}
       </div>
@@ -152,7 +156,7 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
         )}
         <div className="row-between" style={{ alignItems: "center", gap: "var(--space-6)" }}>
           <div className="stack-sm" style={{ flex: 1, minWidth: 260 }}>
-            <p className="card-kicker">Official telc Deutsch B1 Scorecard</p>
+            <p className="card-kicker">{tx("Resmi telc Deutsch B1 Sonuç Belgesi", "Official telc Deutsch B1 Scorecard")}</p>
             <h1 className="card-title" style={{ fontSize: "var(--text-2xl)" }} lang="de">
               {exam.titleDe}
             </h1>
@@ -167,8 +171,8 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
                 ) : (
                   <XCircle size={15} aria-hidden="true" />
                 )}
-                Written: {result.writtenTotal}/{result.writtenMax} (
-                {result.writtenPassed ? "Bestanden" : "Nicht bestanden"})
+                {tx("Yazılı:", "Written:")} {result.writtenTotal}/{result.writtenMax} (
+                {result.writtenPassed ? tx("Geçti", "Bestanden") : tx("Kaldı", "Nicht bestanden")})
               </span>
 
               {result.oralTotal !== null && (
@@ -181,16 +185,16 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
                   ) : (
                     <XCircle size={15} aria-hidden="true" />
                   )}
-                  Oral: {result.oralTotal}/{result.oralMax}
+                  {tx("Sözlü:", "Oral:")} {result.oralTotal}/{result.oralMax}
                 </span>
               )}
             </div>
 
             <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>
-              Dual 60% gate rule: you need at least{" "}
-              <strong className="mono">{TELC_PASS_THRESHOLDS.written}/225</strong> written AND{" "}
-              <strong className="mono">{TELC_PASS_THRESHOLDS.oral}/75</strong> oral to pass the full
-              certificate.
+              {tx(
+                `Çift %60 kuralı: sertifikayı geçmek için yazılıdan en az ${TELC_PASS_THRESHOLDS.written}/225 VE sözlüden en az ${TELC_PASS_THRESHOLDS.oral}/75 puan alman gerekir.`,
+                `Dual 60% gate rule: you need at least ${TELC_PASS_THRESHOLDS.written}/225 written AND ${TELC_PASS_THRESHOLDS.oral}/75 oral to pass the full certificate.`,
+              )}
             </p>
           </div>
 
@@ -202,7 +206,9 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
               sublabel={result.praedikat}
             />
             <span className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-              {result.oralTotal !== null ? `${result.grandTotal} / 300 pts` : `${result.writtenTotal} / 225 written`}
+              {result.oralTotal !== null
+                ? tx(`${result.grandTotal} / 300 puan`, `${result.grandTotal} / 300 pts`)
+                : tx(`${result.writtenTotal} / 225 yazılı`, `${result.writtenTotal} / 225 written`)}
             </span>
           </div>
         </div>
@@ -212,10 +218,10 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
           <div className="card-recessed stack-sm">
             <div className="row-between">
               <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>
-                Written Gate (Schriftliche Prüfung)
+                {tx("Yazılı Barajı (Schriftliche Prüfung)", "Written Gate (Schriftliche Prüfung)")}
               </span>
               <span className="mono" style={{ fontWeight: 700 }}>
-                {result.writtenTotal} / 225 ({writtenPct}%)
+                {result.writtenTotal} / 225 ({fmtPct(writtenPct)})
               </span>
             </div>
             <div className="progress-track">
@@ -223,20 +229,20 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
                 className={`progress-fill ${result.writtenPassed ? "progress-fill-success" : "progress-fill-danger"}`}
                 style={{ width: `${writtenPct}%` }}
               />
-              <span className="progress-marker" style={{ left: "60%" }} title="60% Pass Line (135/225)" />
+              <span className="progress-marker" style={{ left: "60%" }} title={tx("%60 Geçme Eşiği (135/225)", "60% Pass Line (135/225)")} />
             </div>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-              Pass line: 135 / 225 (60%)
+              {tx("Geçme sınırı: 135 / 225 (%60)", "Pass line: 135 / 225 (60%)")}
             </span>
           </div>
 
           <div className="card-recessed stack-sm">
             <div className="row-between">
               <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>
-                Oral Gate (Mündliche Prüfung)
+                {tx("Sözlü Barajı (Mündliche Prüfung)", "Oral Gate (Mündliche Prüfung)")}
               </span>
               <span className="mono" style={{ fontWeight: 700 }}>
-                {result.oralTotal !== null ? `${result.oralTotal} / 75 (${oralPct}%)` : "Not taken yet"}
+                {result.oralTotal !== null ? `${result.oralTotal} / 75 (${fmtPct(oralPct ?? 0)})` : tx("Henüz girilmedi", "Not taken yet")}
               </span>
             </div>
             <div className="progress-track">
@@ -250,10 +256,10 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
                 }`}
                 style={{ width: `${oralPct ?? 0}%` }}
               />
-              <span className="progress-marker" style={{ left: "60%" }} title="60% Pass Line (45/75)" />
+              <span className="progress-marker" style={{ left: "60%" }} title={tx("%60 Geçme Eşiği (45/75)", "60% Pass Line (45/75)")} />
             </div>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-              Pass line: 45 / 75 (60%) · Practice in Sprechen Studio
+              {tx("Geçme sınırı: 45 / 75 (%60) · Sprechen Stüdyosu'nda çalış", "Pass line: 45 / 75 (60%) · Practice in Sprechen Studio")}
             </span>
           </div>
         </div>
@@ -341,9 +347,13 @@ export const WaxSealScorecard: React.FC<WaxSealScorecardProps> = ({
                 </p>
 
                 {item.passage && (
-                  <div className="card-recessed">
+                  <div className="card-recessed stack-sm">
+                    <StudyVisualCard
+                      entry={getVisualForQuestion(item.question, item.passage.id)}
+                      variant="compact-wide"
+                    />
                     {item.passage.title && (
-                      <h4 lang="de" style={{ marginBottom: "0.35rem", fontFamily: "var(--font-reading)" }}>
+                      <h4 lang="de" style={{ marginBottom: "0.15rem", fontFamily: "var(--font-reading)" }}>
                         {item.passage.title}
                       </h4>
                     )}

@@ -18,6 +18,16 @@ import {
   getQuestionContext,
 } from "../../data/bank/index.ts";
 import {
+  buildAppActionCatalogPrompt,
+  buildAppSnapshotPrompt,
+  parseAppActionBlocks,
+  scrubAgentSecrets,
+  toGeminiFunctionDeclarations,
+  validateAgentToolCall,
+  type AppStateSnapshot,
+} from "../../shared/agent-tools.ts";
+import { getStoredAppLang } from "./i18n.tsx";
+import {
   EXAM_DURATIONS,
   GRAMMAR_TAG_LABELS,
   OBJECTIVE_SUBTESTS,
@@ -30,12 +40,18 @@ import {
   scoreWritingGrades,
 } from "../../shared/telcScoring.ts";
 import {
+  computeReadinessReport,
+  readinessToMasteryBySubtest,
+} from "../../shared/readiness.ts";
+import {
   buildProxyHeaders,
   isHardwareVault,
   isOpenAiGatewayUrl,
   readVaultSecret,
   writeVaultSecret,
 } from "./secureVault.ts";
+import { getSharedGatewayConfig, getSharedGeminiKey, isTailnetProxyUrl } from "./deckAiVault.ts";
+import { recordMobileGeminiUsage } from "./quotaTracker.ts";
 import type {
   AudioClip,
   BaseQuestion,
@@ -105,7 +121,8 @@ export const STATIC_STORAGE_KEY = "deutschdeck-static-state-v1";
 const LEGACY_STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
 
 export const CLOUD_AI_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" },
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini 4 Helium (Medium) · API" },
+  { id: "gemini-api:gemini-3.8-flash", label: "Gemini 3.8 Flash · API" },
 ];
 
 export const DEFAULT_CLOUD_MODEL = CLOUD_AI_MODELS[0].id;
@@ -116,6 +133,25 @@ const ALL_SUBTESTS: readonly SubtestId[] = [
   "schreiben",
   "sprechen",
 ];
+
+const BANK_TOTALS_BY_SUBTEST: Record<SubtestId, number> = (() => {
+  const totals: Record<SubtestId, number> = {
+    lesen_t1: 0,
+    lesen_t2: 0,
+    lesen_t3: 0,
+    sprachbausteine_t1: 0,
+    sprachbausteine_t2: 0,
+    hoeren_t1: 0,
+    hoeren_t2: 0,
+    hoeren_t3: 0,
+    schreiben: ALL_WRITING_PROMPTS.length,
+    sprechen: ALL_SPEAKING_SCENARIOS.length,
+  };
+  for (const q of ALL_QUESTIONS) {
+    totals[q.subtest] += 1;
+  }
+  return totals;
+})();
 
 const VALID_GRAMMAR_TAGS = new Set<string>(Object.keys(GRAMMAR_TAG_LABELS));
 const VALID_VOICES: GermanNeuralVoice[] = [
@@ -262,7 +298,7 @@ function createEmptyDailyActivity(date: string): DailyActivity {
 
 function createDefaultState(): StaticState {
   const now = new Date().toISOString();
-  const envProxy = (import.meta.env.VITE_AI_BACKEND_URL || "").trim();
+  const envProxy = (import.meta.env?.VITE_AI_BACKEND_URL || "").trim();
   return {
     version: 1,
     profile: {
@@ -376,6 +412,12 @@ function loadState(): StaticState {
       cachedState = defaults;
       return cachedState;
     }
+    const loadedProxyToken = readVaultSecret("dd_ai_proxy_token", parsed.settings?.aiProxyToken || "");
+    const rawLoadedProxy = String(parsed.settings?.aiProxyUrl || defaults.settings.aiProxyUrl || "").trim();
+    const cleanedProxyUrl =
+      rawLoadedProxy && isTailnetProxyUrl(rawLoadedProxy) && !loadedProxyToken
+        ? ""
+        : rawLoadedProxy;
     cachedState = {
       version: 1,
       profile: {
@@ -390,7 +432,8 @@ function loadState(): StaticState {
       settings: {
         ...defaults.settings,
         ...(parsed.settings ?? {}),
-        aiProxyToken: readVaultSecret("dd_ai_proxy_token", parsed.settings?.aiProxyToken || ""),
+        aiProxyUrl: cleanedProxyUrl,
+        aiProxyToken: loadedProxyToken,
         geminiApiKey: readVaultSecret("dd_gemini_api_key", parsed.settings?.geminiApiKey || ""),
         aiModel:
           parsed.settings?.aiModel &&
@@ -424,6 +467,9 @@ function loadState(): StaticState {
         ? parsed.generatedSets
         : [],
     };
+    if (rawLoadedProxy !== cleanedProxyUrl) {
+      writeStateToStorage(cachedState);
+    }
     return cachedState;
   } catch {
     cachedState = defaults;
@@ -450,17 +496,19 @@ function saveState(state: StaticState, immediate = false): void {
 
 function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
   const effectiveProxy = getEffectiveProxyUrl(s);
+  const sharedGw = getSharedGatewayConfig();
+  const hasSharedKey = Boolean(getSharedGeminiKey());
   return {
     agyModel: s.aiModel || DEFAULT_CLOUD_MODEL,
-    aiProxyUrl: effectiveProxy,
-    hasProxyToken: Boolean((s.aiProxyToken || "").trim()),
+    aiProxyUrl: effectiveProxy || sharedGw.aiProxyUrl,
+    hasProxyToken: Boolean((s.aiProxyToken || "").trim() || sharedGw.aiProxyToken),
     edgeVoiceTier: s.edgeVoiceTier || "natural_distinct",
     geminiTtsModel: s.geminiTtsModel || "gemini-3.8-flash-tts",
     fishTtsModel: s.fishTtsModel || "s3-pro-free",
     fishMaleVoiceId: s.fishMaleVoiceId || "",
     fishFemaleVoiceId: s.fishFemaleVoiceId || "",
     elevenlabsTtsModel: s.elevenlabsTtsModel || "eleven_v4",
-    hasGeminiKey: Boolean(s.geminiApiKey.trim()),
+    hasGeminiKey: Boolean(s.geminiApiKey.trim() || hasSharedKey),
     hasFishKey: Boolean((s.fishApiKey || "").trim()),
     hasElevenlabsKey: Boolean(s.elevenlabsApiKey.trim()),
     hasOpenaiKey: Boolean(s.openaiApiKey.trim()),
@@ -473,8 +521,15 @@ function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
 }
 
 function getEffectiveProxyUrl(s: StaticSettingsState): string {
-  const raw = (s.aiProxyUrl || "").trim() || (import.meta.env.VITE_AI_BACKEND_URL || "").trim();
-  return raw.replace(/\/+$/, "");
+  const raw = (s.aiProxyUrl || "").trim() || (import.meta.env?.VITE_AI_BACKEND_URL || "").trim() || getSharedGatewayConfig().aiProxyUrl;
+  const cleaned = raw.replace(/\/+$/, "");
+  if (!cleaned) return "";
+  const hasToken = Boolean((s.aiProxyToken || "").trim() || getSharedGatewayConfig().aiProxyToken);
+  const hasDirectKey = Boolean((s.geminiApiKey || "").trim() || getSharedGeminiKey());
+  if (isTailnetProxyUrl(cleaned) && !hasToken && hasDirectKey) {
+    return "";
+  }
+  return cleaned;
 }
 
 function resolveQuestion(state: StaticState, questionId: string): QuestionLookup | null {
@@ -770,101 +825,46 @@ async function callCloudStructuredJson<T>(options: {
   const model = DEFAULT_CLOUD_MODEL;
   const endpointModel = CLOUD_ENDPOINT_MODEL;
   const proxyUrl = getEffectiveProxyUrl(state.settings);
-  const apiKey = state.settings.geminiApiKey.trim();
+  const apiKey = state.settings.geminiApiKey.trim() || getSharedGeminiKey();
+  const proxyToken = (state.settings.aiProxyToken || "").trim() || getSharedGatewayConfig().aiProxyToken;
+  const hasExplicitCustomProxy = Boolean(proxyUrl && !isTailnetProxyUrl(proxyUrl));
   const started = Date.now();
   const timeoutMs = options.timeoutMs ?? 60_000;
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
-    if (proxyUrl) {
-      const proxyToken = (state.settings.aiProxyToken || "").trim();
-      if (isOpenAiGatewayUrl(proxyUrl)) {
-        const schemaHint = JSON.stringify(options.schema);
-        const res = await fetch(`${proxyUrl}/chat/completions`, {
-          method: "POST",
-          headers: buildProxyHeaders(proxyToken),
-          body: JSON.stringify({
-            model: "gemini/gemini-helium",
-            stream: false,
-            temperature: 0.2,
-            messages: [
-              {
-                role: "system",
-                content: `Return ONLY valid raw JSON matching this schema (no markdown fences, no commentary): ${schemaHint}`,
-              },
-              { role: "user", content: options.prompt },
-            ],
-          }),
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new ApiError(`AI gateway request failed (${res.status})`, res.status);
-        }
-        const json = (await res.json()) as {
-          model?: string;
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const raw = String(json?.choices?.[0]?.message?.content || "").trim();
-        const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(raw);
-        const candidate = fence ? fence[1].trim() : raw;
-        let parsedData: T;
-        try {
-          parsedData = JSON.parse(candidate) as T;
-        } catch {
-          const sIdx = candidate.indexOf("{");
-          const eIdx = candidate.lastIndexOf("}");
-          if (sIdx >= 0 && eIdx > sIdx) {
-            parsedData = JSON.parse(candidate.slice(sIdx, eIdx + 1)) as T;
-          } else {
-            throw new ApiError("AI gateway returned invalid JSON.", 502);
-          }
-        }
-        return {
-          data: parsedData,
-          model: json.model || model,
-          durationMs: Date.now() - started,
-        };
-      }
-
-      const res = await fetch(`${proxyUrl}/api/gemini/structured`, {
-        method: "POST",
-        headers: buildProxyHeaders(proxyToken),
-        body: JSON.stringify({
-          prompt: options.prompt,
-          schema: options.schema,
+  const runDirectGemini = async (): Promise<{ data: T; model: string; durationMs: number }> => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(endpointModel)}:generateContent`;
+    let httpStatus = 0;
+    let serviceTier: string | null = null;
+    let usageMetadata: Record<string, unknown> | null = null;
+    let searchGrounded = false;
+    let mapsGrounded = false;
+    let quotaRecorded = false;
+    const flushQuota = (statusOverride?: number) => {
+      if (quotaRecorded) return;
+      quotaRecorded = true;
+      const status = statusOverride ?? httpStatus;
+      try {
+        recordMobileGeminiUsage({
+          app: "deutschdeck",
           model: endpointModel,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        let message = `AI proxy request failed (${res.status})`;
-        try {
-          const errJson = (await res.json()) as { error?: string; message?: string };
-          if (errJson.error) message = errJson.error;
-          else if (errJson.message) message = errJson.message;
-        } catch {
-          // keep generic message
-        }
-        throw new ApiError(message, res.status);
+          endpoint: "generateContent",
+          usageMetadata,
+          serviceTier,
+          searchGrounded,
+          mapsGrounded,
+          status,
+          rateLimited: status === 429,
+          durationMs: Date.now() - started,
+        });
+      } catch {
+        // Never break AI requests if quota tracking fails
       }
+    };
 
-      const json = (await res.json()) as {
-        data: T;
-        model?: string;
-        durationMs?: number;
-      };
-      return {
-        data: json.data,
-        model: json.model || model,
-        durationMs: json.durationMs ?? Date.now() - started,
-      };
-    }
-
-    if (apiKey) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(endpointModel)}:generateContent`;
+    try {
       const res = await fetch(url, {
         method: "POST",
         headers: {
@@ -883,7 +883,11 @@ async function callCloudStructuredJson<T>(options: {
         signal: controller.signal,
       });
 
+      httpStatus = res.status;
+      serviceTier = res.headers?.get?.("x-gemini-service-tier") || null;
+
       if (!res.ok) {
+        flushQuota(res.status);
         let message = `Gemini API request failed (${res.status})`;
         try {
           const errJson = (await res.json()) as { error?: { message?: string } };
@@ -895,10 +899,28 @@ async function callCloudStructuredJson<T>(options: {
       }
 
       const payload = (await res.json()) as {
+        usageMetadata?: Record<string, unknown>;
         candidates?: Array<{
+          groundingMetadata?: {
+            webSearchQueries?: string[];
+            groundingChunks?: Array<{ web?: unknown; maps?: unknown }>;
+          };
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
         }>;
       };
+      if (payload.usageMetadata && typeof payload.usageMetadata === "object") {
+        usageMetadata = payload.usageMetadata;
+      }
+      const gm = payload.candidates?.[0]?.groundingMetadata;
+      if (gm) {
+        if ((gm.webSearchQueries?.length ?? 0) > 0) searchGrounded = true;
+        for (const ch of gm.groundingChunks ?? []) {
+          if (ch?.web) searchGrounded = true;
+          if (ch?.maps) mapsGrounded = true;
+        }
+      }
+      flushQuota(res.status);
+
       const rawText = (payload.candidates?.[0]?.content?.parts ?? [])
         .filter((p) => p?.thought !== true && typeof p?.text === "string")
         .map((p) => p.text)
@@ -913,19 +935,138 @@ async function callCloudStructuredJson<T>(options: {
         model,
         durationMs: Date.now() - started,
       };
+    } catch (err) {
+      flushQuota(httpStatus);
+      throw err;
+    }
+  };
+
+  const runProxy = async (): Promise<{ data: T; model: string; durationMs: number }> => {
+    if (isOpenAiGatewayUrl(proxyUrl)) {
+      const schemaHint = JSON.stringify(options.schema);
+      const res = await fetch(`${proxyUrl}/chat/completions`, {
+        method: "POST",
+        headers: buildProxyHeaders(proxyToken),
+        body: JSON.stringify({
+          model: "gemini/gemini-helium",
+          stream: false,
+          temperature: 0.2,
+          messages: [
+            {
+              role: "system",
+              content: `Return ONLY valid raw JSON matching this schema (no markdown fences, no commentary): ${schemaHint}`,
+            },
+            { role: "user", content: options.prompt },
+          ],
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new ApiError(`AI gateway request failed (${res.status})`, res.status);
+      }
+      const json = (await res.json()) as {
+        model?: string;
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const raw = String(json?.choices?.[0]?.message?.content || "").trim();
+      const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(raw);
+      const candidate = fence ? fence[1].trim() : raw;
+      let parsedData: T;
+      try {
+        parsedData = JSON.parse(candidate) as T;
+      } catch {
+        const sIdx = candidate.indexOf("{");
+        const eIdx = candidate.lastIndexOf("}");
+        if (sIdx >= 0 && eIdx > sIdx) {
+          parsedData = JSON.parse(candidate.slice(sIdx, eIdx + 1)) as T;
+        } else {
+          throw new ApiError("AI gateway returned invalid JSON.", 502);
+        }
+      }
+      return {
+        data: parsedData,
+        model: json.model || model,
+        durationMs: Date.now() - started,
+      };
+    }
+
+    const res = await fetch(`${proxyUrl}/api/gemini/structured`, {
+      method: "POST",
+      headers: buildProxyHeaders(proxyToken),
+      body: JSON.stringify({
+        prompt: options.prompt,
+        schema: options.schema,
+        model: endpointModel,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      let message = `AI proxy request failed (${res.status})`;
+      try {
+        const errJson = (await res.json()) as { error?: string; message?: string };
+        if (errJson.error) message = errJson.error;
+        else if (errJson.message) message = errJson.message;
+      } catch {
+        // keep generic message
+      }
+      throw new ApiError(message, res.status);
+    }
+
+    const json = (await res.json()) as {
+      data: T;
+      model?: string;
+      durationMs?: number;
+    };
+    return {
+      data: json.data,
+      model: json.model || model,
+      durationMs: json.durationMs ?? Date.now() - started,
+    };
+  };
+
+  try {
+    if (apiKey && !hasExplicitCustomProxy) {
+      return await runDirectGemini();
+    }
+
+    if (proxyUrl) {
+      try {
+        return await runProxy();
+      } catch (proxyErr) {
+        if (apiKey) {
+          return await runDirectGemini();
+        }
+        throw proxyErr;
+      }
+    }
+
+    if (apiKey) {
+      return await runDirectGemini();
     }
 
     throw new ApiError(
-      "Connect an AI Proxy URL or add a Gemini API key in Settings to enable AI tutoring & grading.",
+      getStoredAppLang() === "tr"
+        ? "Deck AI Kasası kilitli. Google ile giriş yap veya Ayarlar'dan bir Gemini API anahtarı ekle."
+        : "Deck AI Vault is locked. Sign in with Google or add a Gemini API key in Settings.",
       400,
     );
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === "AbortError") {
-      throw new ApiError("Cloud AI request timed out. Please try again.", 504);
+      throw new ApiError(
+        getStoredAppLang() === "tr"
+          ? "Bulut AI isteği zaman aşımına uğradı. Lütfen tekrar dene."
+          : "Cloud AI request timed out. Please try again.",
+        504,
+      );
     }
     throw new ApiError(
-      err instanceof Error ? err.message : "Cloud AI request failed.",
+      err instanceof Error
+        ? err.message
+        : getStoredAppLang() === "tr"
+          ? "Bulut AI isteği başarısız oldu."
+          : "Cloud AI request failed.",
       502,
     );
   } finally {
@@ -1327,8 +1468,30 @@ export const staticApi = {
     const state = loadState();
     const selectedModel = state.settings.aiModel || DEFAULT_CLOUD_MODEL;
     const proxyUrl = getEffectiveProxyUrl(state.settings);
-    const hasGeminiKey = Boolean(state.settings.geminiApiKey.trim());
+    const hasGeminiKey = Boolean(state.settings.geminiApiKey.trim() || getSharedGeminiKey());
     const checkedAt = new Date().toISOString();
+
+    if (hasGeminiKey) {
+      return {
+        available: true,
+        provider:
+          getStoredAppLang() === "tr"
+            ? "Gemini API (Deck AI Kasası)"
+            : "Gemini API (Deck AI Vault)",
+        model: selectedModel,
+        selectedModel,
+        ttsAvailable: true,
+        edgeTtsAvailable: true,
+        geminiTtsAvailable: true,
+        fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
+        elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
+        openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
+        customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
+        activeTtsProvider: "edge",
+        models: CLOUD_AI_MODELS,
+        checkedAt,
+      };
+    }
 
     if (proxyUrl) {
       const started = Date.now();
@@ -1339,7 +1502,7 @@ export const staticApi = {
         const healthUrl = isGw ? `${proxyUrl}/models` : `${proxyUrl}/api/health`;
         const res = await fetch(healthUrl, {
           method: "GET",
-          headers: isGw ? buildProxyHeaders(state.settings.aiProxyToken) : undefined,
+          headers: isGw ? buildProxyHeaders(state.settings.aiProxyToken || getSharedGatewayConfig().aiProxyToken) : undefined,
           signal: controller.signal,
         });
         const latencyMs = Date.now() - started;
@@ -1391,25 +1554,6 @@ export const staticApi = {
       } finally {
         window.clearTimeout(timer);
       }
-    }
-
-    if (hasGeminiKey) {
-      return {
-        available: true,
-        provider: "Gemini API (BYOK)",
-        model: selectedModel,
-        selectedModel,
-        ttsAvailable: true,
-        edgeTtsAvailable: true,
-        geminiTtsAvailable: true,
-        fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
-        elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
-        openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
-        customTtsAvailable: Boolean(state.settings.customTtsUrl.trim()),
-        activeTtsProvider: "edge",
-        models: CLOUD_AI_MODELS,
-        checkedAt,
-      };
     }
 
     return {
@@ -1470,59 +1614,282 @@ export const staticApi = {
     question: string;
     conversationId?: string;
     context?: string;
+    model?: string;
+    webEnabled?: boolean;
+    lang?: "tr" | "en";
+    appSnapshot?: Record<string, unknown>;
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    geminiContents?: Array<Record<string, unknown>>;
+    toolResults?: Array<{ id: string; name: string; ok: boolean; summary: string; data?: unknown; error?: string }>;
   }): Promise<MentorReply> => {
+    const state = loadState();
+    const uiLang: "tr" | "en" = body.lang === "tr" || body.lang === "en" ? body.lang : getStoredAppLang();
+    const proxyUrl = getEffectiveProxyUrl(state.settings);
+    const apiKey = state.settings.geminiApiKey.trim() || getSharedGeminiKey();
+    const proxyToken = (state.settings.aiProxyToken || "").trim() || getSharedGatewayConfig().aiProxyToken;
+    const hasExplicitCustomProxy = Boolean(proxyUrl && !isTailnetProxyUrl(proxyUrl));
+    const started = Date.now();
+    const requestedEndpoint = (() => {
+      const m = String(body.model || "").trim().toLowerCase();
+      if (m.startsWith("gemini-api:")) return m.slice("gemini-api:".length).replace(/-medium$|-low$|-xhigh$/, "") || CLOUD_ENDPOINT_MODEL;
+      if (m.startsWith("gemini-")) return m.replace(/-medium$|-low$|-xhigh$/, "");
+      return CLOUD_ENDPOINT_MODEL;
+    })();
+    const reportedModel = body.model?.trim() || DEFAULT_CLOUD_MODEL;
+
+    const snapshotBlock = buildAppSnapshotPrompt(body.appSnapshot as Partial<AppStateSnapshot> | undefined);
+    const langDirective =
+      uiLang === "tr"
+        ? "ACTIVE UI LANGUAGE: Turkish (tr). Respond and describe actions in natural native Turkish ('sen' register, proper Turkish diacritics ç/ğ/ı/İ/ö/ş/ü, 'Koyu Tema'/'Açık Tema', 've'/'/' instead of '&', %42/dk/sn formatting). Keep authentic German examples strictly in German."
+        : "ACTIVE UI LANGUAGE: English (en). Respond and describe actions cleanly in English. Keep authentic German examples strictly in German.";
     const contextBlock = body.context?.trim()
       ? `\nLearner's current context:\n${body.context.trim().slice(0, 1500)}\n`
       : "";
-    const prompt = `Du bist "Meister Gandor", ein warmherziger, präziser und ermutigender Tutor für telc Deutsch B1.
-Beantworte die Frage des Lernenden klar und praxisnah auf B1-Niveau. Halte die Antworten prägnant und direkt prüfungsrelevant.${contextBlock}
-Frage: "${body.question.trim()}"
+    const toolResultsText =
+      body.toolResults && body.toolResults.length > 0
+        ? `\n[TOOL_RESULTS]\n${scrubAgentSecrets(JSON.stringify(body.toolResults, null, 2))}\n[/TOOL_RESULTS]\n`
+        : "";
+    const sysInstruction = `You are DeutschDeck's In-App AI Agent & telc Deutsch B1 Tutor.
+${langDirective}
+${snapshotBlock}
+Answer B1 grammar/exam questions in clean Markdown AND use the app tools when the learner wants to navigate, filter, launch exams/drills, open cheat sheet topics, toggle appearance/language, speak German, manage bookmarks/flashcards, or inspect/manage mistakes. Never expose API keys or vault tokens.`;
 
-Liefere:
-- answerDe: Klare, freundliche Erklärung auf natürlichem B1-Deutsch (2–5 Sätze).
-- answerEn: Kurze, präzise englische Übersetzung/Zusammenfassung der Erklärung.
-- quickExamples: 2–3 kurze, alltagsnahe B1-Beispielsätze ({ de, en }).
-- tipDe: Ein kurzer, einprägsamer Prüfungstipp von Meister Gandor auf Deutsch.`;
+    const runDirectGeminiAgent = async (): Promise<MentorReply> => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(requestedEndpoint)}:generateContent`;
+      const fnDeclarations = toGeminiFunctionDeclarations();
+      const contents: Array<Record<string, unknown>> =
+        body.geminiContents && body.geminiContents.length > 0
+          ? [...body.geminiContents]
+          : [
+              ...(body.history ?? []).slice(-16).map((h) => ({
+                role: h.role === "assistant" ? "model" : "user",
+                parts: [{ text: h.content }],
+              })),
+              {
+                role: "user",
+                parts: [{ text: `${contextBlock}${toolResultsText}${body.question.trim()}`.trim() }],
+              },
+            ];
 
-    const schema: Record<string, unknown> = {
-      type: "object",
-      additionalProperties: false,
-      required: ["answerDe", "answerEn", "quickExamples", "tipDe"],
-      properties: {
-        answerDe: { type: "string" },
-        answerEn: { type: "string" },
-        quickExamples: {
-          type: "array",
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["de", "en"],
-            properties: {
-              de: { type: "string" },
-              en: { type: "string" },
-            },
+      const sendReq = async (includeGrounding: boolean) => {
+        const tools: Array<Record<string, unknown>> = [];
+        if (body.webEnabled !== false && includeGrounding) {
+          tools.push({ google_search: {} }, { url_context: {} }, { code_execution: {} });
+        }
+        tools.push({ functionDeclarations: fnDeclarations });
+
+        return fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
           },
-        },
-        tipDe: { type: "string" },
-      },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysInstruction }] },
+            contents,
+            tools,
+            generationConfig: {
+              thinkingConfig: { thinkingLevel: "medium" },
+            },
+          }),
+        });
+      };
+
+      let httpStatus = 0;
+      let res = await sendReq(true);
+      // Automatic HTTP 400 fallback: retry with functionDeclarations only!
+      if (res.status === 400 && body.webEnabled !== false) {
+        res = await sendReq(false);
+      }
+      httpStatus = res.status;
+      const serviceTier = res.headers?.get?.("x-gemini-service-tier") || null;
+
+      if (!res.ok) {
+        recordMobileGeminiUsage({
+          app: "deutschdeck",
+          model: requestedEndpoint,
+          endpoint: "generateContent",
+          serviceTier,
+          status: httpStatus,
+          rateLimited: httpStatus === 429,
+          durationMs: Date.now() - started,
+        });
+        let message = `Gemini API request failed (${res.status})`;
+        try {
+          const errJson = (await res.json()) as { error?: { message?: string } };
+          if (errJson.error?.message) message = errJson.error.message;
+        } catch {
+          // keep generic message
+        }
+        throw new ApiError(message, res.status);
+      }
+
+      const payload = (await res.json()) as {
+        usageMetadata?: Record<string, unknown>;
+        candidates?: Array<{
+          groundingMetadata?: {
+            webSearchQueries?: string[];
+            groundingChunks?: Array<{ web?: { uri?: string; title?: string }; maps?: { uri?: string; title?: string } }>;
+          };
+          content?: {
+            role?: string;
+            parts?: Array<Record<string, unknown>>;
+          };
+        }>;
+      };
+
+      const cand = payload.candidates?.[0];
+      const gm = cand?.groundingMetadata;
+      const sources: Array<{ title: string; url: string }> = [];
+      const seenUrls = new Set<string>();
+      let searchGrounded = false;
+      let mapsGrounded = false;
+      if (gm) {
+        if ((gm.webSearchQueries?.length ?? 0) > 0) searchGrounded = true;
+        for (const ch of gm.groundingChunks ?? []) {
+          if (ch?.web) searchGrounded = true;
+          if (ch?.maps) mapsGrounded = true;
+          const src = ch?.web || ch?.maps;
+          const uri = String(src?.uri || "").trim();
+          if (/^https?:\/\//i.test(uri) && !seenUrls.has(uri) && sources.length < 12) {
+            seenUrls.add(uri);
+            sources.push({ title: String(src?.title || uri).slice(0, 80), url: uri });
+          }
+        }
+      }
+      recordMobileGeminiUsage({
+        app: "deutschdeck",
+        model: requestedEndpoint,
+        endpoint: "generateContent",
+        usageMetadata: payload.usageMetadata ?? null,
+        serviceTier,
+        searchGrounded,
+        mapsGrounded,
+        status: httpStatus,
+        rateLimited: httpStatus === 429,
+        durationMs: Date.now() - started,
+      });
+
+      // Preserve exact candidate.content verbatim (including thoughtSignature & thought parts!)
+      const rawModelContent = cand?.content
+        ? { role: cand.content.role || "model", parts: cand.content.parts ?? [] }
+        : undefined;
+      const toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = [];
+      let text = "";
+      let callSeq = 0;
+      for (const p of cand?.content?.parts ?? []) {
+        const fc = p.functionCall as { id?: string; name?: string; args?: Record<string, unknown> } | undefined;
+        if (fc && typeof fc.name === "string") {
+          const v = validateAgentToolCall(fc.name, fc.args ?? {});
+          if (v.ok) {
+            callSeq += 1;
+            toolCalls.push({
+              id: fc.id || `gfc-${Date.now().toString(36)}-${callSeq}`,
+              name: v.tool.name,
+              args: v.args,
+            });
+          }
+          continue;
+        }
+        if (p?.thought === true) continue;
+        if (typeof p?.text === "string") text += p.text;
+      }
+
+      const fenceParsed = toolCalls.length === 0 ? parseAppActionBlocks(text) : null;
+      const finalCalls = toolCalls.length > 0 ? toolCalls : (fenceParsed?.calls ?? []);
+      const cleanText = (fenceParsed ? fenceParsed.cleanText : text).trim();
+
+      return {
+        answerDe: cleanText,
+        answerEn: "",
+        quickExamples: [],
+        tipDe: "",
+        markdown: cleanText,
+        sources,
+        webEnabled: body.webEnabled !== false,
+        conversationId: body.conversationId || newId("conv"),
+        model: reportedModel,
+        durationMs: Date.now() - started,
+        toolCalls: finalCalls,
+        transport: toolCalls.length > 0 ? "gemini_native" : finalCalls.length > 0 ? "app_action_fence" : undefined,
+        geminiContents: contents,
+        pendingModelContent: rawModelContent,
+      };
     };
 
-    const { data, model, durationMs } = await callCloudStructuredJson<{
-      answerDe: string;
-      answerEn: string;
-      quickExamples: Array<{ de: string; en: string }>;
-      tipDe: string;
-    }>({ prompt, schema });
+    const runProxyAgent = async (): Promise<MentorReply> => {
+      const actionCatalog = buildAppActionCatalogPrompt();
+      const systemText = `${sysInstruction}\n\n${actionCatalog}`;
+      if (isOpenAiGatewayUrl(proxyUrl)) {
+        const messages = [
+          { role: "system", content: systemText },
+          ...(body.history ?? []).slice(-16).map((h) => ({ role: h.role, content: h.content })),
+          {
+            role: "user",
+            content: `${contextBlock}${toolResultsText}${body.question.trim()}`.trim(),
+          },
+        ];
+        const res = await fetch(`${proxyUrl}/chat/completions`, {
+          method: "POST",
+          headers: buildProxyHeaders(proxyToken),
+          body: JSON.stringify({
+            model: "gemini/gemini-helium",
+            stream: false,
+            temperature: 0.35,
+            messages,
+          }),
+        });
+        if (!res.ok) throw new ApiError(`AI gateway request failed (${res.status})`, res.status);
+        const json = (await res.json()) as {
+          model?: string;
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const raw = String(json?.choices?.[0]?.message?.content || "").trim();
+        const parsed = parseAppActionBlocks(raw);
+        return {
+          answerDe: parsed.cleanText,
+          answerEn: "",
+          quickExamples: [],
+          tipDe: "",
+          markdown: parsed.cleanText,
+          webEnabled: body.webEnabled !== false,
+          conversationId: body.conversationId || newId("conv"),
+          model: json.model || reportedModel,
+          durationMs: Date.now() - started,
+          toolCalls: parsed.calls,
+          transport: parsed.calls.length > 0 ? "app_action_fence" : undefined,
+        };
+      }
 
-    return {
-      answerDe: data.answerDe,
-      answerEn: data.answerEn,
-      quickExamples: Array.isArray(data.quickExamples) ? data.quickExamples.slice(0, 4) : [],
-      tipDe: data.tipDe,
-      conversationId: body.conversationId || newId("conv"),
-      model,
-      durationMs,
+      const res = await fetch(`${proxyUrl}/api/ai/ask-mentor`, {
+        method: "POST",
+        headers: buildProxyHeaders(proxyToken),
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new ApiError(`AI proxy request failed (${res.status})`, res.status);
+      return (await res.json()) as MentorReply;
     };
+
+    if (apiKey && !hasExplicitCustomProxy) {
+      return runDirectGeminiAgent();
+    }
+    if (proxyUrl) {
+      try {
+        return await runProxyAgent();
+      } catch (err) {
+        if (apiKey) return runDirectGeminiAgent();
+        throw err;
+      }
+    }
+    if (apiKey) {
+      return runDirectGeminiAgent();
+    }
+    throw new ApiError(
+      uiLang === "tr"
+        ? "Deck AI Kasası kilitli. Google ile giriş yap veya Ayarlar'dan bir Gemini API anahtarı ekle."
+        : "Deck AI Vault is locked. Sign in with Google or add a Gemini API key in Settings.",
+      400,
+    );
   },
 
   /* Content */
@@ -1655,6 +2022,28 @@ Liefere:
       ? Math.max(0, diffDaysIso(today, state.profile.examDate))
       : null;
 
+    const readiness = computeReadinessReport({
+      attempts: state.attempts.map((a) => ({
+        questionId: a.questionId,
+        subtest: a.subtest,
+        mode: a.mode,
+        isCorrect: a.isCorrect,
+        timeSpentMs: a.timeSpentMs,
+        grammarTags: a.grammarTags,
+        createdAt: a.createdAt,
+      })),
+      mistakes,
+      examSessions: state.examSessions,
+      writingSubmissions: state.writingSubmissions,
+      speakingSessions: state.speakingSessions,
+      recentActivity,
+      bankTotalsBySubtest: BANK_TOTALS_BY_SUBTEST,
+      totalMockExams: MOCK_EXAMS.length,
+      examDate: state.profile.examDate,
+      dailyGoalMinutes: state.profile.dailyGoalMinutes,
+      today,
+    });
+
     return {
       profile: state.profile,
       today: todayActivity,
@@ -1664,11 +2053,12 @@ Liefere:
       activeMistakeCount,
       dueReviewCount,
       completedMockExams,
-      masteryBySubtest: buildMasteryBySubtest(state),
+      masteryBySubtest: readinessToMasteryBySubtest(readiness),
       weakestGrammarTags: computeWeakGrammarTags(mistakes).slice(0, 8),
       recentActivity,
       dailyQuests: buildDailyQuestCardItems(questState, dueReviewCount, state.profile),
       latestResult: latestWithResult?.telcResult ?? null,
+      readiness,
       settings: formatPublicSettings(state.settings),
     };
   },
@@ -2367,7 +2757,9 @@ Liefere:
     rate?: string | number;
   }): Promise<Blob> => {
     throw new ApiError(
-      "Use browser speech synthesis (speakGermanInBrowser) in static mode.",
+      getStoredAppLang() === "tr"
+        ? "Statik modda tarayıcı konuşma sentezini (speakGermanInBrowser) kullan."
+        : "Use browser speech synthesis (speakGermanInBrowser) in static mode.",
       400,
     );
   },

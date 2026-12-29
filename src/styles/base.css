@@ -6,11 +6,18 @@
   box-sizing: border-box;
 }
 
+:root {
+  --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-top, 0px), var(--safe-area-inset-top, 0px));
+  --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --inset-left: max(env(safe-area-inset-left, 0px), var(--safe-left, 0px), var(--safe-area-inset-left, 0px));
+  --inset-right: max(env(safe-area-inset-right, 0px), var(--safe-right, 0px), var(--safe-area-inset-right, 0px));
+}
+
 html {
   font-size: 16px;
   scroll-behavior: smooth;
-  scroll-padding-top: calc(var(--header-height) + 20px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
-  scroll-padding-bottom: calc(5rem + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+  scroll-padding-top: calc(var(--header-height) + 20px + var(--inset-top));
+  scroll-padding-bottom: calc(5rem + var(--inset-bottom));
   background-color: var(--bg-canvas);
   color: var(--ink);
   accent-color: var(--primary);
@@ -203,7 +210,7 @@ svg {
 }
 
 .skip-link:focus-visible {
-  top: var(--space-3);
+  top: calc(var(--space-3) + var(--inset-top));
 }
 
 /* Clear Focus Outlines (3:1+ contrast) */
@@ -220,9 +227,9 @@ dialog {
   background: var(--bg-surface);
   color: var(--ink);
   box-shadow: var(--shadow-lg);
-  max-width: min(760px, calc(100vw - 2rem));
+  max-width: min(760px, calc(100vw - 2rem - var(--inset-left) - var(--inset-right)));
   width: 100%;
-  max-height: calc(100dvh - 2.5rem);
+  max-height: calc(100dvh - 2.5rem - var(--inset-top) - var(--inset-bottom));
   overflow: hidden;
   opacity: 0;
   transition-property: opacity, transform, display, overlay;

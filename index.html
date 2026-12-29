@@ -1,33 +1,48 @@
 <!doctype html>
-<html lang="en" data-theme="parchment" data-style="standard">
+<html lang="en" data-theme="parchment" data-style="standard" data-design="modern">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f2eee4" />
+    <meta name="theme-color" content="#f5f8fa" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>DeutschDeck — telc Deutsch B1 Studio</title>
     <script>
       try {
+        var lang = localStorage.getItem("deutschdeck_lang");
+        if (lang !== "tr" && lang !== "en") {
+          var csRaw = localStorage.getItem("deutschdeck-cheatsheet-v1");
+          if (csRaw) {
+            var csObj = JSON.parse(csRaw);
+            if (csObj && (csObj.lang === "tr" || csObj.lang === "en")) lang = csObj.lang;
+          }
+        }
+        if (lang === "tr" || lang === "en") document.documentElement.lang = lang;
+        var d = localStorage.getItem("deutschdeck-design");
+        d = (d === "classic" || d === "modern") ? d : "modern";
         var s = localStorage.getItem("deutschdeck-theme-style") || localStorage.getItem("mellon-theme-style");
         if (s === "standard" || s === "lotr") document.documentElement.dataset.style = s;
+        document.documentElement.dataset.design = (s === "lotr") ? "classic" : d;
         var t = localStorage.getItem("deutschdeck-theme") || localStorage.getItem("mellon-theme");
         if (t === "parchment" || t === "moria") document.documentElement.dataset.theme = t;
         var effStyle = document.documentElement.dataset.style || "standard";
+        var effDesign = document.documentElement.dataset.design || "modern";
         var effTheme = document.documentElement.dataset.theme || "parchment";
         var tc = document.querySelector('meta[name="theme-color"]');
         if (tc) {
-          tc.content = effStyle === "standard"
-            ? (effTheme === "moria" ? "#0f0f0e" : "#f2eee4")
-            : (effTheme === "moria" ? "#0D090A" : "#F3F7F2");
+          tc.content = effStyle === "lotr"
+            ? (effTheme === "moria" ? "#0D090A" : "#F3F7F2")
+            : effDesign === "classic"
+              ? (effTheme === "moria" ? "#0f0f0e" : "#f2eee4")
+              : (effTheme === "moria" ? "#0a0e14" : "#f5f8fa");
         }
       } catch (e) {}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Space+Grotesk:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Space+Grotesk:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/x-icon" href="./deutschdeck.ico?v=2" />

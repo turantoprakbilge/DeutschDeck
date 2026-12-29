@@ -625,11 +625,129 @@ export interface AudioMeta {
   createdAt: string;
 }
 
+export type SubtestReadinessStatus =
+  | "untested"
+  | "calibrating"
+  | "weak"
+  | "borderline"
+  | "exam_ready";
+
+export type PacingStatus = "no_data" | "slow" | "on_pace" | "rushing";
+
+export type CalibrationState =
+  | "diagnostic_needed"
+  | "calibrating"
+  | "moderate"
+  | "high";
+
+export type ExamPacingStatus = "on_track" | "behind" | "ahead" | "no_exam_date";
+
+export interface SubtestReadiness {
+  subtest: SubtestId;
+  maxPoints: number;
+  bankTotal: number;
+  attempted: number;
+  correct: number;
+  uniqueAttempted: number;
+  uniqueMastered: number;
+  rawAccuracy: number | null;
+  nEff: number;
+  kEff: number;
+  estimatedPct: number;
+  marginPct: number;
+  estimatedPoints: number;
+  posteriorVarPoints: number;
+  confidence: number;
+  verifiedMasteryPct: number;
+  status: SubtestReadinessStatus;
+  medianTimeSec: number | null;
+  targetTimeSec: number | null;
+  pacingStatus: PacingStatus;
+}
+
+export interface ReadinessRecommendation {
+  id: string;
+  priority: number;
+  title: string;
+  reason: string;
+  impactLabel: string;
+  view: "daily" | "exams" | "studio" | "cheatsheet" | "mistakes";
+  studioTab?: "lesen" | "sprachbausteine" | "hoeren" | "schreiben" | "sprechen";
+}
+
+export interface RetentionStats {
+  retentionPct: number | null;
+  healingRatePct: number | null;
+  totalMistakes: number;
+  activeMistakes: number;
+  improvingMistakes: number;
+  masteredMistakes: number;
+  dueReviewCount: number;
+  trackedItemCount: number;
+}
+
+export interface StudyEffortStats {
+  todayMinutes: number;
+  dailyGoalMinutes: number;
+  last7DaysMinutes: number;
+  activeDaysLast7: number;
+  last7DaysItems: number;
+  last28DaysMinutes: number;
+  activeDaysLast28: number;
+  recommendedDailyMinutes: number | null;
+  pacingStatus: ExamPacingStatus;
+}
+
+export interface ReadinessReport {
+  subtests: Record<SubtestId, SubtestReadiness>;
+  calibrationPct: number;
+  calibrationState: CalibrationState;
+  testedSubtestCount: number;
+  totalSubtestCount: number;
+  writtenProjected: number;
+  writtenTestedPointsMax: number;
+  writtenUntestedMax: number;
+  writtenPassProb: number | null;
+  projectedMarginWritten: number;
+  oralProjected: number | null;
+  oralPassProb: number | null;
+  projectedMarginOral: number | null;
+  overallProjected: number | null;
+  projectedMarginTotal: number | null;
+  overallPassProb: number | null;
+  predictedPraedikat: Praedikat | null;
+  blueprintCoveragePct: number;
+  objectiveMasteredTotal: number;
+  objectivePracticalTarget: number;
+  gradedWritingCount: number;
+  gradedSpeakingCount: number;
+  completedMockExams: number;
+  totalMockExams: number;
+  retention: RetentionStats;
+  studyEffort: StudyEffortStats;
+  recommendations: ReadinessRecommendation[];
+  computedAt: string;
+}
+
 export interface SubtestMasteryStat {
   attempted: number;
   correct: number;
   percentage: number;
   averageScore: number;
+  uniqueAttempted?: number;
+  uniqueMastered?: number;
+  bankTotal?: number;
+  rawAccuracy?: number | null;
+  estimatedPct?: number;
+  marginPct?: number;
+  estimatedPoints?: number;
+  maxPoints?: number;
+  confidence?: number;
+  verifiedMasteryPct?: number;
+  status?: SubtestReadinessStatus;
+  medianTimeSec?: number | null;
+  targetTimeSec?: number | null;
+  pacingStatus?: PacingStatus;
 }
 
 export interface WeakGrammarStat {
@@ -652,6 +770,7 @@ export interface DashboardSummary {
   recentActivity: DailyActivity[];
   dailyQuests: DailyQuestItem[];
   latestResult: TelcExamResult | null;
+  readiness?: ReadinessReport;
 }
 
 export interface ChatAttachment {
@@ -662,6 +781,12 @@ export interface ChatAttachment {
   size: number;
   isImage: boolean;
   url: string;
+}
+
+export interface MentorToolCallItem {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
 }
 
 export interface MentorReply {
@@ -677,6 +802,11 @@ export interface MentorReply {
   model: string;
   durationMs: number;
   firstTokenMs?: number | null;
+  toolCalls?: MentorToolCallItem[];
+  transport?: "gemini_native" | "app_action_fence";
+  /** Exact verbatim Gemini candidate.content & contents array (preserves thoughtSignature & thought parts). */
+  geminiContents?: Array<Record<string, unknown>>;
+  pendingModelContent?: Record<string, unknown>;
 }
 
 export interface AgyHealthStatus {

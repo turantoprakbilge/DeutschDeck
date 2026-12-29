@@ -39,12 +39,34 @@ import type {
 } from "../../shared/types.ts";
 import { ApiError } from "./apiError.ts";
 import { assetUrl } from "./assets.ts";
+import { getSharedVaultBundle } from "./deckAiVault.ts";
 import { createStreamScheduler } from "./streamScheduler.ts";
+import type { QuotaConfigPatch, QuotaSnapshot } from "./quotaTracker.ts";
 
 export { ApiError };
+export type { QuotaConfigPatch, QuotaSnapshot };
+
+type QuotaTrackerModule = typeof import("./quotaTracker.ts");
+let quotaTrackerPromise: Promise<QuotaTrackerModule> | null = null;
+function loadQuotaTracker(): Promise<QuotaTrackerModule> {
+  if (!quotaTrackerPromise) {
+    quotaTrackerPromise = import("./quotaTracker.ts");
+  }
+  return quotaTrackerPromise;
+}
+
+function getVaultTokenHeader(): Record<string, string> {
+  try {
+    const token = getSharedVaultBundle()?.vaultToken;
+    if (token) return { "X-Deck-Vault-Token": token };
+  } catch {
+    // ignore
+  }
+  return {};
+}
 
 export const IS_STATIC_MODE =
-  import.meta.env.VITE_STATIC_MODE === "true" ||
+  import.meta.env?.VITE_STATIC_MODE === "true" ||
   (typeof window !== "undefined" &&
     (Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) ||
       !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)));
@@ -264,6 +286,22 @@ const serverApi = {
   /* Health & AI Status */
   getHealth: () => requestJson<{ ok: boolean }>("/api/health"),
   getAiStatus: () => requestJson<AiStatusResponse>("/api/ai/status"),
+  getQuota: (opts?: { refresh?: boolean }) =>
+    requestJson<QuotaSnapshot>(`/api/quota${opts?.refresh ? "?refresh=1" : ""}`, {
+      headers: getVaultTokenHeader(),
+    }),
+  updateQuotaConfig: (patch: QuotaConfigPatch) =>
+    requestJson<QuotaSnapshot>("/api/quota/config", {
+      method: "POST",
+      headers: getVaultTokenHeader(),
+      body: JSON.stringify(patch),
+    }),
+  resetQuota: (opts?: { includeConfig?: boolean; includeManualOffset?: boolean }) =>
+    requestJson<QuotaSnapshot>("/api/quota/reset", {
+      method: "POST",
+      headers: getVaultTokenHeader(),
+      body: JSON.stringify(opts ?? {}),
+    }),
   testAi: () => requestJson<AiTestResponse>("/api/ai/test", { method: "POST" }),
   askMentor: (body: {
     question: string;
@@ -272,6 +310,11 @@ const serverApi = {
     model?: string;
     webEnabled?: boolean;
     attachments?: ChatAttachment[];
+    lang?: "tr" | "en";
+    appSnapshot?: Record<string, unknown>;
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    geminiContents?: Array<Record<string, unknown>>;
+    toolResults?: Array<{ id: string; name: string; ok: boolean; summary: string; data?: unknown; error?: string }>;
   }) =>
     requestJson<MentorReply>("/api/ai/ask-mentor", {
       method: "POST",
@@ -535,6 +578,9 @@ const serverApi = {
 const lazyStaticApi: typeof serverApi = {
   getHealth: () => loadStaticApi().then((s) => s.getHealth()),
   getAiStatus: () => loadStaticApi().then((s) => s.getAiStatus()),
+  getQuota: (opts) => loadQuotaTracker().then((q) => q.fetchLiveQuotaSnapshot(opts)),
+  updateQuotaConfig: (patch) => loadQuotaTracker().then((q) => q.updateMobileQuotaConfigLive(patch)),
+  resetQuota: (opts) => loadQuotaTracker().then((q) => q.resetMobileQuotaUsageLive(opts)),
   testAi: () => loadStaticApi().then((s) => s.testAi()),
   askMentor: (body) => loadStaticApi().then((s) => s.askMentor(body)),
   uploadAiAttachment: async () => {

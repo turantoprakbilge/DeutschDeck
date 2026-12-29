@@ -33,8 +33,16 @@ function getRealmMastery(
   masteryBySubtest?: Record<string, SubtestMasteryStat>,
 ): number {
   if (!masteryBySubtest || !realm.subtests.length) return 0;
-  const vals = realm.subtests.map((id) => masteryBySubtest[id]?.percentage ?? 0);
-  return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  let weightedSum = 0;
+  let weightTotal = 0;
+  for (const id of realm.subtests) {
+    const stat = masteryBySubtest[id];
+    const weight = stat?.maxPoints ?? SUBTEST_META[id].maxPoints;
+    const pct = stat?.verifiedMasteryPct ?? stat?.percentage ?? 0;
+    weightedSum += pct * weight;
+    weightTotal += weight;
+  }
+  return weightTotal > 0 ? Math.round(weightedSum / weightTotal) : 0;
 }
 
 /** Precomputed projections and smooth winding path across all 8 realms inside 1200×340 viewBox */

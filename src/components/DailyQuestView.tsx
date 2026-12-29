@@ -22,6 +22,10 @@ import { EvidenceText } from "./EvidenceText.tsx";
 import { BeaconFlame } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForQuestion } from "../data/visualCatalog.ts";
+import { consumePendingAppAction, onAppAction } from "../lib/actionBus.ts";
+import { useI18n } from "../lib/i18n.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 
 interface DailyQuestViewProps {
@@ -42,6 +46,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
   onToast,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx, fmtPct } = useI18n();
   const [session, setSession] = useState<DailyQuestSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +102,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
       }
       itemStartedAtRef.current = Date.now();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load today's Tagesmarsch.");
+      setError(err instanceof Error ? err.message : tx("Bugünkü günlük pratik yüklenemedi.", "Could not load today's Tagesmarsch."));
     } finally {
       setLoading(false);
     }
@@ -105,6 +110,14 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
 
   useEffect(() => {
     loadQuest();
+  }, []);
+
+  useEffect(() => {
+    const pending = consumePendingAppAction("daily-quest-start");
+    if (pending?.refresh) void loadQuest();
+    return onAppAction("daily-quest-start", (p) => {
+      if (p.refresh) void loadQuest();
+    });
   }, []);
 
   const currentItem = session?.items[index];
@@ -160,7 +173,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
         );
       }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not record answer", "error");
+      onToast(err instanceof Error ? err.message : tx("Yanıt kaydedilemedi", "Could not record answer"), "error");
       const isCorrect = key.trim().toLowerCase() === q.answer.trim().toLowerCase();
       setCombo((c) => (isCorrect ? c + 1 : 0));
       setFeedback((prev) => ({
@@ -183,7 +196,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
     const q = currentItem.question;
     setCoachLoading(q.id);
     setCoachStreamText("");
-    setCoachStreamPhase("Sprachmeister thinking…");
+    setCoachStreamPhase(tx("Sprachmeister düşünüyor…", "Sprachmeister thinking…"));
     setCoachError(null);
     try {
       const expl = await aiStreamApi.explainMistake(
@@ -201,7 +214,10 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
       setCoachError(
         err instanceof Error
           ? err.message
-          : "Local agy Sprachmeister is currently unavailable. Try again after starting agy.",
+          : tx(
+              "Yerel agy Sprachmeister şu anda kullanılamıyor. agy başlatıldıktan sonra tekrar dene.",
+              "Local agy Sprachmeister is currently unavailable. Try again after starting agy.",
+            ),
       );
     } finally {
       setCoachLoading(null);
@@ -237,15 +253,15 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
       <div className="card stack" style={{ maxWidth: 640, margin: "0 auto" }}>
         <div className="row" style={{ color: "var(--danger)" }}>
           <AlertCircle size={20} aria-hidden="true" />
-          <strong>Could not open today's Tagesmarsch</strong>
+          <strong>{tx("Bugünkü günlük pratik açılamadı", "Could not open today's Tagesmarsch")}</strong>
         </div>
         <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>{error}</p>
         <div className="row">
           <button type="button" className="btn btn-primary" onClick={loadQuest}>
-            Retry
+            {tx("Tekrar Dene", "Retry")}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onExit}>
-            Back to Map
+            {tx("Genel Bakışa Dön", "Back to Map")}
           </button>
         </div>
       </div>
@@ -260,16 +276,16 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
           mood="idle"
           size="md"
           nameTag="Pip"
-          speech={isStandard ? "No daily items queued today." : "Heute ist Ruhetag im Auenland!"}
+          speech={isStandard ? tx("Bugün için bekleyen günlük soru yok.", "No daily items queued today.") : "Heute ist Ruhetag im Auenland!"}
           speechSub={
             isStandard
-              ? "No daily items are queued yet. Practice any section in Practice Studio or start a mock exam."
+              ? tx("Henüz günlük pratik sorusu sırada değil. Pratik Stüdyosu'ndan bir bölüm seçebilir veya deneme sınavı başlatabilirsin.", "No daily items are queued yet. Practice any section in Practice Studio or start a mock exam.")
               : "No daily quest items are queued yet. Practice any section in Übungskammern or start a mock exam."
           }
         />
         <div>
           <button type="button" className="btn btn-primary" onClick={onExit}>
-            {isStandard ? "Return to Overview" : "Return to Die Karte"}
+            {isStandard ? tx("Genel Bakışa Dön", "Return to Overview") : "Return to Die Karte"}
           </button>
         </div>
       </div>
@@ -290,39 +306,45 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
         )}
 
         <p className="card-kicker" style={{ marginBottom: 0 }}>
-          {isStandard ? `Daily Practice Complete · ${session.date}` : `Tagesmarsch Complete · ${session.date}`}
+          {isStandard
+            ? tx(`Günlük Pratik Tamamlandı · ${session.date}`, `Daily Practice Complete · ${session.date}`)
+            : `Tagesmarsch Complete · ${session.date}`}
         </p>
         <h1 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
-          {isStandard ? "Daily Goal Complete!" : "Fantastisch! The Beacon Is Lit!"}
+          {isStandard ? tx("Günlük Hedef Tamamlandı!", "Daily Goal Complete!") : "Fantastisch! The Beacon Is Lit!"}
         </h1>
         <p style={{ color: "var(--ink-muted)", maxWidth: "46ch" }}>
-          Calm, steady progress builds lasting B1 fluency. Your streak now stands at{" "}
-          <strong className="mono">{session.streakDays}</strong> days!
+          {tx(
+            "Düzenli ve sakin çalışma kalıcı B1 akıcılığı kazandırır. Güncel serin: ",
+            "Calm, steady progress builds lasting B1 fluency. Your streak now stands at ",
+          )}
+          <strong className="mono">{session.streakDays}</strong>{" "}
+          {tx("gün!", "days!")}
         </p>
 
         <div className="grid-3" style={{ width: "100%", marginTop: "var(--space-2)" }}>
           <div className="card-recessed">
-            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Accuracy</span>
+            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>{tx("Doğruluk", "Accuracy")}</span>
             <div className="mono" style={{ fontSize: "var(--text-2xl)", fontWeight: 800, color: "var(--primary)" }}>
-              {summary.accuracy}%
+              {fmtPct(summary.accuracy)}
             </div>
             <span className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
               {summary.correct} / {summary.total}
             </span>
           </div>
           <div className="card-recessed">
-            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Mistakes Logged</span>
+            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>{tx("Kaydedilen Hata", "Mistakes Logged")}</span>
             <div className="mono" style={{ fontSize: "var(--text-2xl)", fontWeight: 800, color: summary.wrong > 0 ? "var(--danger)" : "var(--success)" }}>
               {summary.wrong}
             </div>
-            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>In der Fehlerschmiede</span>
+            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{tx("Hata Defteri'nde", "In Mistake Ledger")}</span>
           </div>
           <div className="card-recessed">
-            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Healed</span>
+            <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>{tx("Pekiştirilen", "Healed")}</span>
             <div className="mono" style={{ fontSize: "var(--text-2xl)", fontWeight: 800, color: "var(--success)" }}>
               {summary.healed}
             </div>
-            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>Mastered</span>
+            <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>{tx("Öğrenildi", "Mastered")}</span>
           </div>
         </div>
 
@@ -330,11 +352,11 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
           {summary.wrong > 0 && (
             <button type="button" className="btn btn-gold btn-lg" onClick={onForgeFollowup}>
               <Sparkles size={17} aria-hidden="true" />
-              Forge AI Follow-up Set
+              {tx("AI Telafi Seti Oluştur", "Forge AI Follow-up Set")}
             </button>
           )}
           <button type="button" className="btn btn-primary btn-lg" onClick={onExit}>
-            Return to Die Karte
+            {isStandard ? tx("Genel Bakışa Dön", "Return to Overview") : "Return to Die Karte"}
           </button>
         </div>
       </section>
@@ -358,24 +380,24 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
       <div className="row-between">
         <button type="button" className="btn btn-ghost" onClick={onExit}>
           <ArrowLeft size={16} aria-hidden="true" />
-          Exit March
+          {tx("Çık", "Exit March")}
         </button>
 
         <div className="row" style={{ gap: "0.6rem" }}>
           {combo >= 2 && (
             <span key={combo} className="combo-pill combo-pop">
               <Flame size={14} aria-hidden="true" />
-              {combo}× Serie!
+              {tx(`${combo}× Seri!`, `${combo}× Serie!`)}
             </span>
           )}
           <span className="badge badge-gold mono">
-            Step {index + 1} / {session.items.length}
+            {tx(`Adım ${index + 1} / ${session.items.length}`, `Step ${index + 1} / ${session.items.length}`)}
           </span>
           <span className="streak-pill">
             <span className={session.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
               <BeaconFlame size={14} active={session.streakDays > 0} />
             </span>
-            <span>{session.streakDays}d</span>
+            <span>{session.streakDays}{tx(" g", "d")}</span>
           </span>
         </div>
       </div>
@@ -427,14 +449,23 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
               )}
 
               {currentItem.passage && (
-                <div className="card-recessed">
+                <div className="card-recessed stack-sm">
+                  {!currentItem.audioClip && (
+                    <StudyVisualCard
+                      entry={getVisualForQuestion(
+                        currentItem.question,
+                        currentItem.passage.id,
+                      )}
+                      variant="banner"
+                    />
+                  )}
                   {currentItem.passage.title && (
                     <h2
                       lang="de"
                       style={{
                         fontFamily: "var(--font-reading)",
                         fontSize: "1.18rem",
-                        marginBottom: "0.45rem",
+                        marginBottom: "0.2rem",
                       }}
                     >
                       {currentItem.passage.title}
@@ -452,6 +483,11 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
 
           {/* Right Pane: Question + Answer Options + Feedback + Meister Gandor */}
           <article className="card card-elevated card-illuminated stack">
+            <StudyVisualCard
+              entry={getVisualForQuestion(currentItem.question)}
+              variant="compact-wide"
+            />
+
             <p lang="de" style={{ fontSize: "var(--text-lg)", fontWeight: 700 }}>
               {currentItem.question.prompt}
             </p>
@@ -513,12 +549,12 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                   {currentFb.isCorrect ? (
                     <>
                       <CheckCircle2 size={19} aria-hidden="true" />
-                      <span>Richtig! Answer: {currentFb.correctAnswer.toUpperCase()}</span>
+                      <span>{tx(`Doğru! Yanıt: ${currentFb.correctAnswer.toUpperCase()}`, `Richtig! Answer: ${currentFb.correctAnswer.toUpperCase()}`)}</span>
                     </>
                   ) : (
                     <>
                       <XCircle size={19} aria-hidden="true" />
-                      <span>Nicht ganz — Falsch. Answer: {currentFb.correctAnswer.toUpperCase()}</span>
+                      <span>{tx(`Tam değil — Yanlış. Doğru yanıt: ${currentFb.correctAnswer.toUpperCase()}`, `Nicht ganz — Falsch. Answer: ${currentFb.correctAnswer.toUpperCase()}`)}</span>
                     </>
                   )}
                 </div>
@@ -552,7 +588,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                       ) : (
                         <Sparkles size={14} />
                       )}
-                      Sprachmeister fragen ({modelLabel})
+                      {tx(`Asistana Sor (${modelLabel})`, `Sprachmeister fragen (${modelLabel})`)}
                     </button>
                   </div>
                 )}
@@ -560,13 +596,13 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 {coachLoading === currentItem.question.id && (
                   <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
-                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                      <Loader2 size={13} className="spin" /> {tx("Asistan yanıtlıyor…", "Sprachmeister live…")}
                     </div>
                     {coachStreamText ? (
                       <StreamingMarkdown text={coachStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {coachStreamPhase || "Thinking…"}
+                        {coachStreamPhase || tx("Düşünülüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>
@@ -615,7 +651,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 onClick={() => setIndex((i) => Math.max(0, i - 1))}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                Previous
+                {tx("Önceki", "Previous")}
               </button>
 
               <button
@@ -626,9 +662,9 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
               >
                 {index + 1 >= session.items.length
                   ? isStandard
-                    ? "Finish Daily Quest"
+                    ? tx("Günlük Pratiği Bitir", "Finish Daily Quest")
                     : "Finish Tagesmarsch"
-                  : "Next Step"}
+                  : tx("Sonraki Soru", "Next Step")}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
@@ -657,6 +693,11 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 #{currentItem.question.number}
               </span>
             </div>
+
+            <StudyVisualCard
+              entry={getVisualForQuestion(currentItem.question)}
+              variant="compact-wide"
+            />
 
             <p lang="de" style={{ fontSize: "var(--text-lg)", fontWeight: 700 }}>
               {currentItem.question.prompt}
@@ -719,12 +760,12 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                   {currentFb.isCorrect ? (
                     <>
                       <CheckCircle2 size={19} aria-hidden="true" />
-                      <span>Richtig! Answer: {currentFb.correctAnswer.toUpperCase()}</span>
+                      <span>{tx(`Doğru! Yanıt: ${currentFb.correctAnswer.toUpperCase()}`, `Richtig! Answer: ${currentFb.correctAnswer.toUpperCase()}`)}</span>
                     </>
                   ) : (
                     <>
                       <XCircle size={19} aria-hidden="true" />
-                      <span>Nicht ganz — Falsch. Answer: {currentFb.correctAnswer.toUpperCase()}</span>
+                      <span>{tx(`Tam değil — Yanlış. Doğru yanıt: ${currentFb.correctAnswer.toUpperCase()}`, `Nicht ganz — Falsch. Answer: ${currentFb.correctAnswer.toUpperCase()}`)}</span>
                     </>
                   )}
                 </div>
@@ -749,7 +790,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                       ) : (
                         <Sparkles size={14} />
                       )}
-                      Sprachmeister fragen ({modelLabel})
+                      {tx(`Asistana Sor (${modelLabel})`, `Sprachmeister fragen (${modelLabel})`)}
                     </button>
                   </div>
                 )}
@@ -757,13 +798,13 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 {coachLoading === currentItem.question.id && (
                   <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
-                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                      <Loader2 size={13} className="spin" /> {tx("Asistan yanıtlıyor…", "Sprachmeister live…")}
                     </div>
                     {coachStreamText ? (
                       <StreamingMarkdown text={coachStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {coachStreamPhase || "Thinking…"}
+                        {coachStreamPhase || tx("Düşünülüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>
@@ -812,7 +853,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                 onClick={() => setIndex((i) => Math.max(0, i - 1))}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                Previous
+                {tx("Önceki", "Previous")}
               </button>
 
               <button
@@ -823,9 +864,9 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
               >
                 {index + 1 >= session.items.length
                   ? isStandard
-                    ? "Finish Daily Quest"
+                    ? tx("Günlük Pratiği Bitir", "Finish Daily Quest")
                     : "Finish Tagesmarsch"
-                  : "Next Step"}
+                  : tx("Sonraki Soru", "Next Step")}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>

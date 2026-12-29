@@ -64,7 +64,7 @@ describe("Local agy defaults & DB migration", () => {
     assert.equal(normalizeModel(API_MODEL_ID), API_MODEL_ID);
     assert.equal(normalizeModel("unknown-model"), "gemini-helium-low");
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mellon-b1-mig-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deutschdeck-mig-"));
     const dbPath = path.join(dir, "migrate.sqlite");
     const db1 = openDatabase(dbPath);
     setAppSetting(db1, "agy_model", "gemini-4-hydrogen-low");
@@ -118,9 +118,9 @@ describe("API integration tests", () => {
   let dbHandle: ReturnType<typeof createApp>["db"];
 
   before(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mellon-b1-test-"));
-    prevCacheEnv = process.env.MELLON_AUDIO_CACHE_DIR;
-    process.env.MELLON_AUDIO_CACHE_DIR = path.join(tempDir, "audio-cache");
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "deutschdeck-test-"));
+    prevCacheEnv = process.env.DEUTSCHDECK_AUDIO_CACHE_DIR;
+    process.env.DEUTSCHDECK_AUDIO_CACHE_DIR = path.join(tempDir, "audio-cache");
     const dbPath = path.join(tempDir, "test.sqlite");
     const created = createApp({ dbPath });
     dbHandle = created.db;
@@ -141,9 +141,9 @@ describe("API integration tests", () => {
       // ignore
     }
     if (prevCacheEnv === undefined) {
-      delete process.env.MELLON_AUDIO_CACHE_DIR;
+      delete process.env.DEUTSCHDECK_AUDIO_CACHE_DIR;
     } else {
-      process.env.MELLON_AUDIO_CACHE_DIR = prevCacheEnv;
+      process.env.DEUTSCHDECK_AUDIO_CACHE_DIR = prevCacheEnv;
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
@@ -548,5 +548,43 @@ describe("API integration tests", () => {
     };
     assert.equal(dashAfter.totalXp, dashBefore.totalXp);
     assert.equal(dashAfter.today.questionsAnswered, dashBefore.today.questionsAnswered);
+  });
+
+  it("serves pre-bundled Gemini 3.8 audio clips immediately with zero network wait", async () => {
+    const sampleClipId = "dh-t1-01-clip1";
+    const bundledMetaPath = path.resolve(process.cwd(), "public", "audio", `${sampleClipId}.json`);
+    if (!fs.existsSync(bundledMetaPath)) return;
+    const bundledMeta = JSON.parse(fs.readFileSync(bundledMetaPath, "utf8")) as { provider?: string };
+    if (bundledMeta.provider !== "gemini") return;
+
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      // Earlier test in this suite sets ttsProvider="fish" with a fake key; reset to default "gemini"
+      const resetRes = await fetch(`${baseUrl}/api/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ttsProvider: "gemini", fishApiKey: "", speechRate: "+0%" }),
+      });
+      assert.equal(resetRes.status, 200);
+
+      const t0 = Date.now();
+      const metaRes = await fetch(`${baseUrl}/api/audio/${sampleClipId}/meta`);
+      assert.equal(metaRes.status, 200);
+      const meta = (await metaRes.json()) as { provider: string; format: string };
+      assert.equal(meta.provider, "gemini");
+      assert.equal(meta.format, "mp3");
+
+      const audioRes = await fetch(`${baseUrl}/api/audio/${sampleClipId}`);
+      assert.equal(audioRes.status, 200);
+      const ct = audioRes.headers.get("content-type") ?? "";
+      assert.match(ct, /audio\/mpeg/i);
+      const buf = Buffer.from(await audioRes.arrayBuffer());
+      assert.ok(buf.length > 5000);
+      assert.ok(Date.now() - t0 < 500, `Expected instant bundled response, took ${Date.now() - t0}ms`);
+    } finally {
+      if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevKey;
+    }
   });
 });

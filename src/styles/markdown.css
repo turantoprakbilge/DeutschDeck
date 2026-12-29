@@ -272,6 +272,7 @@
 /* Tables (High-contrast across all light & dark themes) */
 .md-table-wrap {
   overflow: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
   max-height: 360px;
@@ -279,6 +280,12 @@
   border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
+}
+
+.mentor-drawer .md-table th {
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 84px;
 }
 
 .md-table {
@@ -362,6 +369,7 @@
   position: sticky;
   bottom: 0.35rem;
   align-self: center;
+  flex-shrink: 0;
   z-index: 5;
   display: inline-flex;
   align-items: center;

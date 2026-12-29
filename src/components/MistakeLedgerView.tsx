@@ -22,7 +22,11 @@ import { assetUrl } from "../lib/assets.ts";
 import { EvidenceText } from "./EvidenceText.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForGrammarTag, getVisualForQuestion } from "../data/visualCatalog.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { consumePendingAppAction, onAppAction } from "../lib/actionBus.ts";
+import { useI18n } from "../lib/i18n.tsx";
 import type { RunnerQuestionItem } from "./PracticeRunnerModal.tsx";
 
 interface MistakeLedgerViewProps {
@@ -34,10 +38,10 @@ interface MistakeLedgerViewProps {
   onRefreshDashboard: () => void;
 }
 
-const STATUS_BADGE: Record<MistakeStatus, { cls: string; label: string }> = {
-  active: { cls: "badge-danger", label: "Active" },
-  improving: { cls: "badge-gold", label: "Improving" },
-  mastered: { cls: "badge-success", label: "Mastered" },
+const STATUS_BADGE: Record<MistakeStatus, { cls: string; labelEn: string; labelTr: string }> = {
+  active: { cls: "badge-danger", labelEn: "Active", labelTr: "Aktif" },
+  improving: { cls: "badge-gold", labelEn: "Improving", labelTr: "Gelişiyor" },
+  mastered: { cls: "badge-success", labelEn: "Mastered", labelTr: "Öğrenildi" },
 };
 
 export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
@@ -49,6 +53,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
   onRefreshDashboard,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx, fmtPct } = useI18n();
   const modelLabel = formatModelShortLabel(activeModel);
   const [statusFilter, setStatusFilter] = useState<MistakeStatus | "">("active");
   const [subtestFilter, setSubtestFilter] = useState<SubtestId | "">("");
@@ -69,32 +74,75 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
   const loadSeqRef = useRef(0);
   const expandSeqRef = useRef(0);
 
-  useEffect(() => {
+  const reloadLists = async (sFilter = statusFilter, subFilter = subtestFilter, tFilter = tagFilter) => {
     const seq = loadSeqRef.current + 1;
     loadSeqRef.current = seq;
     setLoading(true);
-    Promise.all([
-      api.listMistakes({ status: statusFilter, subtest: subtestFilter, tag: tagFilter }),
-      api.listGeneratedSets(),
-    ])
-      .then(([mList, gList]) => {
-        if (loadSeqRef.current !== seq) return;
-        setMistakes(Array.isArray(mList) ? mList : []);
-        setGeneratedSets(Array.isArray(gList) ? gList : []);
-      })
-      .catch(() => {
-        if (loadSeqRef.current !== seq) return;
-        setMistakes([]);
-      })
-      .finally(() => {
-        if (loadSeqRef.current === seq) setLoading(false);
-      });
+    try {
+      const [mList, gList] = await Promise.all([
+        api.listMistakes({ status: sFilter, subtest: subFilter, tag: tFilter }),
+        api.listGeneratedSets(),
+      ]);
+      if (loadSeqRef.current !== seq) return;
+      setMistakes(Array.isArray(mList) ? mList : []);
+      setGeneratedSets(Array.isArray(gList) ? gList : []);
+    } catch {
+      if (loadSeqRef.current !== seq) return;
+      setMistakes([]);
+    } finally {
+      if (loadSeqRef.current === seq) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void reloadLists(statusFilter, subtestFilter, tagFilter);
     return () => {
-      if (loadSeqRef.current === seq) {
-        loadSeqRef.current += 1;
-      }
+      loadSeqRef.current += 1;
     };
   }, [statusFilter, subtestFilter, tagFilter]);
+
+  useEffect(() => {
+    const applyMistakeAction = (p: {
+      action: "filter" | "review" | "forge" | "refresh" | "open-set";
+      status?: MistakeStatus | "";
+      subtest?: SubtestId | "";
+      tag?: GrammarTag | "";
+      maxItems?: number;
+      generatedSet?: GeneratedSet;
+    }) => {
+      if (p.action === "filter") {
+        if (p.status !== undefined) setStatusFilter(p.status);
+        if (p.subtest !== undefined) setSubtestFilter(p.subtest);
+        if (p.tag !== undefined) setTagFilter(p.tag);
+      } else if (p.action === "refresh") {
+        void reloadLists();
+      } else if (p.action === "open-set" && p.generatedSet) {
+        onStartGeneratedSet(p.generatedSet);
+      } else if (p.action === "review") {
+        void (async () => {
+          const list = await api.listMistakes({ status: p.status ?? "" });
+          const candidates = list.filter((m) => m.status !== "mastered").slice(0, p.maxItems ?? 8);
+          const items: RunnerQuestionItem[] = [];
+          for (const m of candidates) {
+            try {
+              const res = await api.getQuestion(m.questionId);
+              items.push({ question: res.question, passage: res.passage, audioClip: res.audioClip });
+            } catch {
+              // ignore missing question
+            }
+          }
+          if (items.length > 0) {
+            onStartReviewItems(tx("Aralıklı Tekrar Oturumu", "Spaced-Repetition Mistake Review"), items);
+          } else {
+            onToast(tx("Tekrar edilecek aktif hata bulunamadı.", "No active or improving mistakes to drill!"), "info");
+          }
+        })();
+      }
+    };
+    const pending = consumePendingAppAction("mistakes-action");
+    if (pending) applyMistakeAction(pending);
+    return onAppAction("mistakes-action", applyMistakeAction);
+  }, [onStartGeneratedSet, onStartReviewItems, onToast, tx]);
 
   const handleExpand = async (questionId: string) => {
     if (expandedId === questionId) {
@@ -121,16 +169,16 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       await api.deleteMistake(questionId);
       setMistakes((prev) => prev.filter((m) => m.questionId !== questionId));
       onRefreshDashboard();
-      onToast("Removed entry from Fehlerbuch", "info");
+      onToast(tx("Kayıt Hata Defteri'nden silindi", "Removed entry from Fehlerbuch"), "info");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not remove mistake", "error");
+      onToast(err instanceof Error ? err.message : tx("Hata kaydı silinemedi", "Could not remove mistake"), "error");
     }
   };
 
   const handleStartSpacedReview = async () => {
     const candidates = mistakes.filter((m) => m.status !== "mastered").slice(0, 8);
     if (candidates.length === 0) {
-      onToast("No active or improving mistakes to drill!", "info");
+      onToast(tx("Tekrar edilecek aktif veya gelişmekte olan hata yok!", "No active or improving mistakes to drill!"), "info");
       return;
     }
     const items: RunnerQuestionItem[] = [];
@@ -147,16 +195,16 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       }
     }
     if (items.length === 0) {
-      onToast("Could not resolve review questions.", "error");
+      onToast(tx("Tekrar soruları yüklenemedi.", "Could not resolve review questions."), "error");
       return;
     }
-    onStartReviewItems("Spaced-Repetition Mistake Review", items);
+    onStartReviewItems(tx("Aralıklı Tekrar Oturumu", "Spaced-Repetition Mistake Review"), items);
   };
 
   const handleForgeSet = async () => {
     setForging(true);
     setForgeStreamText("");
-    setForgeStreamPhase("Forging targeted follow-up set…");
+    setForgeStreamPhase(tx("Hedefli telafi seti oluşturuluyor…", "Forging targeted follow-up set…"));
     setForgeError(null);
     try {
       const focusTags =
@@ -175,12 +223,12 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
         },
       );
       setGeneratedSets((prev) => [newSet, ...prev]);
-      onToast("Forged new targeted follow-up set!", "success");
+      onToast(tx("Yeni hedefli telafi seti oluşturuldu!", "Forged new targeted follow-up set!"), "success");
     } catch (err) {
       setForgeError(
         err instanceof Error
           ? err.message
-          : "Local agy is currently offline. Check Settings > Local agy Status.",
+          : tx("Yerel agy şu anda çevrimdışı. Ayarlar'dan kontrol et.", "Local agy is currently offline. Check Settings > Local agy Status."),
       );
     } finally {
       setForging(false);
@@ -205,8 +253,8 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
           badge={
             isStandard
               ? forging
-                ? `Generating · ${modelLabel}`
-                : "Mistake Log · Spaced Repetition"
+                ? tx(`Oluşturuluyor · ${modelLabel}`, `Generating · ${modelLabel}`)
+                : tx("Hata Defteri · Aralıklı Tekrar", "Mistake Log · Spaced Repetition")
               : forging
                 ? `Schmiede glüht · ${modelLabel}`
                 : "Die Fehlerschmiede · Fehlerbuch"
@@ -214,16 +262,19 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
           speech={
             forging
               ? isStandard
-                ? "Generating a fresh targeted practice set…"
+                ? tx("Yeni hedefli pratik seti hazırlanıyor…", "Generating a fresh targeted practice set…")
                 : "Der Amboss glüht! Ich schmiede dir gerade ein frisches B1-Übungsset..."
               : isStandard
-                ? "Review wrong answers with verbatim text evidence or generate a targeted follow-up drill."
+                ? tx("Yanlış yanıtları metin içi kanıtlarla incele veya hedefli bir telafi alıştırması oluştur.", "Review wrong answers with verbatim text evidence or generate a targeted follow-up drill.")
                 : "Aus jedem Fehler schmieden wir echtes Können! Schau dir deine Belegstellen an oder lass mich neue Aufgaben schmieden."
           }
           speechSub={
             isStandard
-              ? `Powered by ${modelLabel}.`
-              : `Review mistakes with verbatim evidence quotes or ask local agy (${modelLabel}) to forge a fresh targeted set.`
+              ? tx(`${modelLabel} ile destekleniyor.`, `Powered by ${modelLabel}.`)
+              : tx(
+                  `Hataları kanıt cümleleriyle incele veya yerel agy (${modelLabel}) ile yeni set oluştur.`,
+                  `Review mistakes with verbatim evidence quotes or ask local agy (${modelLabel}) to forge a fresh targeted set.`,
+                )
           }
           action={
             <button
@@ -233,7 +284,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               disabled={mistakes.length === 0}
             >
               <RotateCcw size={15} aria-hidden="true" />
-              Launch Spaced-Repetition Drill
+              {tx("Aralıklı Tekrarı Başlat", "Launch Spaced-Repetition Drill")}
             </button>
           }
         />
@@ -242,26 +293,77 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       {/* Mastery Bars & Weakest Tags */}
       <div className="grid-2">
         <section className="card stack-sm">
-          <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-            Subtest Mastery
-          </h2>
+          <div className="row-between">
+            <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
+              {tx("Alt Bölüm Hakimiyeti", "Subtest Mastery")}
+            </h2>
+            <span style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)" }}>
+              {tx("%60 eşiği = telc geçme puanı", "60% line = telc pass")}
+            </span>
+          </div>
           {(Object.keys(SUBTEST_META) as SubtestId[]).map((id) => {
             const stat = dashboard.masteryBySubtest[id];
-            const pct = stat?.percentage ?? 0;
+            const uniq = stat?.uniqueAttempted ?? stat?.attempted ?? 0;
+            const isUntested = uniq === 0;
+            const estPct = stat?.estimatedPct ?? stat?.percentage ?? 0;
+            const marginPct = stat?.marginPct ?? 0;
+            const confPct = Math.round((stat?.confidence ?? 0) * 100);
+            const maxPts = stat?.maxPoints ?? SUBTEST_META[id].maxPoints;
+            const estPts = stat?.estimatedPoints ?? stat?.averageScore ?? 0;
+            const status = stat?.status ?? (isUntested ? "untested" : "calibrating");
+            const pacing = stat?.pacingStatus ?? "no_data";
+            const fillClass =
+              isUntested
+                ? ""
+                : status === "exam_ready" || estPct >= 68
+                  ? "progress-fill-success"
+                  : estPct >= 55
+                    ? "progress-fill-gold"
+                    : "progress-fill-danger";
+            const confBadgeCls =
+              confPct >= 75 ? "badge-success" : confPct >= 40 ? "badge-gold" : "";
+
             return (
               <div key={id} className="stack-sm" style={{ gap: "0.2rem" }}>
-                <div className="row-between" style={{ fontSize: "var(--text-xs)" }}>
-                  <span style={{ fontWeight: 600 }}>{SUBTEST_META[id].shortLabelDe}</span>
+                <div className="row-between" style={{ fontSize: "var(--text-xs)", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <span className="row" style={{ gap: "0.35rem", alignItems: "center" }}>
+                    <span style={{ fontWeight: 600 }}>{SUBTEST_META[id].shortLabelDe}</span>
+                    {!isUntested && (
+                      <span className={`badge ${confBadgeCls}`} style={{ fontSize: "0.6rem", padding: "0 5px" }}>
+                        {tx(`${fmtPct(confPct)} güven`, `${confPct}% conf`)}
+                      </span>
+                    )}
+                    {pacing === "slow" && (
+                      <span className="badge badge-danger" style={{ fontSize: "0.6rem", padding: "0 5px" }}>
+                        {tx("Yavaş", "Slow")}
+                      </span>
+                    )}
+                    {pacing === "rushing" && (
+                      <span className="badge badge-gold" style={{ fontSize: "0.6rem", padding: "0 5px" }}>
+                        {tx("Hızlı", "Rushing")}
+                      </span>
+                    )}
+                    {pacing === "on_pace" && (
+                      <span className="badge badge-success" style={{ fontSize: "0.6rem", padding: "0 5px" }}>
+                        {tx("Dengeli", "On pace")}
+                      </span>
+                    )}
+                  </span>
                   <span className="mono" style={{ color: "var(--ink-muted)" }}>
-                    {pct}% ({stat?.correct ?? 0}/{stat?.attempted ?? 0})
+                    {isUntested
+                      ? tx("Henüz denenmedi", "Untested")
+                      : tx(
+                          `Tahm. ${fmtPct(estPct)} ±${marginPct} · ${stat?.correct ?? 0}/${stat?.attempted ?? 0} (${uniq} tekil) · ${estPts}/${maxPts} p`,
+                          `Est. ${estPct}% ±${marginPct}% · Raw ${stat?.correct ?? 0}/${stat?.attempted ?? 0} (${uniq} uniq) · ${estPts}/${maxPts} pts`,
+                        )}
                   </span>
                 </div>
                 <div className="progress-track" style={{ height: 7 }}>
                   <div
-                    className={`progress-fill ${pct >= 60 ? "progress-fill-success" : pct > 0 ? "progress-fill-gold" : ""}`}
-                    style={{ width: `${pct}%` }}
+                    className={`progress-fill ${fillClass}`}
+                    style={{ width: `${isUntested ? 0 : estPct}%`, opacity: status === "calibrating" ? 0.65 : 1 }}
                   />
-                  <span className="progress-marker" style={{ left: "60%" }} />
+                  <span className="progress-marker" style={{ left: "60%" }} title="60% telc pass threshold" />
                 </div>
               </div>
             );
@@ -270,12 +372,12 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
 
         <section className="card stack-sm">
           <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-            Weakest Grammar Tags
+            {tx("En Zayıf Gramer Etiketleri", "Weakest Grammar Tags")}
           </h2>
           {dashboard.weakestGrammarTags.length === 0 ? (
             <div className="card-recessed row" style={{ color: "var(--success)" }}>
               <CheckCircle2 size={18} />
-              <span>No recurring weak grammar tags yet — keep going!</span>
+              <span>{tx("Tekrarlayan zayıf gramer etiketi yok — böyle devam et!", "No recurring weak grammar tags yet — keep going!")}</span>
             </div>
           ) : (
             dashboard.weakestGrammarTags.slice(0, 8).map((w) => (
@@ -290,7 +392,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
                     {GRAMMAR_TAG_LABELS[w.tag]?.de ?? w.tag}
                   </button>
                   <span className="mono" style={{ color: "var(--danger)" }}>
-                    {w.wrongCount} wrong · {w.activeMistakes} active
+                    {tx(`${w.wrongCount} yanlış · ${w.activeMistakes} aktif`, `${w.wrongCount} wrong · ${w.activeMistakes} active`)}
                   </span>
                 </div>
                 <div className="progress-track" style={{ height: 7 }}>
@@ -312,18 +414,21 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       >
         <div>
           <p className="card-kicker" style={{ marginBottom: 0 }}>
-            {isStandard ? `AI Follow-up Set Generator · ${modelLabel}` : "AI Follow-up Set Forge · local agy"}
+            {isStandard ? tx(`AI Telafi Seti Oluşturucu · ${modelLabel}`, `AI Follow-up Set Generator · ${modelLabel}`) : "AI Follow-up Set Forge · local agy"}
           </p>
-          <h2 className="card-title">Generate a Targeted Practice Set</h2>
+          <h2 className="card-title">{tx("Hedefli Pratik Seti Oluştur", "Generate a Targeted Practice Set")}</h2>
           <p className="card-subtitle">
-            Automatically focuses on your weakest grammar domains (or your currently filtered tag).
+            {tx(
+              "En zayıf gramer alanlarına (veya seçili etikete) otomatik olarak odaklanır.",
+              "Automatically focuses on your weakest grammar domains (or your currently filtered tag).",
+            )}
           </p>
         </div>
 
         <div className="row" style={{ alignItems: "flex-end" }}>
           <div className="field" style={{ minWidth: 220 }}>
             <label className="field-label" htmlFor="forge-subtest">
-              Subtest Format
+              {tx("Alt Bölüm Biçimi", "Subtest Format")}
             </label>
             <select
               id="forge-subtest"
@@ -341,7 +446,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
 
           <div className="field" style={{ width: 120 }}>
             <label className="field-label" htmlFor="forge-count">
-              Items
+              {tx("Soru Sayısı", "Items")}
             </label>
             <select
               id="forge-count"
@@ -349,29 +454,29 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               value={forgeCount}
               onChange={(e) => setForgeCount(Number(e.target.value))}
             >
-              <option value={5}>5 items</option>
-              <option value={8}>8 items</option>
-              <option value={10}>10 items</option>
+              <option value={5}>{tx("5 soru", "5 items")}</option>
+              <option value={8}>{tx("8 soru", "8 items")}</option>
+              <option value={10}>{tx("10 soru", "10 items")}</option>
             </select>
           </div>
 
           <button type="button" className="btn btn-gold" disabled={forging} onClick={handleForgeSet}>
             {forging ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-            {forging ? `Forging via ${modelLabel}…` : `Forge Follow-up Set (${modelLabel})`}
+            {forging ? tx(`${modelLabel} ile üretiliyor…`, `Forging via ${modelLabel}…`) : tx(`Telafi Seti Oluştur (${modelLabel})`, `Forge Follow-up Set (${modelLabel})`)}
           </button>
         </div>
 
         {forging && (
           <div className="card-recessed stack-sm" style={{ borderColor: "var(--accent-gold)", background: "color-mix(in srgb, var(--accent-gold-soft) 50%, var(--bg-recessed))" }}>
             <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent-gold-ink)" }}>
-              <Loader2 size={13} className="spin" /> Live output ({modelLabel})
+              <Loader2 size={13} className="spin" /> {tx(`Canlı çıktı (${modelLabel})`, `Live output (${modelLabel})`)}
             </div>
             <div style={{ maxHeight: 200, overflowY: "auto" }}>
               {forgeStreamText ? (
                 <StreamingMarkdown text={forgeStreamText} isStreaming compact />
               ) : (
                 <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                  {forgeStreamPhase || "Forging…"}
+                  {forgeStreamPhase || tx("Oluşturuluyor…", "Forging…")}
                 </p>
               )}
             </div>
@@ -390,13 +495,19 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
       {generatedSets.length > 0 && (
         <section className="card stack-sm">
           <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-            Saved AI Follow-up Sets ({generatedSets.length})
+            {tx(`Kayıtlı AI Telafi Setleri (${generatedSets.length})`, `Saved AI Follow-up Sets (${generatedSets.length})`)}
           </h2>
           <div className="saved-sets-grid stagger-grid">
             {generatedSets.map((gs) => (
               <article key={gs.id} className="card-recessed stack-sm" style={{ justifyContent: "space-between" }}>
-                <div>
-                  <div className="row" style={{ gap: "0.35rem", marginBottom: "0.3rem" }}>
+                <div className="stack-sm" style={{ gap: "0.35rem" }}>
+                  <StudyVisualCard
+                    entry={getVisualForGrammarTag(gs.grammarFocus?.[0])}
+                    variant="card"
+                    interactive={false}
+                    showCaption={false}
+                  />
+                  <div className="row" style={{ gap: "0.35rem" }}>
                     <span className="badge badge-gold">{gs.source}</span>
                     <span className="badge">{SUBTEST_META[gs.subtest].shortLabelDe}</span>
                   </div>
@@ -408,7 +519,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
                   className="btn btn-primary btn-sm"
                   onClick={() => onStartGeneratedSet(gs)}
                 >
-                  <Play size={14} /> Play Set
+                  <Play size={14} /> {tx("Seti Başlat", "Play Set")}
                 </button>
               </article>
             ))}
@@ -421,11 +532,11 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
         <div className="row-between">
           <div className="row" style={{ gap: "0.65rem", alignItems: "center" }}>
             <h2 className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-              Mistake Ledger ({mistakes.length})
+              {tx(`Hata Defteri (${mistakes.length})`, `Mistake Ledger (${mistakes.length})`)}
             </h2>
             {isStandard ? (
               <span className="badge badge-gold">
-                <span>Review &amp; master tricky items</span>
+                <span>{tx("Zor soruları incele ve pekiştir", "Review & master tricky items")}</span>
               </span>
             ) : (
               <span
@@ -457,12 +568,12 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               style={{ width: 140 }}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as MistakeStatus | "")}
-              aria-label="Filter by status"
+              aria-label={tx("Duruma göre filtrele", "Filter by status")}
             >
-              <option value="">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="improving">Improving</option>
-              <option value="mastered">Mastered</option>
+              <option value="">{tx("Tüm Durumlar", "All Statuses")}</option>
+              <option value="active">{tx("Aktif", "Active")}</option>
+              <option value="improving">{tx("Gelişiyor", "Improving")}</option>
+              <option value="mastered">{tx("Öğrenildi", "Mastered")}</option>
             </select>
 
             <select
@@ -470,9 +581,9 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
               style={{ width: 160 }}
               value={subtestFilter}
               onChange={(e) => setSubtestFilter(e.target.value as SubtestId | "")}
-              aria-label="Filter by subtest"
+              aria-label={tx("Alt bölüme göre filtrele", "Filter by subtest")}
             >
-              <option value="">All Subtests</option>
+              <option value="">{tx("Tüm Bölümler", "All Subtests")}</option>
               {(Object.keys(SUBTEST_META) as SubtestId[]).map((id) => (
                 <option key={id} value={id}>
                   {SUBTEST_META[id].shortLabelDe}
@@ -482,7 +593,7 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
 
             {tagFilter && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTagFilter("")}>
-                Clear tag: {GRAMMAR_TAG_LABELS[tagFilter]?.de} ×
+                {tx(`Etiketi temizle: ${GRAMMAR_TAG_LABELS[tagFilter]?.de} ×`, `Clear tag: ${GRAMMAR_TAG_LABELS[tagFilter]?.de} ×`)}
               </button>
             )}
           </div>
@@ -494,8 +605,8 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
           <div className="card-recessed" style={{ textAlign: "center", padding: "var(--space-6)" }}>
             <p style={{ color: "var(--ink-muted)" }}>
               {isStandard
-                ? "No mistakes match this filter. Your mistake log is clean!"
-                : "No mistakes match this filter. Your scriptorium ledger is clean!"}
+                ? tx("Bu filtreye uygun hata yok. Hata defterin tertemiz!", "No mistakes match this filter. Your mistake log is clean!")
+                : tx("Bu filtreye uygun hata yok. Kayıtların tertemiz!", "No mistakes match this filter. Your scriptorium ledger is clean!")}
             </p>
           </div>
         ) : (
@@ -509,10 +620,10 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
                 <div key={m.questionId} className="card-recessed stack-sm offscreen-card">
                   <div className="row-between">
                     <div className="row" style={{ gap: "0.45rem" }}>
-                      <span className={`badge ${info.cls}`}>{info.label}</span>
+                      <span className={`badge ${info.cls}`}>{tx(info.labelTr, info.labelEn)}</span>
                       <span className="badge">{SUBTEST_META[m.subtest]?.shortLabelDe ?? m.subtest}</span>
                       <span className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-                        ×{m.wrongCount} missed · Review {m.nextReviewDate}
+                        {tx(`×${m.wrongCount} yanlış · Tekrar ${m.nextReviewDate}`, `×${m.wrongCount} missed · Review ${m.nextReviewDate}`)}
                       </span>
                     </div>
                     <div className="row">
@@ -521,14 +632,14 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleExpand(m.questionId)}
                       >
-                        {isOpen ? "Hide Details" : "Inspect Evidence"}
+                        {isOpen ? tx("Detayı Gizle", "Hide Details") : tx("Kanıtı İncele", "Inspect Evidence")}
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
                         style={{ minHeight: 32, width: 32 }}
                         onClick={() => handleDeleteMistake(m.questionId)}
-                        aria-label="Remove mistake from ledger"
+                        aria-label={tx("Hata kaydını defterden sil", "Remove mistake from ledger")}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -539,6 +650,14 @@ export const MistakeLedgerView: React.FC<MistakeLedgerViewProps> = ({
                     <div className="stack-sm" style={{ paddingTop: "var(--space-2)", borderTop: "1px solid var(--border-hairline)" }}>
                       {lookup ? (
                         <>
+                          <StudyVisualCard
+                            entry={getVisualForQuestion(
+                              lookup.question,
+                              lookup.passage?.id,
+                              lookup.audioClip?.id,
+                            )}
+                            variant="compact-wide"
+                          />
                           <p lang="de" style={{ fontWeight: 600 }}>
                             {lookup.question.prompt}
                           </p>

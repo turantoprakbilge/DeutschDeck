@@ -3,7 +3,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AgyHealthStatus, ChatAttachment } from "../../shared/types.ts";
+import type { AgyHealthStatus, ChatAttachment, MentorToolCallItem } from "../../shared/types.ts";
+import {
+  parseAppActionBlocks,
+  stripAppActionBlocks,
+  toGeminiFunctionDeclarations,
+  validateAgentToolCall,
+} from "../../shared/agent-tools.ts";
+import { recordGeminiUsage } from "./quota.ts";
 
 export interface AgyModelOption {
   id: string;
@@ -96,14 +103,50 @@ function makeHttpError(message: string, status: number): Error & { status: numbe
   return Object.assign(new Error(message), { status });
 }
 
-let cachedRegGeminiKey: string | null = null;
-let cachedRegGeminiChecked = false;
+const GEMINI_KEY_CACHE_TTL_MS = 30_000;
+let cachedRegGeminiKey = "";
+let cachedRegGeminiCheckedAt = 0;
+let cachedVaultGeminiKey = "";
+let cachedVaultGeminiCheckedAt = 0;
+
+function getSharedDesktopVaultPath(): string {
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    return path.join(localAppData, "DeckApps", "ai-vault.json");
+  }
+  return path.join(os.homedir(), ".deckapps", "ai-vault.json");
+}
+
+function readSharedDesktopVaultGeminiKey(): string {
+  const now = Date.now();
+  if (cachedVaultGeminiKey && now - cachedVaultGeminiCheckedAt < GEMINI_KEY_CACHE_TTL_MS) {
+    return cachedVaultGeminiKey;
+  }
+  cachedVaultGeminiCheckedAt = now;
+  try {
+    const vaultPath = getSharedDesktopVaultPath();
+    if (!fs.existsSync(vaultPath)) {
+      cachedVaultGeminiKey = "";
+      return "";
+    }
+    const parsed = JSON.parse(fs.readFileSync(vaultPath, "utf8")) as { geminiApiKey?: unknown };
+    cachedVaultGeminiKey = String(parsed?.geminiApiKey || "").trim();
+    return cachedVaultGeminiKey;
+  } catch {
+    cachedVaultGeminiKey = "";
+    return "";
+  }
+}
 
 export function resolveGeminiApiKey(): string {
   const envVal = process.env.GEMINI_API_KEY?.trim();
   if (envVal) return envVal;
-  if (process.platform === "win32" && !cachedRegGeminiChecked) {
-    cachedRegGeminiChecked = true;
+  const now = Date.now();
+  if (
+    process.platform === "win32" &&
+    (!cachedRegGeminiKey || now - cachedRegGeminiCheckedAt >= GEMINI_KEY_CACHE_TTL_MS)
+  ) {
+    cachedRegGeminiCheckedAt = now;
     try {
       const out = execFileSync("reg.exe", ["query", "HKCU\\Environment", "/v", "GEMINI_API_KEY"], {
         encoding: "utf8",
@@ -111,12 +154,13 @@ export function resolveGeminiApiKey(): string {
         timeout: 2500,
       });
       const m = /GEMINI_API_KEY\s+REG_(?:EXPAND_)?SZ\s+(.+)/i.exec(out);
-      if (m && m[1]) cachedRegGeminiKey = m[1].trim();
+      cachedRegGeminiKey = m && m[1] ? m[1].trim() : "";
     } catch {
       cachedRegGeminiKey = "";
     }
   }
-  return cachedRegGeminiKey || "";
+  if (cachedRegGeminiKey) return cachedRegGeminiKey;
+  return readSharedDesktopVaultGeminiKey();
 }
 
 export function hasGeminiApiKey(): boolean {
@@ -624,18 +668,24 @@ export function extractPartialJsonPreview(raw: string, fields: string[]): string
 }
 
 export type AgyStreamCallback = (evt: {
-  event: "status" | "delta" | "replace";
+  event: "status" | "delta" | "replace" | "tool_call";
   phase?: string;
   tool?: string;
   text?: string;
   conversationId?: string;
   firstTokenMs?: number;
+  calls?: MentorToolCallItem[];
+  transport?: "gemini_native" | "app_action_fence";
+  pendingModelContent?: Record<string, unknown>;
 }) => void;
 
 async function callGeminiApiRest(opts: {
   prompt: string;
+  systemInstruction?: string;
+  contents?: Array<Record<string, unknown>>;
   schema?: Record<string, unknown>;
   webEnabled?: boolean;
+  enableAppTools?: boolean;
   timeoutMs?: number;
   onEvent?: AgyStreamCallback;
   signal?: AbortSignal;
@@ -646,6 +696,9 @@ async function callGeminiApiRest(opts: {
   sources: Array<{ title: string; url: string }>;
   durationMs: number;
   firstTokenMs: number | null;
+  functionCalls: MentorToolCallItem[];
+  rawModelContent: Record<string, unknown> | null;
+  usedContents: Array<Record<string, unknown>>;
 }> {
   const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
@@ -663,15 +716,31 @@ async function callGeminiApiRest(opts: {
   }
   const timer = setTimeout(() => ac.abort(), timeoutMs);
 
-  const mapsMode = /^\s*\/maps\s+/i.test(opts.prompt);
-  const tools = opts.webEnabled === false
-    ? undefined
-    : mapsMode
-      ? [{ google_maps: {} }]
-      : [{ google_search: {} }, { url_context: {} }, { code_execution: {} }];
-  const sysText = mapsMode
-    ? "You have Google Maps grounding enabled. Provide accurate real-world places, addresses, hours, and directions concisely in Markdown."
-    : "You are DeutschDeck's Meister Gandor AI tutor with live Google Search, URL Context (can read pasted links), and Python Code Execution enabled. Use Google Search for live telc B1 / Goethe exam dates, rules, Duden grammar checks, or current facts; URL Context for links; Python Code Execution for calculations. Answer cleanly in Markdown and cite sources.";
+  const mapsMode = !opts.contents && /^\s*\/maps\s+/i.test(opts.prompt);
+  const fnDeclarations = opts.enableAppTools && !opts.schema && !mapsMode
+    ? toGeminiFunctionDeclarations()
+    : null;
+
+  const buildTools = (includeGrounding: boolean): Array<Record<string, unknown>> | undefined => {
+    const list: Array<Record<string, unknown>> = [];
+    if (opts.webEnabled !== false && includeGrounding) {
+      if (mapsMode) {
+        list.push({ google_maps: {} });
+      } else {
+        list.push({ google_search: {} }, { url_context: {} }, { code_execution: {} });
+      }
+    }
+    if (fnDeclarations && fnDeclarations.length > 0 && !mapsMode) {
+      list.push({ functionDeclarations: fnDeclarations });
+    }
+    return list.length > 0 ? list : undefined;
+  };
+
+  const sysText =
+    opts.systemInstruction ||
+    (mapsMode
+      ? "You have Google Maps grounding enabled. Provide accurate real-world places, addresses, hours, and directions concisely in Markdown."
+      : "You are DeutschDeck's AI Tutor with live Google Search, URL Context (can read pasted links), and Python Code Execution enabled. Answer cleanly in Markdown and cite sources.");
 
   const generationConfig: Record<string, unknown> = {
     thinkingConfig: { thinkingLevel: API_THINKING_LEVEL },
@@ -681,21 +750,43 @@ async function callGeminiApiRest(opts: {
     generationConfig.responseJsonSchema = opts.schema;
   }
 
-  const reqBody: Record<string, unknown> = {
-    contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
-    generationConfig,
-  };
-  if (!opts.schema) {
-    reqBody.systemInstruction = { parts: [{ text: sysText }] };
-  }
-  if (tools) {
-    reqBody.tools = tools;
-  }
+  const usedContents: Array<Record<string, unknown>> =
+    opts.contents && opts.contents.length > 0
+      ? opts.contents
+      : [{ role: "user", parts: [{ text: opts.prompt }] }];
 
   const useStream = typeof opts.onEvent === "function";
   const endpoint = useStream
     ? `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:streamGenerateContent?alt=sse`
     : `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:generateContent`;
+  const endpointName = useStream ? "streamGenerateContent" : "generateContent";
+  let httpStatus = 0;
+  let serviceTier: string | null = null;
+  let lastUsageMetadata: Record<string, unknown> | null = null;
+  let searchGrounded = false;
+  let mapsGrounded = false;
+  let quotaRecorded = false;
+  const flushQuota = (statusOverride?: number) => {
+    if (quotaRecorded) return;
+    quotaRecorded = true;
+    const status = statusOverride ?? httpStatus;
+    try {
+      recordGeminiUsage({
+        app: "deutschdeck",
+        model: API_ENDPOINT_MODEL,
+        endpoint: endpointName,
+        usageMetadata: lastUsageMetadata,
+        serviceTier,
+        searchGrounded,
+        mapsGrounded,
+        status,
+        rateLimited: status === 429,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch {
+      // Never break AI responses if quota persistence fails
+    }
+  };
 
   try {
     opts.onEvent?.({
@@ -705,15 +796,37 @@ async function callGeminiApiRest(opts: {
         : "Calling Gemini API (Helium Medium + Tools)…",
     });
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(reqBody),
-      signal: ac.signal,
-    });
+    const sendGeminiRequest = async (includeGrounding: boolean) => {
+      const reqBody: Record<string, unknown> = {
+        contents: usedContents,
+        generationConfig,
+      };
+      if (!opts.schema) {
+        reqBody.systemInstruction = { parts: [{ text: sysText }] };
+      }
+      const tools = buildTools(includeGrounding);
+      if (tools) reqBody.tools = tools;
+
+      return fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(reqBody),
+        signal: ac.signal,
+      });
+    };
+
+    let res = await sendGeminiRequest(true);
+    // If Gemini rejects combining functionDeclarations with grounding/code tools (HTTP 400),
+    // automatically retry with functionDeclarations only!
+    if (res.status === 400 && fnDeclarations && opts.webEnabled !== false && !mapsMode) {
+      res = await sendGeminiRequest(false);
+    }
+
+    httpStatus = res.status;
+    serviceTier = res.headers?.get?.("x-gemini-service-tier") || null;
 
     if (!res.ok) {
       let msg = `Gemini API HTTP ${res.status}`;
@@ -724,6 +837,7 @@ async function callGeminiApiRest(opts: {
       } catch {
         // ignore parse error
       }
+      flushQuota(res.status);
       throw new Error(msg);
     }
 
@@ -732,32 +846,38 @@ async function callGeminiApiRest(opts: {
     let lastQuery = "";
     const sources: Array<{ title: string; url: string }> = [];
     const seenUrls = new Set<string>();
+    const functionCalls: MentorToolCallItem[] = [];
+    const verbatimModelParts: Array<Record<string, unknown>> = [];
+    let callSeq = 0;
 
     const consume = (obj: {
+      usageMetadata?: Record<string, unknown>;
       candidates?: Array<{
         groundingMetadata?: {
           webSearchQueries?: string[];
           groundingChunks?: Array<{ web?: { uri?: string; title?: string }; maps?: { uri?: string; title?: string } }>;
         };
         content?: {
-          parts?: Array<{
-            text?: string;
-            thought?: boolean;
-            executableCode?: { code?: string };
-            codeExecutionResult?: { output?: string };
-          }>;
+          role?: string;
+          parts?: Array<Record<string, unknown>>;
         };
       }>;
     }) => {
+      if (obj?.usageMetadata && typeof obj.usageMetadata === "object") {
+        lastUsageMetadata = obj.usageMetadata;
+      }
       const cand = obj?.candidates?.[0];
       const gm = cand?.groundingMetadata;
       if (gm) {
+        if ((gm.webSearchQueries?.length ?? 0) > 0) searchGrounded = true;
         const q0 = gm.webSearchQueries?.[0];
         if (q0 && q0 !== lastQuery && useStream && opts.onEvent) {
           lastQuery = q0;
           opts.onEvent({ event: "status", phase: `Searching Google: ${q0.slice(0, 42)}` });
         }
         for (const ch of gm.groundingChunks ?? []) {
+          if (ch?.web) searchGrounded = true;
+          if (ch?.maps) mapsGrounded = true;
           if (sources.length >= 12) break;
           const src = ch?.web || ch?.maps;
           const uri = String(src?.uri || "").trim();
@@ -768,11 +888,30 @@ async function callGeminiApiRest(opts: {
       }
       const parts = cand?.content?.parts ?? [];
       for (const p of parts) {
+        // Preserve EVERY part verbatim (including thoughtSignature and thought parts!)
+        verbatimModelParts.push(p);
+
+        const fc = p.functionCall as { id?: string; name?: string; args?: Record<string, unknown> } | undefined;
+        if (fc && typeof fc.name === "string") {
+          const validated = validateAgentToolCall(fc.name, fc.args ?? {});
+          if (validated.ok) {
+            callSeq += 1;
+            functionCalls.push({
+              id: fc.id || `gfc-${Date.now().toString(36)}-${callSeq}`,
+              name: validated.tool.name,
+              args: validated.args,
+            });
+          }
+          continue;
+        }
+
         if (p?.thought === true) continue;
         let piece = typeof p?.text === "string" ? p.text : "";
         if (!piece && !opts.schema) {
-          if (p?.executableCode?.code) piece = `\n\`\`\`python\n${p.executableCode.code.trim()}\n\`\`\`\n`;
-          else if (p?.codeExecutionResult?.output) piece = `\n\`\`\`text\n# Output\n${p.codeExecutionResult.output.trim()}\n\`\`\`\n`;
+          const ec = p?.executableCode as { code?: string } | undefined;
+          const cr = p?.codeExecutionResult as { output?: string } | undefined;
+          if (ec?.code) piece = `\n\`\`\`python\n${ec.code.trim()}\n\`\`\`\n`;
+          else if (cr?.output) piece = `\n\`\`\`text\n# Output\n${cr.output.trim()}\n\`\`\`\n`;
         }
         if (!piece) continue;
         if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
@@ -817,8 +956,28 @@ async function callGeminiApiRest(opts: {
       }
     }
 
-    return { text: text.trim(), sources, durationMs: Date.now() - startedAt, firstTokenMs };
+    flushQuota(httpStatus || 200);
+    const rawModelContent: Record<string, unknown> | null =
+      verbatimModelParts.length > 0 ? { role: "model", parts: verbatimModelParts } : null;
+    if (functionCalls.length > 0 && opts.onEvent) {
+      opts.onEvent({
+        event: "tool_call",
+        calls: functionCalls,
+        transport: "gemini_native",
+        pendingModelContent: rawModelContent ?? undefined,
+      });
+    }
+    return {
+      text: text.trim(),
+      sources,
+      durationMs: Date.now() - startedAt,
+      firstTokenMs,
+      functionCalls,
+      rawModelContent,
+      usedContents,
+    };
   } catch (err) {
+    flushQuota(httpStatus);
     if (opts.signal?.aborted) throw new Error("Request cancelled.");
     if (err instanceof Error && err.name === "AbortError") {
       throw new Error(`Gemini API timed out after ${Math.round(timeoutMs / 1000)}s.`);
@@ -1207,11 +1366,24 @@ export async function runAgyStructured<T>(opts: {
 export async function runAgyChat(opts: {
   prompt: string;
   followUpPrompt?: string;
+  systemInstruction?: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  geminiContents?: Array<Record<string, unknown>>;
+  enableAppTools?: boolean;
   model?: string;
   conversationId?: string;
   webEnabled?: boolean;
   timeoutMs?: number;
-  onEvent?: (evt: { event: "status" | "delta"; phase?: string; tool?: string; text?: string; conversationId?: string }) => void;
+  onEvent?: (evt: {
+    event: "status" | "delta" | "replace" | "tool_call";
+    phase?: string;
+    tool?: string;
+    text?: string;
+    conversationId?: string;
+    calls?: MentorToolCallItem[];
+    transport?: "gemini_native" | "app_action_fence";
+    pendingModelContent?: Record<string, unknown>;
+  }) => void;
 }): Promise<{
   text: string;
   images: Array<{ url: string; alt: string; filename?: string }>;
@@ -1221,6 +1393,10 @@ export async function runAgyChat(opts: {
   firstTokenMs: number | null;
   warm: boolean;
   model: string;
+  toolCalls: MentorToolCallItem[];
+  transport?: "gemini_native" | "app_action_fence";
+  geminiContents?: Array<Record<string, unknown>>;
+  pendingModelContent?: Record<string, unknown>;
 }> {
   const startedAt = Date.now();
   const requestedModel = normalizeModel(opts.model);
@@ -1234,19 +1410,42 @@ export async function runAgyChat(opts: {
     const ac = new AbortController();
     activeChatAbort = ac;
     try {
+      const apiContents =
+        opts.geminiContents && opts.geminiContents.length > 0
+          ? opts.geminiContents
+          : opts.history && opts.history.length > 0
+            ? [
+                ...opts.history.slice(-16).map((h) => ({
+                  role: h.role === "assistant" ? "model" : "user",
+                  parts: [{ text: h.content }],
+                })),
+                { role: "user", parts: [{ text: opts.followUpPrompt || opts.prompt }] },
+              ]
+            : undefined;
       const apiOut = await callGeminiApiRest({
         prompt: opts.prompt,
+        systemInstruction: opts.systemInstruction,
+        contents: apiContents,
+        enableAppTools: opts.enableAppTools,
         webEnabled,
         timeoutMs,
         onEvent: opts.onEvent
           ? (evt) => {
-              if (evt.event === "status" || evt.event === "delta") {
+              if (
+                evt.event === "status" ||
+                evt.event === "delta" ||
+                evt.event === "replace" ||
+                evt.event === "tool_call"
+              ) {
                 opts.onEvent?.({
                   event: evt.event,
                   phase: evt.phase,
                   tool: evt.tool,
                   text: evt.text,
                   conversationId: evt.conversationId,
+                  calls: evt.calls,
+                  transport: evt.transport,
+                  pendingModelContent: evt.pendingModelContent,
                 });
               }
             }
@@ -1260,8 +1459,29 @@ export async function runAgyChat(opts: {
         if (mergedSources.length >= 12) break;
         if (!mergedSources.some((x) => x.url === gs.url)) mergedSources.push(gs);
       }
+      const cleanProse = stripAppActionBlocks(harvested.text);
+      const fenceParsed = apiOut.functionCalls.length === 0 && opts.enableAppTools
+        ? parseAppActionBlocks(harvested.text)
+        : null;
+      const toolCalls =
+        apiOut.functionCalls.length > 0
+          ? apiOut.functionCalls
+          : (fenceParsed?.calls ?? []);
+      const transport: "gemini_native" | "app_action_fence" | undefined =
+        apiOut.functionCalls.length > 0
+          ? "gemini_native"
+          : toolCalls.length > 0
+            ? "app_action_fence"
+            : undefined;
+      if (fenceParsed && fenceParsed.calls.length > 0 && opts.onEvent) {
+        opts.onEvent({
+          event: "tool_call",
+          calls: fenceParsed.calls,
+          transport: "app_action_fence",
+        });
+      }
       return {
-        text: harvested.text.trim(),
+        text: (fenceParsed ? fenceParsed.cleanText : cleanProse).trim(),
         images: harvested.images,
         sources: mergedSources,
         conversationId: normConv,
@@ -1269,6 +1489,10 @@ export async function runAgyChat(opts: {
         firstTokenMs: apiOut.firstTokenMs,
         warm: true,
         model: API_MODEL_ID,
+        toolCalls,
+        transport,
+        geminiContents: apiOut.usedContents,
+        pendingModelContent: apiOut.rawModelContent ?? undefined,
       };
     } finally {
       if (activeChatAbort === ac) activeChatAbort = null;
@@ -1300,6 +1524,7 @@ export async function runAgyChat(opts: {
   w.busy = true;
   let firstTokenMs: number | null = null;
   let textBuf = "";
+  let emittedCleanLen = 0;
   let finalResponse = "";
   let returnedConv = w.convId || normConv;
 
@@ -1378,7 +1603,15 @@ export async function runAgyChat(opts: {
           } else if (su.step_type === "agent_response" && su.text_delta) {
             if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
             textBuf += su.text_delta;
-            opts.onEvent?.({ event: "delta", text: su.text_delta });
+            if (opts.enableAppTools) {
+              const safeText = stripAppActionBlocks(textBuf, true);
+              if (safeText.length > emittedCleanLen) {
+                opts.onEvent?.({ event: "delta", text: safeText.slice(emittedCleanLen) });
+                emittedCleanLen = safeText.length;
+              }
+            } else {
+              opts.onEvent?.({ event: "delta", text: su.text_delta });
+            }
           }
         } else if (obj.event === "result" && obj.result) {
           const r = obj.result;
@@ -1414,8 +1647,18 @@ export async function runAgyChat(opts: {
 
     const rawText = finalResponse && finalResponse.trim() ? finalResponse : textBuf;
     const harvested = harvestMediaAndSources(rawText);
+    const parsedActions = opts.enableAppTools
+      ? parseAppActionBlocks(harvested.text)
+      : { cleanText: harvested.text, calls: [] };
+    if (parsedActions.calls.length > 0 && opts.onEvent) {
+      opts.onEvent({
+        event: "tool_call",
+        calls: parsedActions.calls,
+        transport: "app_action_fence",
+      });
+    }
     return {
-      text: harvested.text.trim(),
+      text: parsedActions.cleanText.trim(),
       images: harvested.images,
       sources: harvested.sources,
       conversationId: returnedConv || opts.conversationId || "",
@@ -1423,6 +1666,8 @@ export async function runAgyChat(opts: {
       firstTokenMs,
       warm: wasWarm,
       model,
+      toolCalls: parsedActions.calls,
+      transport: parsedActions.calls.length > 0 ? "app_action_fence" : undefined,
     };
   } catch (err) {
     if (chatWorker === w) killChatWorker();

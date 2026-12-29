@@ -1,0 +1,298 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  ALL_AUDIO_CLIPS,
+  ALL_DRILLS,
+  ALL_SPEAKING_SCENARIOS,
+  ALL_WRITING_PROMPTS,
+  MOCK_EXAMS,
+} from "../data/bank/index.ts";
+import { CHEAT_TOPICS } from "../src/data/cheatSheet/index.ts";
+
+interface PromptRecord {
+  key: string;
+  category: string;
+  outputPath: string;
+  width: number;
+  height: number;
+  aspectRatio: "16:9" | "3:2";
+  model: string;
+  prompt: string;
+  captionDe: string;
+  captionEn: string;
+  alt: string;
+}
+
+interface VisualEntry {
+  path: string;
+  alt: string;
+  captionDe: string;
+  captionEn: string;
+  aspect: "16/9" | "3/2";
+}
+
+function isValidWebp(absPath: string): boolean {
+  if (!fs.existsSync(absPath)) return false;
+  const st = fs.statSync(absPath);
+  if (st.size <= 2048) return false;
+  const fd = fs.openSync(absPath, "r");
+  const header = Buffer.alloc(12);
+  fs.readSync(fd, header, 0, 12, 0);
+  fs.closeSync(fd);
+  return header.toString("ascii", 0, 4) === "RIFF" && header.toString("ascii", 8, 12) === "WEBP";
+}
+
+const promptDir = path.resolve("scripts/visual-prompts");
+const sliceFiles = fs
+  .readdirSync(promptDir)
+  .filter((f) => /^slice-\d+\.json$/.test(f))
+  .sort();
+
+const all: PromptRecord[] = [];
+for (const f of sliceFiles) {
+  const arr = JSON.parse(fs.readFileSync(path.join(promptDir, f), "utf8")) as PromptRecord[];
+  all.push(...arr);
+}
+
+const allowMissing = process.argv.includes("--allow-missing");
+const publicDir = path.resolve("public");
+const missing: string[] = [];
+
+const exams: Record<string, VisualEntry> = {};
+const speaking: Record<string, VisualEntry> = {};
+const writing: Record<string, VisualEntry> = {};
+const grammar: Record<string, VisualEntry> = {};
+const drills: Record<string, VisualEntry> = {};
+const passages: Record<string, VisualEntry> = {};
+const audio: Record<string, VisualEntry> = {};
+
+// Build drill -> primary cover fallback mapping for Lesen T1/T2 & SB T1/T2 & Hören drills
+const drillFirstVisualKey = new Map<string, { bucket: "passage" | "audio" | "drill"; key: string }>();
+const drillBlockIdMap = new Map<string, string>();
+for (const d of ALL_DRILLS) {
+  const b = d.block;
+  drillBlockIdMap.set(b.id, d.id);
+  if (b.subtest === "lesen_t1" && b.texts[0]) {
+    drillFirstVisualKey.set(d.id, { bucket: "passage", key: b.texts[0].id });
+  } else if (b.subtest === "lesen_t2") {
+    drillFirstVisualKey.set(d.id, { bucket: "passage", key: b.article.id });
+  } else if (b.subtest === "lesen_t3") {
+    drillFirstVisualKey.set(d.id, { bucket: "drill", key: d.id });
+  } else if (b.subtest === "sprachbausteine_t1" || b.subtest === "sprachbausteine_t2") {
+    drillFirstVisualKey.set(d.id, { bucket: "passage", key: b.letter.id });
+  } else if (b.subtest === "hoeren_t1" || b.subtest === "hoeren_t3") {
+    if (b.clips[0]) drillFirstVisualKey.set(d.id, { bucket: "audio", key: b.clips[0].id });
+  } else if (b.subtest === "hoeren_t2") {
+    drillFirstVisualKey.set(d.id, { bucket: "audio", key: b.clip.id });
+  }
+}
+
+for (const rec of all) {
+  const abs = path.join(publicDir, rec.outputPath);
+  if (!isValidWebp(abs)) {
+    missing.push(rec.outputPath);
+    if (!allowMissing) continue;
+  }
+  const entry: VisualEntry = {
+    path: rec.outputPath,
+    alt: rec.alt,
+    captionDe: rec.captionDe,
+    captionEn: rec.captionEn,
+    aspect: rec.aspectRatio === "3:2" ? "3/2" : "16/9",
+  };
+  switch (rec.category) {
+    case "exam":
+      exams[rec.key] = entry;
+      break;
+    case "speaking":
+      speaking[rec.key] = entry;
+      break;
+    case "writing":
+      writing[rec.key] = entry;
+      break;
+    case "grammar":
+      grammar[rec.key] = entry;
+      break;
+    case "drill_lt3":
+      drills[rec.key] = entry;
+      break;
+    case "passage_lt1":
+    case "passage_lt2":
+    case "passage_sb":
+    case "ad_lt3":
+      passages[rec.key] = entry;
+      break;
+    case "audio":
+      audio[rec.key] = entry;
+      break;
+    default:
+      console.warn("Unknown category:", rec.category, rec.key);
+  }
+}
+
+// Fill drill cover lookup for non-LT3 drills from their primary passage/clip visual
+for (const [drillId, ref] of drillFirstVisualKey.entries()) {
+  if (drills[drillId]) continue;
+  const src = ref.bucket === "passage" ? passages[ref.key] : ref.bucket === "audio" ? audio[ref.key] : drills[ref.key];
+  if (src) drills[drillId] = src;
+}
+// Also alias by block.id so PracticeRunnerModal can look up Lesen T3 bulletin covers cleanly
+for (const [blockId, drillId] of drillBlockIdMap.entries()) {
+  if (drills[drillId] && !drills[blockId]) {
+    drills[blockId] = drills[drillId];
+  }
+}
+
+if (missing.length > 0 && !allowMissing) {
+  console.error(`ERROR: ${missing.length} visual WebP files missing or invalid.`);
+  console.error(missing.slice(0, 20).join("\n"));
+  process.exit(1);
+}
+
+const outPath = path.resolve("src/data/visualCatalog.ts");
+const fileContent = `/* AUTO-GENERATED by scripts/build-visual-catalog.ts — do not edit by hand */
+import type { BaseQuestion } from "../../shared/types.ts";
+
+export interface VisualEntry {
+  path: string;
+  alt: string;
+  captionDe: string;
+  captionEn: string;
+  aspect: "16/9" | "3/2";
+}
+
+export const EXAM_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(exams, null, 2)};
+
+export const SPEAKING_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(speaking, null, 2)};
+
+export const WRITING_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(writing, null, 2)};
+
+export const GRAMMAR_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(grammar, null, 2)};
+
+export const DRILL_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(drills, null, 2)};
+
+export const PASSAGE_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(passages, null, 2)};
+
+export const AUDIO_VISUALS: Record<string, VisualEntry> = ${JSON.stringify(audio, null, 2)};
+
+const SPARK_TOPIC_MAP: Record<string, string> = {
+  obwohl: "nebensaetze",
+  trotzdem: "konnektoren",
+  einerseits: "doppelkonnektoren",
+  vorschlag: "redemittel",
+  meinung: "redemittel",
+  konjunktiv: "konjunktiv_ii",
+  weil: "nebensaetze",
+  deshalb: "konnektoren",
+  damit: "infinitivsaetze",
+  passiv: "passiv",
+  relativ: "relativsaetze",
+  wegen: "praepositionen",
+  als_wenn: "tempus",
+  beschwerde: "redemittel",
+  verbinden: "verben_praep",
+  waehrend: "nebensaetze",
+};
+
+const GRAMMAR_TAG_TO_TOPIC: Record<string, string> = {
+  wechselpraepositionen: "praepositionen",
+  nebensaetze: "nebensaetze",
+  relativsaetze: "relativsaetze",
+  konjunktiv_ii: "konjunktiv_ii",
+  passiv: "passiv",
+  adjektivdeklination: "adjektivdeklination",
+  verben_mit_praepositionen: "verben_praep",
+  konnektoren: "konnektoren",
+  tempus_perfekt_praeteritum: "tempus",
+  infinitiv_mit_zu: "infinitivsaetze",
+  n_deklination: "deklination",
+  indirekte_fragen: "indirekte_fragen",
+  wortschatz_alltag: "wortbildung",
+  wortschatz_beruf: "redemittel",
+  leseverstehen_global: "redemittel",
+  leseverstehen_detail: "redemittel",
+  leseverstehen_selektiv: "redemittel",
+  hoerverstehen_global: "redemittel",
+  hoerverstehen_detail: "redemittel",
+  hoerverstehen_selektiv: "redemittel",
+};
+
+export function getVisualForExam(examId?: string): VisualEntry | undefined {
+  return examId ? EXAM_VISUALS[examId] : undefined;
+}
+
+export function getVisualForSpeaking(scenarioId?: string, part: 2 | 3 = 2): VisualEntry | undefined {
+  return scenarioId ? SPEAKING_VISUALS[\`\${scenarioId}-p\${part}\`] : undefined;
+}
+
+export function getVisualForWriting(promptId?: string): VisualEntry | undefined {
+  return promptId ? WRITING_VISUALS[promptId] : undefined;
+}
+
+export function getVisualForGrammar(topicId?: string): VisualEntry | undefined {
+  return topicId ? GRAMMAR_VISUALS[topicId] : undefined;
+}
+
+export function getVisualForGrammarTag(tag?: string): VisualEntry | undefined {
+  if (!tag) return undefined;
+  const topic = GRAMMAR_TAG_TO_TOPIC[tag];
+  return topic ? GRAMMAR_VISUALS[topic] : undefined;
+}
+
+export function getVisualForDrill(drillId?: string): VisualEntry | undefined {
+  return drillId ? DRILL_VISUALS[drillId] : undefined;
+}
+
+export function getVisualForPassage(passageId?: string): VisualEntry | undefined {
+  return passageId ? PASSAGE_VISUALS[passageId] : undefined;
+}
+
+export function getVisualForAudio(clipId?: string): VisualEntry | undefined {
+  return clipId ? AUDIO_VISUALS[clipId] : undefined;
+}
+
+export function getVisualForSpark(sparkId?: string): VisualEntry | undefined {
+  if (!sparkId) return undefined;
+  const topic = SPARK_TOPIC_MAP[sparkId];
+  return topic ? GRAMMAR_VISUALS[topic] : undefined;
+}
+
+export function getVisualForQuestion(
+  question: BaseQuestion,
+  passageId?: string,
+  audioClipId?: string,
+): VisualEntry | undefined {
+  const pid = passageId ?? question.passageId;
+  if (pid && PASSAGE_VISUALS[pid]) return PASSAGE_VISUALS[pid];
+  const cid = audioClipId ?? question.audioClipId;
+  if (cid && AUDIO_VISUALS[cid]) return AUDIO_VISUALS[cid];
+  if (question.subtest === "lesen_t3" && question.examId && DRILL_VISUALS[\`\${question.examId}-lt3\`]) {
+    return DRILL_VISUALS[\`\${question.examId}-lt3\`];
+  }
+  const firstTag = question.grammarTags?.[0];
+  if (firstTag) {
+    const g = getVisualForGrammarTag(firstTag);
+    if (g) return g;
+  }
+  return question.examId ? EXAM_VISUALS[question.examId] : undefined;
+}
+`;
+
+fs.writeFileSync(outPath, fileContent, "utf8");
+console.log("Generated src/data/visualCatalog.ts:");
+console.table({
+  exams: Object.keys(exams).length,
+  expectedExams: MOCK_EXAMS.length,
+  speaking: Object.keys(speaking).length,
+  expectedSpeaking: ALL_SPEAKING_SCENARIOS.length * 2,
+  writing: Object.keys(writing).length,
+  expectedWriting: ALL_WRITING_PROMPTS.length,
+  grammar: Object.keys(grammar).length,
+  expectedGrammar: CHEAT_TOPICS.length,
+  drills: Object.keys(drills).length,
+  expectedDrillsPlusExamLt3: ALL_DRILLS.length + MOCK_EXAMS.length,
+  passages: Object.keys(passages).length,
+  audio: Object.keys(audio).length,
+  expectedAudio: ALL_AUDIO_CLIPS.length,
+  missing: missing.length,
+});

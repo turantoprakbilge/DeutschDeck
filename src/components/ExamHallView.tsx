@@ -27,6 +27,10 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { WaxSealSvg } from "./Icons.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForExam } from "../data/visualCatalog.ts";
+import { consumePendingAppAction, onAppAction } from "../lib/actionBus.ts";
+import { useI18n } from "../lib/i18n.tsx";
 
 const WaxSealScorecard = lazy(() =>
   import("./WaxSealScorecard.tsx").then((m) => ({ default: m.WaxSealScorecard })),
@@ -86,9 +90,13 @@ interface ExamHallViewProps {
 
 type ExamLaunchMode = "full_written" | "lesen_sb" | "hoeren" | "schreiben";
 
-const MODE_CONFIG: Record<ExamLaunchMode, { label: string; duration: number; subtests: SubtestId[]; note: string }> = {
+const MODE_CONFIG: Record<
+  ExamLaunchMode,
+  { labelEn: string; labelTr: string; duration: number; subtests: SubtestId[]; noteEn: string; noteTr: string }
+> = {
   full_written: {
-    label: "Full Written (150m)",
+    labelEn: "Full Written (150m)",
+    labelTr: "Tam Yazılı (150 dk)",
     duration: EXAM_DURATIONS.fullWrittenSeconds,
     subtests: [
       "lesen_t1",
@@ -101,25 +109,32 @@ const MODE_CONFIG: Record<ExamLaunchMode, { label: string; duration: number; sub
       "hoeren_t3",
       "schreiben",
     ],
-    note: "225 pts · Official written",
+    noteEn: "225 pts · Official written",
+    noteTr: "225 puan · Resmi yazılı sınav",
   },
   lesen_sb: {
-    label: "Lesen + SB (90m)",
+    labelEn: "Lesen + SB (90m)",
+    labelTr: "Lesen + SB (90 dk)",
     duration: EXAM_DURATIONS.lesenSprachbausteineSeconds,
     subtests: ["lesen_t1", "lesen_t2", "lesen_t3", "sprachbausteine_t1", "sprachbausteine_t2"],
-    note: "Reading & Language Elements (105 pts)",
+    noteEn: "Reading & Language Elements (105 pts)",
+    noteTr: "Okuma ve Dilbilgisi Yapıları (105 puan)",
   },
   hoeren: {
-    label: "Hören (30m)",
+    labelEn: "Hören (30m)",
+    labelTr: "Hören (30 dk)",
     duration: EXAM_DURATIONS.hoerenSeconds,
     subtests: ["hoeren_t1", "hoeren_t2", "hoeren_t3"],
-    note: "Strict 1× / 2× neural voice replay limits",
+    noteEn: "Strict 1× / 2× neural voice replay limits",
+    noteTr: "Sınav kurallı 1× / 2× nöral ses dinleme sınırı",
   },
   schreiben: {
-    label: "Schreiben (30m)",
+    labelEn: "Schreiben (30m)",
+    labelTr: "Schreiben (30 dk)",
     duration: EXAM_DURATIONS.schreibenSeconds,
     subtests: ["schreiben"],
-    note: "Letter or email task (45 pts)",
+    noteEn: "Letter or email task (45 pts)",
+    noteTr: "Mektup veya e-posta görevi (45 puan)",
   },
 };
 
@@ -160,6 +175,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   onRefreshDashboard,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx } = useI18n();
   const [sessions, setSessions] = useState<ExamSession[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [selectedModes, setSelectedModes] = useState<Record<string, ExamLaunchMode>>({});
@@ -267,7 +283,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
     };
   }, [activeSession, scorecardSession, answers, writingText, flaggedIds, audioPlayCounts]);
 
-  const startExam = async (examItem: ExamSummaryItem, existing?: ExamSession) => {
+  const startExam = async (examItem: ExamSummaryItem, existing?: ExamSession, overrideMode?: ExamLaunchMode) => {
     setLaunching(true);
     try {
       const fullExam = await api.getExam(examItem.id);
@@ -275,7 +291,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       if (existing) {
         sess = await api.getExamSession(existing.id);
       } else {
-        const mode = selectedModes[examItem.id] ?? "full_written";
+        const mode = overrideMode ?? selectedModes[examItem.id] ?? "full_written";
         const cfg = MODE_CONFIG[mode];
         sess = await api.createExamSession({
           mode: mode === "full_written" ? "written_mock" : "subtest_practice",
@@ -301,11 +317,29 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       setScorecardSession(null);
       setSelectedGapId(null);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not launch mock exam", "error");
+      onToast(err instanceof Error ? err.message : tx("Deneme sınavı başlatılamadı", "Could not launch mock exam"), "error");
     } finally {
       setLaunching(false);
     }
   };
+
+  useEffect(() => {
+    const launchFromAction = (p: { examId?: string; order?: number; mode?: ExamLaunchMode }) => {
+      const list = content?.exams ?? [];
+      if (!list.length) return;
+      const target =
+        (p.examId ? list.find((e) => e.id === p.examId) : undefined) ??
+        (p.order ? list.find((e) => e.order === p.order) : undefined) ??
+        list[0];
+      if (!target) return;
+      const m = p.mode ?? "full_written";
+      setSelectedModes((prev) => ({ ...prev, [target.id]: m }));
+      void startExam(target, undefined, m);
+    };
+    const pending = consumePendingAppAction("exam-launch");
+    if (pending) launchFromAction(pending);
+    return onAppAction("exam-launch", launchFromAction);
+  }, [content]);
 
   const handleSetAnswer = (questionId: string, value: string) => {
     dirtyRef.current = true;
@@ -340,9 +374,15 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       setFocusMode(false);
       onRefreshDashboard();
       loadSessions();
-      onToast("Exam submitted and scored on the 300-point telc scale!", "success");
+      onToast(
+        tx(
+          "Sınav gönderildi ve 300 puanlık telc ölçeğinde değerlendirildi!",
+          "Exam submitted and scored on the 300-point telc scale!",
+        ),
+        "success",
+      );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Submission failed", "error");
+      onToast(err instanceof Error ? err.message : tx("Gönderim başarısız oldu", "Submission failed"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -415,14 +455,14 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                 loadSessions();
               }}
             >
-              Save & Exit
+              {tx("Kaydet ve Çık", "Save & Exit")}
             </button>
             <div>
               <strong style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-sm)" }} lang="de">
                 {activeExam.titleDe}
               </strong>
               <span className="mono" style={{ display: "block", fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
-                Answered {answeredCount} / {objectiveQuestions.length}
+                {tx(`Yanıtlanan ${answeredCount} / ${objectiveQuestions.length}`, `Answered ${answeredCount} / ${objectiveQuestions.length}`)}
               </span>
             </div>
           </div>
@@ -443,7 +483,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               aria-pressed={focusMode}
             >
               {focusMode ? <EyeOff size={15} /> : <Eye size={15} />}
-              Focus Mode
+              {tx("Odak Modu", "Focus Mode")}
             </button>
 
             <button
@@ -455,7 +495,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               }}
             >
               <Send size={15} aria-hidden="true" />
-              Submit Exam
+              {tx("Sınavı Bitir", "Submit Exam")}
             </button>
           </div>
         </div>
@@ -608,11 +648,11 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
 
                 <div className="grid-2" style={{ gap: "var(--space-3)" }}>
                   {activeExam.lesenT3.ads.map((ad) => (
-                    <div key={ad.id} className="card-recessed" style={{ padding: "var(--space-3)" }}>
-                      <div className="row" style={{ marginBottom: "0.25rem" }}>
-                        <span className="badge badge-gold mono">{ad.label ?? ad.id}</span>
+                    <div key={ad.id} className="dd-kleinanzeige-card">
+                      <div className="dd-kleinanzeige-head">
+                        <span className="dd-kleinanzeige-stamp">Anzeige {ad.label ?? ad.id}</span>
                         {ad.title && (
-                          <strong lang="de" style={{ fontSize: "var(--text-sm)" }}>
+                          <strong lang="de" style={{ fontSize: "var(--text-sm)", textAlign: "right" }}>
                             {ad.title}
                           </strong>
                         )}
@@ -673,9 +713,15 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     {activeExam.sprachbausteineT1.instructionsDe}
                   </p>
                 </div>
-                <div className="card-recessed">
-                  <div lang="de" className="reading-text" style={{ whiteSpace: "pre-line" }}>
-                    {activeExam.sprachbausteineT1.letter.body}
+                <div className="dd-stationery-card">
+                  <div className="dd-stationery-bar">
+                    <span>Brief / E-Mail · Teil 1</span>
+                    <span>telc B1</span>
+                  </div>
+                  <div className="dd-stationery-body">
+                    <div lang="de" className="reading-text" style={{ whiteSpace: "pre-line" }}>
+                      {activeExam.sprachbausteineT1.letter.body}
+                    </div>
                   </div>
                 </div>
                 <div className="grid-2" style={{ gap: "var(--space-3)" }}>
@@ -721,9 +767,15 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   </p>
                 </div>
 
-                <div className="card-recessed">
-                  <div lang="de" className="reading-text" style={{ whiteSpace: "pre-line" }}>
-                    {activeExam.sprachbausteineT2.letter.body}
+                <div className="dd-stationery-card">
+                  <div className="dd-stationery-bar">
+                    <span>Brief / E-Mail · Teil 2</span>
+                    <span>telc B1</span>
+                  </div>
+                  <div className="dd-stationery-body">
+                    <div lang="de" className="reading-text" style={{ whiteSpace: "pre-line" }}>
+                      {activeExam.sprachbausteineT2.letter.body}
+                    </div>
                   </div>
                 </div>
 
@@ -980,16 +1032,22 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     {countWords(writingText)} words ({activeExam.schreiben.minWords}–{activeExam.schreiben.maxWords})
                   </span>
                 </div>
-                <div className="card-recessed stack-sm">
-                  <p lang="de" className="reading-text">{activeExam.schreiben.stimulusTextDe}</p>
-                  <p lang="de" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
-                    {activeExam.schreiben.instructionsDe}
-                  </p>
-                  <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
-                    {activeExam.schreiben.leitpunkte.map((pt, i) => (
-                      <li key={i}>{pt}</li>
-                    ))}
-                  </ul>
+                <div className="dd-stationery-card">
+                  <div className="dd-stationery-bar">
+                    <span>Aufgabenblatt · Schreiben</span>
+                    <span>{activeExam.schreiben.register}</span>
+                  </div>
+                  <div className="dd-stationery-body stack-sm">
+                    <p lang="de" className="reading-text">{activeExam.schreiben.stimulusTextDe}</p>
+                    <p lang="de" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
+                      {activeExam.schreiben.instructionsDe}
+                    </p>
+                    <ul lang="de" style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--text-sm)" }}>
+                      {activeExam.schreiben.leitpunkte.map((pt, i) => (
+                        <li key={i}>{pt}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
                 <textarea
                   lang="de"
@@ -1065,7 +1123,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               }}
             >
               <Send size={15} aria-hidden="true" />
-              Finish & Score Exam
+              {tx("Bitir ve Puanla", "Finish & Score Exam")}
             </button>
           </aside>
         </div>
@@ -1090,22 +1148,32 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
         >
           <div className="dialog-header">
             <h2 id="submit-exam-title" className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-              Submit Prüfung?
+              {tx("Sınavı Gönder?", "Submit Prüfung?")}
             </h2>
           </div>
           <div className="dialog-body">
             <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-              You have answered <strong className="mono">{answeredCount}</strong> of{" "}
-              <strong className="mono">{objectiveQuestions.length}</strong> objective questions
+              {tx(
+                `${objectiveQuestions.length} çoktan seçmeli sorudan ${answeredCount} tanesini yanıtladın`,
+                `You have answered ${answeredCount} of ${objectiveQuestions.length} objective questions`,
+              )}
               {activeSession.subtests.includes("schreiben") && (
-                <> and written <strong className="mono">{countWords(writingText)}</strong> words</>
+                <>
+                  {tx(
+                    ` ve ${countWords(writingText)} kelime yazdın`,
+                    ` and written ${countWords(writingText)} words`,
+                  )}
+                </>
               )}
               .
             </p>
             {answeredCount < objectiveQuestions.length && (
               <p style={{ fontSize: "var(--text-sm)", color: "var(--danger)", display: "flex", gap: "0.4rem", alignItems: "center" }}>
                 <AlertCircle size={16} />
-                {objectiveQuestions.length - answeredCount} unanswered items will be scored as incorrect.
+                {tx(
+                  `Yanıtsız ${objectiveQuestions.length - answeredCount} soru yanlış olarak puanlanacak.`,
+                  `${objectiveQuestions.length - answeredCount} unanswered items will be scored as incorrect.`,
+                )}
               </p>
             )}
           </div>
@@ -1115,7 +1183,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               className="btn btn-ghost"
               onClick={() => closeDialogAnimated(confirmDialogRef.current)}
             >
-              Keep Working
+              {tx("Çalışmaya Devam Et", "Keep Working")}
             </button>
             <button
               type="button"
@@ -1124,7 +1192,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               onClick={handleSubmitExam}
             >
               {submitting ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-              Confirm & Score
+              {tx("Onayla ve Puanla", "Confirm & Score")}
             </button>
           </div>
         </dialog>
@@ -1159,17 +1227,20 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               nameTag="Aran"
               badge={
                 isStandard
-                  ? `Mock Exams · ${exams.length || 6} Full Simulations`
+                  ? tx(`Deneme Sınavları · ${exams.length || 6} Tam Simülasyon`, `Mock Exams · ${exams.length || 6} Full Simulations`)
                   : `Prüfungshalle · ${exams.length || 6} Complete Modelltests`
               }
               speech={
                 isStandard
-                  ? "Complete timed telc Deutsch B1 mock exams following the official 300-point structure."
+                  ? tx("Resmi 300 puanlık yapıya uygun süreli telc Deutsch B1 denemelerini çöz.", "Complete timed telc Deutsch B1 mock exams following the official 300-point structure.")
                   : isMordor
                     ? "Die Prüfung vor dem Schwarzen Tor naht! Bewahre Ruhe, Zeitgefühl und bezwinge die 60%-Hürde."
                     : "Willkommen in der Prüfungshalle! Hier zählen Ruhe, Zeitgefühl und die doppelte 60%-Hürde."
               }
-              speechSub="Each simulation matches the official 300-point telc Deutsch B1 exam (135/225 written & 45/75 oral), strict replay limits, and interactive Antwortbogen."
+              speechSub={tx(
+                "Her simülasyon resmi 300 puanlık telc Deutsch B1 yapısına (yazılı 135/225, sözlü 45/75), katı dinleme sınırlarına ve etkileşimli Antwortbogen'a uyar.",
+                "Each simulation matches the official 300-point telc Deutsch B1 exam (135/225 written & 45/75 oral), strict replay limits, and interactive Antwortbogen.",
+              )}
             />
           </div>
           {isMordor && (
@@ -1214,6 +1285,13 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                 className={`card card-illuminated stack ${isMordorExam ? "exam-card-mordor" : ""}`}
                 style={{ justifyContent: "space-between" }}
               >
+                <StudyVisualCard
+                  entry={getVisualForExam(exam.id)}
+                  variant="card"
+                  badge={isStandard ? `Modelltest ${exam.order}` : `Exam ${exam.order} · ${exam.realmName}`}
+                  showCaption={false}
+                  className="dd-exam-card-cover"
+                />
                 <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="row" style={{ gap: "0.4rem", marginBottom: "0.2rem" }}>
@@ -1258,7 +1336,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
 
                 <div className="field">
                   <label className="field-label" htmlFor={`mode-${exam.id}`}>
-                    Exam Mode
+                    {tx("Sınav Modu", "Exam Mode")}
                   </label>
                   <select
                     id={`mode-${exam.id}`}
@@ -1273,12 +1351,12 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                   >
                     {(Object.keys(MODE_CONFIG) as ExamLaunchMode[]).map((k) => (
                       <option key={k} value={k}>
-                        {MODE_CONFIG[k].label}
+                        {tx(MODE_CONFIG[k].labelTr, MODE_CONFIG[k].labelEn)}
                       </option>
                     ))}
                   </select>
                   <span style={{ fontSize: "0.74rem", color: "var(--ink-subtle)" }}>
-                    {MODE_CONFIG[mode].note}
+                    {tx(MODE_CONFIG[mode].noteTr, MODE_CONFIG[mode].noteEn)}
                   </span>
                 </div>
 
@@ -1291,7 +1369,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                       onClick={() => startExam(exam, inProgress)}
                     >
                       <RotateCcw size={15} aria-hidden="true" />
-                      Resume Session
+                      {tx("Oturuma Devam Et", "Resume Session")}
                     </button>
                   )}
 
@@ -1302,7 +1380,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     onClick={() => startExam(exam)}
                   >
                     {launching ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
-                    {inProgress ? "Start Fresh" : "Begin Exam"}
+                    {inProgress ? tx("Baştan Başla", "Start Fresh") : tx("Sınavı Başlat", "Begin Exam")}
                   </button>
                 </div>
               </article>

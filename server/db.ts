@@ -914,6 +914,34 @@ export function getAttemptStatsBySubtest(
   return stats;
 }
 
+export function listAttemptsForReadiness(
+  db: DatabaseSync,
+): Array<{
+  questionId: string;
+  subtest: SubtestId;
+  mode: string;
+  isCorrect: boolean;
+  timeSpentMs: number;
+  grammarTags: GrammarTag[];
+  createdAt: string;
+}> {
+  const rows = prepareCached(
+    db,
+    `SELECT question_id, subtest, mode, is_correct, time_spent_ms, grammar_tags_json, created_at
+       FROM question_attempts
+       ORDER BY created_at ASC`,
+  ).all() as DbRow[];
+  return rows.map((row) => ({
+    questionId: asString(row.question_id),
+    subtest: asString(row.subtest) as SubtestId,
+    mode: asString(row.mode, "drill"),
+    isCorrect: asBoolean(row.is_correct),
+    timeSpentMs: asNumber(row.time_spent_ms, 0),
+    grammarTags: parseJson<GrammarTag[]>(row.grammar_tags_json, []),
+    createdAt: asString(row.created_at),
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // Mistake Ledger
 // ---------------------------------------------------------------------------

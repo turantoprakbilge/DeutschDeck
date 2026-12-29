@@ -12,9 +12,8 @@ import {
   PenTool,
   ScrollText,
   Sparkles,
-  Target,
 } from "lucide-react";
-import { REALMS, SUBTEST_META, TELC_PASS_THRESHOLDS } from "../../shared/constants.ts";
+import { REALMS, SUBTEST_META } from "../../shared/constants.ts";
 import type { RealmId, RealmInfo, ThemeId } from "../../shared/types.ts";
 import {
   api,
@@ -24,6 +23,7 @@ import {
   type RealmDetail,
 } from "../lib/api.ts";
 import { NEUTRAL_MODULES, useThemeStyle } from "../lib/themeStyle.tsx";
+import { useI18n } from "../lib/i18n.tsx";
 import { MiddleEarthMap } from "./MiddleEarthMap.tsx";
 import { ActivityChronicle } from "./ActivityChronicle.tsx";
 import { ReadinessOrbital } from "./ReadinessOrbital.tsx";
@@ -68,6 +68,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   onLaunchDrill,
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx, fmtPct, fmtMin } = useI18n();
   const isMordor = !isStandard && theme === "moria";
   const [selectedRealm, setSelectedRealm] = useState<RealmInfo | null>(
     () => REALMS.find((r) => r.id === dashboard.profile.currentRealmId) ?? REALMS[0],
@@ -95,37 +96,13 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
     }
   };
 
-  // Compute readiness estimate from subtest mastery
-  const writtenMastery = (() => {
-    const lesen =
-      ((dashboard.masteryBySubtest.lesen_t1?.percentage ?? 0) +
-        (dashboard.masteryBySubtest.lesen_t2?.percentage ?? 0) +
-        (dashboard.masteryBySubtest.lesen_t3?.percentage ?? 0)) /
-      3;
-    const sb =
-      ((dashboard.masteryBySubtest.sprachbausteine_t1?.percentage ?? 0) +
-        (dashboard.masteryBySubtest.sprachbausteine_t2?.percentage ?? 0)) /
-      2;
-    const hoeren =
-      ((dashboard.masteryBySubtest.hoeren_t1?.percentage ?? 0) +
-        (dashboard.masteryBySubtest.hoeren_t2?.percentage ?? 0) +
-        (dashboard.masteryBySubtest.hoeren_t3?.percentage ?? 0)) /
-      3;
-    const schreiben = dashboard.masteryBySubtest.schreiben?.percentage ?? 0;
-
-    if (dashboard.latestResult) {
-      return dashboard.latestResult.writtenTotal;
-    }
-    return Math.round((lesen / 100) * 75 + (sb / 100) * 30 + (hoeren / 100) * 75 + (schreiben / 100) * 45);
-  })();
-
-  const oralMastery =
-    dashboard.latestResult?.oralTotal ??
-    Math.round(((dashboard.masteryBySubtest.sprechen?.percentage ?? 0) / 100) * 75);
-  const totalEstimate = writtenMastery + oralMastery;
-  const writtenPct = Math.min(100, Math.round((writtenMastery / 225) * 100));
-  const oralPct = Math.min(100, Math.round((oralMastery / 75) * 100));
-  const totalPct = Math.min(100, Math.round((totalEstimate / 300) * 100));
+  // Consume science-based readiness report (never overwrite with partial mock latestResult!)
+  const readiness = dashboard.readiness;
+  const writtenMastery = readiness ? readiness.writtenProjected : 0;
+  const oralMastery = readiness?.oralProjected ?? 0;
+  const studyEffort = readiness?.studyEffort;
+  const retention = readiness?.retention;
+  const topRecommendation = readiness?.recommendations[0] ?? null;
 
   const questsCompleted = dashboard.dailyQuests.filter((q) => q.completed).length;
   const questsTotal = Math.max(dashboard.dailyQuests.length, 1);
@@ -133,27 +110,96 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   const modelShort = formatModelShortLabel(dashboard.settings?.agyModel);
   const totalMockExams = content?.exams?.length || 6;
 
+  const todayMinLabel = studyEffort
+    ? `${studyEffort.todayMinutes} / ${studyEffort.dailyGoalMinutes} ${tx("dk", "min")}`
+    : `${Math.round(dashboard.today.minutesPracticed)} / ${dashboard.profile.dailyGoalMinutes} ${tx("dk", "min")}`;
+  const effortSubLabel = studyEffort
+    ? `${fmtMin(studyEffort.last7DaysMinutes)} (7${tx(" g", "d")}) · ${studyEffort.activeDaysLast7}/7${tx(" aktif", "d active")}${
+        studyEffort.recommendedDailyMinutes !== null
+          ? ` · ${tx("Hedef", "Goal")} ${fmtMin(studyEffort.recommendedDailyMinutes)}/${tx("g", "d")}`
+          : ""
+      }`
+    : tx(
+        `${dashboard.today.questionsAnswered} soru · ${questsCompleted}/${questsTotal} görev`,
+        `${dashboard.today.questionsAnswered} items · ${questsCompleted}/${questsTotal} quests`,
+      );
+
+  const forecastMainLabel =
+    readiness && readiness.overallPassProb !== null
+      ? fmtPct(readiness.overallPassProb)
+      : readiness && readiness.writtenPassProb !== null
+        ? `${fmtPct(readiness.writtenPassProb)} ${tx("Y", "W")}`
+        : tx("Hesaplanıyor", "Calibrating");
+  const forecastSubLabel = readiness
+    ? readiness.overallPassProb !== null
+      ? tx(
+          `Yazılı ${fmtPct(readiness.writtenPassProb ?? 0)} · Sözlü ${fmtPct(readiness.oralPassProb ?? 0)}`,
+          `Written ${readiness.writtenPassProb ?? 0}% · Oral ${readiness.oralPassProb ?? 0}%`,
+        )
+      : tx(
+          `${readiness.testedSubtestCount}/${readiness.totalSubtestCount} bölüm · ${readiness.oralPassProb === null ? "Sözlü bekleniyor" : `Sözlü ${fmtPct(readiness.oralPassProb)}`}`,
+          `${readiness.testedSubtestCount}/${readiness.totalSubtestCount} parts · ${readiness.oralPassProb === null ? "Oral pending" : `Oral ${readiness.oralPassProb}%`}`,
+        )
+    : tx("Ön ölçüm gerekli", "Baseline needed");
+
+  const coverageMainLabel = readiness ? fmtPct(readiness.blueprintCoveragePct) : fmtPct(0);
+  const coverageSubLabel = readiness
+    ? tx(
+        `${readiness.objectiveMasteredTotal}/${readiness.objectivePracticalTarget} soru · ${readiness.completedMockExams} deneme`,
+        `${readiness.objectiveMasteredTotal}/${readiness.objectivePracticalTarget} items · ${readiness.completedMockExams} mocks`,
+      )
+    : tx(`${dashboard.completedMockExams}/${totalMockExams} deneme`, `${dashboard.completedMockExams}/${totalMockExams} mocks`);
+
+  const retentionMainLabel =
+    retention && retention.retentionPct !== null ? fmtPct(retention.retentionPct) : "—";
+  const retentionSubLabel = retention
+    ? retention.retentionPct !== null
+      ? tx(
+          `${retention.dueReviewCount} bekleyen · ${retention.healingRatePct !== null ? `${fmtPct(retention.healingRatePct)} pekişti` : "Hata yok"}`,
+          `${retention.dueReviewCount} due · ${retention.healingRatePct !== null ? `${retention.healingRatePct}% healed` : "No mistakes"}`,
+        )
+      : tx(
+          `5+ soru gerekli (${retention.trackedItemCount})`,
+          `Needs 5+ items (${retention.trackedItemCount} now)`,
+        )
+    : tx(`${dashboard.dueReviewCount} bekleyen tekrar`, `${dashboard.dueReviewCount} due reviews`);
+
   // Theme-reactive hero speech
   const heroTitle = isStandard
-    ? "Overview · telc Deutsch B1"
+    ? tx("Genel Bakış · telc Deutsch B1", "Overview · telc Deutsch B1")
     : isMordor
       ? "Tagesmarsch · Schatten & Feuer von Mordor"
       : "Tagesmarsch · Die Hallen von Bruchtal";
 
   const heroSpeech = allQuestsDone
-    ? `Stark gemacht, ${dashboard.profile.displayName || "Freund"}! Dein Tagesziel für heute ist geschafft.`
+    ? tx(
+        `Harika iş, ${dashboard.profile.displayName || "Dostum"}! Bugünkü hedefini tamamladın.`,
+        `Stark gemacht, ${dashboard.profile.displayName || "Freund"}! Dein Tagesziel für heute ist geschafft.`,
+      )
     : isStandard
-      ? "Targeted daily drills, full 300-point mock exams, and spaced-repetition review."
+      ? tx(
+          "Hedefli günlük pratikler, 300 puanlık tam deneme sınavları ve aralıklı tekrar.",
+          "Targeted daily drills, full 300-point mock exams, and spaced-repetition review.",
+        )
       : isMordor
         ? "Durch Schatten und Feuer zum B1-Zertifikat! Das Feuer von Mordor schmiedet Meister!"
         : "Mae govannen! Die Hallen von Bruchtal leuchten für deinen heutigen Tagesmarsch!";
 
   const heroSub = allQuestsDone
-    ? "Today's daily practice is complete. Try a skill module or timed mock exam next."
+    ? tx(
+        "Bugünkü günlük pratik tamamlandı. Sırada bir beceri modülü veya süreli deneme sınavı deneyebilirsin.",
+        "Today's daily practice is complete. Try a skill module or timed mock exam next.",
+      )
     : dashboard.dueReviewCount > 0
-      ? `${dashboard.dueReviewCount} due spaced-repetition reviews are queued for today.`
+      ? tx(
+          `Bugün için ${dashboard.dueReviewCount} aralıklı tekrar sorusu sırada.`,
+          `${dashboard.dueReviewCount} due spaced-repetition reviews are queued for today.`,
+        )
       : isStandard
-        ? `Powered by ${modelShort} with German neural audio and official telc B1 scoring.`
+        ? tx(
+            `Nöral Almanca ses, resmi telc B1 puanlaması ve ${modelShort} desteğiyle çalış.`,
+            `Powered by ${modelShort} with German neural audio and official telc B1 scoring.`,
+          )
         : isMordor
           ? "Forge your telc B1 mastery through timed simulations and sharp grammar drills."
           : "Your serene Elven path targets your weakest telc B1 skills and daily streak.";
@@ -183,7 +229,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               <span className={!isStandard && dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
                 <BeaconFlame size={15} active={dashboard.streakDays > 0} />
               </span>
-              <span>{dashboard.streakDays}-day streak</span>
+              <span>{tx(`${dashboard.streakDays} günlük seri`, `${dashboard.streakDays}-day streak`)}</span>
             </span>
           </div>
 
@@ -191,8 +237,8 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             <div className="stack-sm" style={{ gap: "0.45rem" }}>
               <span className="badge badge-primary" style={{ alignSelf: "flex-start" }}>
                 {allQuestsDone
-                  ? "Daily Goal Complete"
-                  : `${theme === "moria" ? "Carbon" : "Paper"} Edition · ${modelShort}`}
+                  ? tx("Günlük Hedef Tamamlandı", "Daily Goal Complete")
+                  : `${theme === "moria" ? tx("Koyu Tema", "Carbon") : tx("Açık Tema", "Paper")} · ${modelShort}`}
               </span>
               <p style={{ fontSize: "var(--text-base)", fontWeight: 600, color: "var(--ink)", lineHeight: 1.45 }}>
                 {heroSpeech}
@@ -229,37 +275,76 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             </div>
           )}
 
-          <div className="dd-kpi-strip" aria-label="Today's study metrics">
+          <div className="dd-kpi-strip" aria-label={tx("Bilimsel telc B1 çalışma istatistikleri", "Science-based telc B1 study telemetry")}>
             <div className="dd-kpi-cell">
-              <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Today&apos;s Pace</span>
-              <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
-                {dashboard.today.questionsAnswered} items
-              </div>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                Goal: {dashboard.profile.dailyGoalMinutes} min
-              </span>
+              <span className="dd-kpi-label">{tx("Çalışma Eforu", "Study Effort")}</span>
+              <div className="mono dd-kpi-value">{todayMinLabel}</div>
+              <span className="dd-kpi-sub">{effortSubLabel}</span>
             </div>
 
             <div className="dd-kpi-cell">
-              <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Daily Quests</span>
-              <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
-                {questsCompleted} / {questsTotal}
+              <span className="dd-kpi-label">{tx("Geçme Tahmini", "Pass Forecast")}</span>
+              <div
+                className="mono dd-kpi-value"
+                style={{
+                  color:
+                    readiness?.overallPassProb != null
+                      ? readiness.overallPassProb >= 70
+                        ? "var(--success)"
+                        : readiness.overallPassProb >= 40
+                          ? "var(--accent-gold-ink)"
+                          : "var(--danger)"
+                      : undefined,
+                }}
+              >
+                {forecastMainLabel}
               </div>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                {dashboard.totalXp} XP earned
-              </span>
+              <span className="dd-kpi-sub">{forecastSubLabel}</span>
             </div>
 
             <div className="dd-kpi-cell">
-              <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--ink-subtle)" }}>Due Reviews</span>
-              <div className="mono" style={{ fontWeight: 800, fontSize: "var(--text-lg)" }}>
-                {dashboard.dueReviewCount}
-              </div>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                {dashboard.activeMistakeCount} active total
-              </span>
+              <span className="dd-kpi-label">{tx("Kapsama Oranı", "Blueprint Coverage")}</span>
+              <div className="mono dd-kpi-value">{coverageMainLabel}</div>
+              <span className="dd-kpi-sub">{coverageSubLabel}</span>
+            </div>
+
+            <div className="dd-kpi-cell">
+              <span className="dd-kpi-label">{tx("Kalıcılık", "Memory Retention")}</span>
+              <div className="mono dd-kpi-value">{retentionMainLabel}</div>
+              <span className="dd-kpi-sub">{retentionSubLabel}</span>
             </div>
           </div>
+
+          {topRecommendation && (
+            <div className="dd-roi-banner" role="region" aria-label={tx("En yüksek getirili sonraki adım", "Highest-ROI next step")}>
+              <div className="dd-roi-copy">
+                <div className="row" style={{ gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="badge badge-primary" style={{ fontSize: "0.625rem" }}>
+                    {tx("En Verimli Adım", "Highest-ROI Next Step")}
+                  </span>
+                  <span className="badge badge-gold" style={{ fontSize: "0.625rem" }}>
+                    {topRecommendation.impactLabel}
+                  </span>
+                </div>
+                <strong className="dd-roi-title">{topRecommendation.title}</strong>
+                <span className="dd-roi-reason">{topRecommendation.reason}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  onNavigate(
+                    topRecommendation.view,
+                    topRecommendation.studioTab
+                      ? { studioTab: topRecommendation.studioTab }
+                      : undefined,
+                  )
+                }
+              >
+                {tx("Başla", "Go")} <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           <div className="row hero-actions">
             <button
@@ -270,8 +355,8 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               <Compass size={19} aria-hidden="true" />
               {isStandard
                 ? dashboard.today.questionsAnswered > 0
-                  ? "Continue Daily Practice"
-                  : "Start Daily Practice"
+                  ? tx("Günlük Pratiğe Devam Et", "Continue Daily Practice")
+                  : tx("Günlük Pratiği Başlat", "Start Daily Practice")
                 : dashboard.today.questionsAnswered > 0
                   ? "Continue Tagesmarsch"
                   : "Begin Tagesmarsch"}
@@ -282,7 +367,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               className="btn btn-secondary btn-lg"
               onClick={() => onNavigate("exams")}
             >
-              {isStandard ? "Open Mock Exams" : "Open Prüfungshalle"}
+              {isStandard ? tx("Deneme Sınavlarını Aç", "Open Mock Exams") : "Open Prüfungshalle"}
             </button>
           </div>
         </section>
@@ -292,10 +377,11 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           writtenMastery={writtenMastery}
           oralMastery={oralMastery}
           masteryBySubtest={dashboard.masteryBySubtest}
+          readiness={readiness}
           daysUntilExam={dashboard.daysUntilExam}
           completedMockExams={dashboard.completedMockExams}
           totalMockExams={totalMockExams}
-          latestPraedikat={dashboard.latestResult?.praedikat}
+          latestPraedikat={readiness?.predictedPraedikat ?? dashboard.latestResult?.praedikat}
           isStandard={isStandard}
           onNavigate={onNavigate}
         />
@@ -311,10 +397,10 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
       <section aria-label={isStandard ? "Practice Shortcuts" : "Fellowship Studio Shortcuts"} className="stack-sm">
         <div className="row-between">
           <h2 className="card-title" style={{ fontSize: "var(--text-base)" }}>
-            {isStandard ? "Quick Access" : "Die Gefährten"}
+            {isStandard ? tx("Hızlı Erişim", "Quick Access") : "Die Gefährten"}
           </h2>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)" }}>
-            {isStandard ? "All exam sections & tools" : "Click any companion to jump straight into their chamber"}
+            {isStandard ? tx("Tüm sınav bölümleri ve araçlar", "All exam sections & tools") : tx("İlgili bölüme geçmek için bir karaktere tıkla", "Click any companion to jump straight into their chamber")}
           </span>
         </div>
         {isStandard ? (
@@ -386,17 +472,17 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             nameTag="Borin"
             badge={
               isStandard
-                ? `${dashboard.activeMistakeCount} Active Mistakes`
+                ? tx(`${dashboard.activeMistakeCount} Aktif Hata`, `${dashboard.activeMistakeCount} Active Mistakes`)
                 : `${dashboard.activeMistakeCount} Fehler in der Schmiede`
             }
             speech={
               isStandard
-                ? "Targeted review turns repeated mistakes into steady exam points."
+                ? tx("Hedefli tekrar, tekrarlanan hataları kalıcı sınav puanına dönüştürür.", "Targeted review turns repeated mistakes into steady exam points.")
                 : "Zeit zum Schmieden! Lass uns deine Fehler mit gezielten Übungen meistern."
             }
             speechSub={
               isStandard
-                ? `Review due spaced-repetition items or generate a focused practice set with ${modelShort}.`
+                ? tx(`Bekleyen tekrar sorularını gözden geçir veya ${modelShort} ile odaklı set oluştur.`, `Review due spaced-repetition items or generate a focused practice set with ${modelShort}.`)
                 : `Review due spaced-repetition items or forge a fresh AI follow-up set with local ${modelShort}.`
             }
             action={
@@ -406,7 +492,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                 onClick={() => onNavigate("mistakes")}
               >
                 <Sparkles size={15} aria-hidden="true" />
-                {isStandard ? "Open Mistake Log" : "Open Die Fehlerschmiede"}
+                {isStandard ? tx("Hata Defterini Aç", "Open Mistake Log") : "Open Die Fehlerschmiede"}
               </button>
             }
           />
@@ -418,17 +504,17 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
         <div className="row-between">
           <div>
             <h2 className="card-title">
-              {isStandard ? "telc Deutsch B1 Modules" : "Eight Realms of telc Deutsch B1"}
+              {isStandard ? tx("telc Deutsch B1 Modülleri", "telc Deutsch B1 Modules") : "Eight Realms of telc Deutsch B1"}
             </h2>
             <p className="card-subtitle">
               {isStandard
-                ? "Select any module below to inspect its drills, writing prompts, and speaking exercises."
+                ? tx("Alıştırmalarını, yazma konularını ve konuşma görevlerini görmek için bir modül seç.", "Select any module below to inspect its drills, writing prompts, and speaking exercises.")
                 : "Follow Pip across Middle-earth! Click any realm medallion to inspect its drills, writing prompts, and oral quests."}
             </p>
           </div>
           <span className="badge badge-gold">
             {isStandard
-              ? `Current: Modul ${dashboard.profile.currentRealmId}`
+              ? tx(`Güncel: Modul ${dashboard.profile.currentRealmId}`, `Current: Modul ${dashboard.profile.currentRealmId}`)
               : `Current: ${REALMS.find((r) => r.id === dashboard.profile.currentRealmId)?.nameDe ?? "Das Auenland"}`}
           </span>
         </div>
@@ -438,12 +524,23 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             {REALMS.map((realm) => {
               const nm = NEUTRAL_MODULES[realm.id];
               const isSelected = selectedRealm?.id === realm.id;
-              const subtestPcts = realm.subtests.map(
-                (s) => dashboard.masteryBySubtest[s]?.percentage ?? 0,
-              );
-              const avgPct = subtestPcts.length
-                ? Math.round(subtestPcts.reduce((a, b) => a + b, 0) / subtestPcts.length)
-                : 0;
+              let weightedSum = 0;
+              let weightTotal = 0;
+              let anyTested = false;
+              let minConf = 1;
+              for (const s of realm.subtests) {
+                const stat = dashboard.masteryBySubtest[s];
+                const weight = stat?.maxPoints ?? SUBTEST_META[s].maxPoints;
+                const pct = stat?.verifiedMasteryPct ?? stat?.percentage ?? 0;
+                if ((stat?.uniqueAttempted ?? stat?.attempted ?? 0) > 0) {
+                  anyTested = true;
+                  minConf = Math.min(minConf, stat?.confidence ?? 0.5);
+                }
+                weightedSum += pct * weight;
+                weightTotal += weight;
+              }
+              const avgPct = weightTotal > 0 ? Math.round(weightedSum / weightTotal) : 0;
+              const pctLabel = !anyTested ? "—" : minConf < 0.35 ? `~${avgPct}%` : `${avgPct}%`;
               return (
                 <button
                   key={realm.id}
@@ -455,16 +552,27 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                 >
                   <div className="row-between" style={{ width: "100%", alignItems: "center" }}>
                     <span className="module-card-num">MOD 0{realm.id}</span>
-                    <span className="mono" style={{ fontSize: "0.7rem", fontWeight: 700, color: avgPct >= 60 ? "var(--success)" : "var(--ink-subtle)" }}>
-                      {avgPct}%
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        color: !anyTested
+                          ? "var(--ink-subtle)"
+                          : avgPct >= 60
+                            ? "var(--success)"
+                            : "var(--accent-gold-ink)",
+                      }}
+                    >
+                      {pctLabel}
                     </span>
                   </div>
-                  <span className="module-card-title">{nm?.titleEn ?? realm.nameEn}</span>
-                  <span className="module-card-sub">{nm?.description ?? realm.subtitle}</span>
+                  <span className="module-card-title">{tx(nm?.titleTr ?? realm.nameEn, nm?.titleEn ?? realm.nameEn)}</span>
+                  <span className="module-card-sub">{tx(nm?.descriptionTr ?? realm.subtitle, nm?.description ?? realm.subtitle)}</span>
                   <div className="progress-track" style={{ height: 5, width: "100%", marginTop: "auto" }}>
                     <div
                       className={`progress-fill ${avgPct >= 60 ? "progress-fill-success" : "progress-fill-gold"}`}
-                      style={{ width: `${avgPct}%` }}
+                      style={{ width: `${anyTested ? avgPct : 0}%` }}
                     />
                   </div>
                 </button>
@@ -493,12 +601,12 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                 <div>
                   <h2 className="display-title" style={{ fontSize: "var(--text-xl)" }}>
                     {isStandard
-                      ? `0${selectedRealm.id} · ${NEUTRAL_MODULES[selectedRealm.id]?.titleEn ?? selectedRealm.nameEn}`
+                      ? `0${selectedRealm.id} · ${tx(NEUTRAL_MODULES[selectedRealm.id]?.titleTr ?? selectedRealm.nameEn, NEUTRAL_MODULES[selectedRealm.id]?.titleEn ?? selectedRealm.nameEn)}`
                       : selectedRealm.nameDe}
                   </h2>
                   <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: "0.25rem" }}>
                     {isStandard
-                      ? NEUTRAL_MODULES[selectedRealm.id]?.description ?? selectedRealm.description
+                      ? tx(NEUTRAL_MODULES[selectedRealm.id]?.descriptionTr ?? selectedRealm.description, NEUTRAL_MODULES[selectedRealm.id]?.description ?? selectedRealm.description)
                       : selectedRealm.description}
                   </p>
                 </div>

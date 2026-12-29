@@ -349,3 +349,125 @@ export function scheduleDeckUpdateCheck(appSlug: string): void {
   AppUpdaterNative.notifyAppReady().catch(() => {});
   window.setTimeout(() => { checkDeckAppUpdate(appSlug).catch(() => {}); }, 2200);
 }
+
+
+export async function getInstalledAppInfo(_appSlug?: string): Promise<{ versionName: string; versionCode: number; webVersion: string; isOtaActive: boolean; lastRollbackVersion?: string }> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    return { versionName: 'Web', versionCode: 0, webVersion: 'Web', isOtaActive: false };
+  }
+  try {
+    return await AppUpdaterNative.getAppInfo();
+  } catch {
+    try {
+      const capInfo = await CapApp.getInfo();
+      return {
+        versionName: capInfo?.version || '1.0.0',
+        versionCode: Number.parseInt(String(capInfo?.build || '0'), 10) || 0,
+        webVersion: capInfo?.version || '1.0.0',
+        isOtaActive: false,
+      };
+    } catch {
+      return { versionName: '1.0.0', versionCode: 0, webVersion: '1.0.0', isOtaActive: false };
+    }
+  }
+}
+
+export async function addOtaProgressListener(cb: (ev: { kind?: string; percent?: number }) => void): Promise<{ remove: () => Promise<void> } | null> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android' || typeof cb !== 'function') return null;
+  try {
+    return await AppUpdaterNative.addListener('otaProgress', cb);
+  } catch {
+    return null;
+  }
+}
+
+export async function applyWebOtaUpdate(decision: { bundleUrl: string; sha256: string; version: string; minNativeVersionCode?: number }, reloadNow = true) {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    throw new Error('Web OTA yalnızca Android uygulamasındadır.');
+  }
+  return AppUpdaterNative.applyWebUpdate({
+    url: decision.bundleUrl,
+    sha256: decision.sha256,
+    version: decision.version,
+    minNativeVersionCode: Number(decision.minNativeVersionCode || 0),
+    reloadNow,
+  });
+}
+
+export async function installApkUpdate(decision: { apkUrl?: string | null; apkSha256?: string | null; releaseUrl?: string | null; version?: string }) {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    if (decision?.apkUrl || decision?.releaseUrl) openDownloadUrl(decision.apkUrl || decision.releaseUrl || undefined);
+    return { status: 'OPENED_BROWSER' };
+  }
+  return AppUpdaterNative.downloadAndInstallApk({
+    url: decision.apkUrl || '',
+    sha256: decision.apkSha256 || '',
+    version: decision.version || '',
+  });
+}
+
+export async function resetOtaBundle() {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  return AppUpdaterNative.resetToBundled();
+}
+
+export async function checkDeckAppUpdateStatus(appSlug: string, _options: { force?: boolean } = {}) {
+  const installed = await getInstalledAppInfo(appSlug);
+  const localBuild = Number(installed?.versionCode) || 0;
+  const currentWebVersion = installed?.webVersion || installed?.versionName || '0.0.0';
+  let manifest: { apps?: Record<string, DeckRemoteAppInfo> } | null = null;
+  try {
+    manifest = await fetchJsonNative(VERSIONS_URL);
+  } catch {
+    const resp = await fetch(`${VERSIONS_URL}?t=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    manifest = await resp.json();
+  }
+  const remote = manifest?.apps?.[appSlug] || null;
+  let webOta: { version?: string; webVersion?: string; appVersion?: string; webBundleUrl?: string; webBundleSha256?: string; minNativeVersionCode?: number; notes?: string } | null = remote?.webBundleUrl ? remote : null;
+  if (PUBLIC_OTA_MANIFEST_URL) {
+    try {
+      const pubOta = await fetchJsonNative(PUBLIC_OTA_MANIFEST_URL);
+      const pubVer = pubOta?.webVersion || pubOta?.appVersion || '0.0.0';
+      const curVer = webOta?.webVersion || webOta?.version || '0.0.0';
+      if (pubOta?.webBundleUrl && (!webOta || compareSemver(pubVer, curVer) > 0)) webOta = pubOta;
+    } catch {}
+  }
+  const webVer = webOta?.webVersion || webOta?.appVersion || '';
+  const hasValidWebOta = Boolean(
+    webOta?.webBundleUrl &&
+    /^[a-f0-9]{64}$/i.test(String(webOta?.webBundleSha256 || '')) &&
+    compareSemver(webVer, currentWebVersion) > 0 &&
+    Number(webOta?.minNativeVersionCode || 0) <= localBuild
+  );
+  if (hasValidWebOta && webOta?.webBundleUrl && webOta?.webBundleSha256) {
+    return {
+      installed,
+      decision: {
+        action: 'web-ota',
+        version: webVer,
+        bundleUrl: webOta.webBundleUrl,
+        sha256: webOta.webBundleSha256,
+        minNativeVersionCode: Number(webOta.minNativeVersionCode || 0),
+        notes: webOta.notes || '',
+        apkUrl: remote?.apkUrl || null,
+        apkSha256: remote?.apkSha256 || null,
+        releaseUrl: remote?.releaseUrl || null,
+      },
+    };
+  }
+  if (remote && Number(remote.versionCode || 0) > localBuild) {
+    return {
+      installed,
+      decision: {
+        action: 'apk',
+        version: remote.version,
+        apkUrl: remote.apkUrl || null,
+        apkSha256: remote.apkSha256 || null,
+        releaseUrl: remote.releaseUrl || null,
+        notes: remote.notes || '',
+      },
+    };
+  }
+  return { installed, decision: { action: 'up-to-date', version: currentWebVersion } };
+}

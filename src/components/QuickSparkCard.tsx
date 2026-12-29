@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCw, Shuffle, Sparkles } from "lucide-react";
+import { getVisualForSpark } from "../data/visualCatalog.ts";
+import { assetUrl } from "../lib/assets.ts";
+import { useStudyVisualsEnabled } from "../lib/visualPrefs.ts";
+import { useI18n } from "../lib/i18n.tsx";
 
 interface SparkItem {
   id: string;
@@ -40,6 +44,7 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
   weakestGrammarTags = [],
   onOpenGrammar,
 }) => {
+  const { tx } = useI18n();
   const orderedDeck = useMemo(() => {
     const weakLower = weakestGrammarTags.map((t) => t.toLowerCase());
     return [...SPARK_DECK].sort((a, b) => {
@@ -51,8 +56,10 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
 
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [visualsEnabled] = useStudyVisualsEnabled();
 
   const card = orderedDeck[idx % orderedDeck.length];
+  const cardVisual = visualsEnabled ? getVisualForSpark(card.id) : undefined;
   const isWeakMatch = weakestGrammarTags.some(
     (w) => card.tag.toLowerCase().includes(w.toLowerCase()) || card.id.includes(w.toLowerCase()),
   );
@@ -71,7 +78,7 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
   };
 
   return (
-    <section className="card dd-spark-card stack-sm" aria-label="Quick B1 Redemittel Flashcard">
+    <section className="card dd-spark-card stack-sm" aria-label={tx("Hızlı B1 Redemittel Bilgi Kartı", "Quick B1 Redemittel Flashcard")}>
       <div className="row-between">
         <div className="row" style={{ gap: "0.45rem" }}>
           <Sparkles size={16} style={{ color: "var(--accent-gold)" }} aria-hidden="true" />
@@ -79,20 +86,20 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
             B1 Quick-Spark
           </h2>
           <span className="badge mono">{idx + 1} / {orderedDeck.length}</span>
-          {isWeakMatch && <span className="badge badge-gold">Weak-Tag Boost</span>}
+          {isWeakMatch && <span className="badge badge-gold">{tx("Zayıf Konu Önerisi", "Weak-Tag Boost")}</span>}
         </div>
         <div className="row" style={{ gap: "0.35rem" }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={shuffle} title="Shuffle card" aria-label="Shuffle card">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={shuffle} title={tx("Kartı karıştır", "Shuffle card")} aria-label={tx("Kartı karıştır", "Shuffle card")}>
             <Shuffle size={13} />
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => move(-1)} title="Previous" aria-label="Previous card">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => move(-1)} title={tx("Önceki", "Previous")} aria-label={tx("Önceki kart", "Previous card")}>
             <ChevronLeft size={14} />
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => move(1)} title="Next" aria-label="Next card">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => move(1)} title={tx("Sonraki", "Next")} aria-label={tx("Sonraki kart", "Next card")}>
             <ChevronRight size={14} />
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenGrammar}>
-            Grammar Studio →
+            {tx("Gramer Stüdyosu →", "Grammar Studio →")}
           </button>
         </div>
       </div>
@@ -113,22 +120,38 @@ export const QuickSparkCard: React.FC<QuickSparkCardProps> = ({
       >
         <div className="dd-flip-inner">
           <div className="dd-flip-face dd-flip-front">
-            <div className="row-between" style={{ width: "100%" }}>
-              <span className="badge badge-primary">{card.tag}</span>
-              <span className="dd-flip-hint mono"><RotateCw size={11} /> Click / Space to reveal</span>
+            <div className="dd-spark-layout">
+              {cardVisual && (
+                <div className="dd-spark-thumb">
+                  <img
+                    src={assetUrl(cardVisual.path)}
+                    alt={cardVisual.alt}
+                    width={112}
+                    height={63}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              )}
+              <div className="dd-spark-copy">
+                <div className="row-between" style={{ width: "100%" }}>
+                  <span className="badge badge-primary">{card.tag}</span>
+                  <span className="dd-flip-hint mono"><RotateCw size={11} /> {tx("Cevap için tıkla / Space", "Click / Space to reveal")}</span>
+                </div>
+                <p className="dd-spark-cloze">{card.cloze}</p>
+                <span className="dd-spark-pattern mono">{card.pattern}</span>
+              </div>
             </div>
-            <p className="dd-spark-cloze">{card.cloze}</p>
-            <span className="dd-spark-pattern mono">{card.pattern}</span>
           </div>
           <div className="dd-flip-face dd-flip-back">
             <div className="row-between" style={{ width: "100%" }}>
-              <span className="badge badge-success">Answer: {card.answer}</span>
+              <span className="badge badge-success">{tx(`Yanıt: ${card.answer}`, `Answer: ${card.answer}`)}</span>
               <span className="dd-flip-hint mono">{card.tag}</span>
             </div>
             <p className="dd-spark-example">{card.example}</p>
             <div className="dd-spark-notes">
               <span><strong>TR/EN:</strong> {card.meaning}</span>
-              <span><strong>telc Tip:</strong> {card.tip}</span>
+              <span><strong>{tx("telc İpucu:", "telc Tip:")}</strong> {card.tip}</span>
             </div>
           </div>
         </div>

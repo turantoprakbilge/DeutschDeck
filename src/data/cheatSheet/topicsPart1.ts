@@ -169,7 +169,7 @@ export const CHEAT_TOPICS_PART_1: CheatTopic[] = [
     id: "doppelkonnektoren",
     order: 2,
     icon: "⟷",
-    shortLabel: "Doppelkonnektoren",
+    shortLabel: "Doppelkonnekt.",
     titleDe: "Zweiteilige / Doppelkonnektoren",
     titleTr: "Çift Bağlaçlar (Doppelkonnektoren)",
     titleEn: "Paired / Double Connectors",

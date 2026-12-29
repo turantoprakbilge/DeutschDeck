@@ -13,6 +13,9 @@ import type { AudioClip, EdgeVoiceTier, TtsProvider } from "../../shared/types.t
 import { api, formatDuration, type SegmentTiming } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
+import { useI18n } from "../lib/i18n.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import { getVisualForAudio } from "../data/visualCatalog.ts";
 
 interface AudioPlayerProps {
   clip: AudioClip;
@@ -72,8 +75,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   edgeVoiceTier = "natural_distinct",
 }) => {
   const { isStandard } = useThemeStyle();
+  const { tx } = useI18n();
   const effectiveLimit = playLimit ?? clip.playLimitExam;
-  const effectivePreload = preload ?? (examMode ? "metadata" : "none");
+  const effectivePreload = preload ?? "auto";
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playStartedForRunRef = useRef(false);
   const metaRequestedForClipRef = useRef<string | null>(null);
@@ -137,10 +141,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setTimings(null);
     playStartedForRunRef.current = false;
 
-    if (forceTranscriptOpen && !examMode) {
+    if ((forceTranscriptOpen || effectivePreload !== "none") && !examMode) {
       fetchMetaLazily();
     }
-  }, [clip.id, examMode, forceTranscriptOpen, fetchMetaLazily]);
+  }, [clip.id, examMode, forceTranscriptOpen, effectivePreload, fetchMetaLazily]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -213,8 +217,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     } catch (err) {
       setErrorMsg(
         err instanceof Error
-          ? `Audio could not be loaded: ${err.message}`
-          : "Neural German audio is temporarily unavailable.",
+          ? tx(`Ses yüklenemedi: ${err.message}`, `Audio could not be loaded: ${err.message}`)
+          : tx("Nöral Almanca ses geçici olarak kullanılamıyor.", "Neural German audio is temporarily unavailable."),
       );
     } finally {
       setIsLoading(false);
@@ -278,13 +282,24 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           setIsLoading(false);
           setIsPlaying(false);
           setErrorMsg(
-            "Offline audio clip missing for this item. Please update to the latest APK bundle with all 130 clips.",
+            tx(
+              "Bu soru için çevrimdışı ses kaydı eksik. Lütfen 130 kayıtlı güncel pakete geç.",
+              "Offline audio clip missing for this item. Please update to the latest APK bundle with all 130 clips.",
+            ),
           );
         }}
       />
 
       {/* Audio Host + Metadata Header */}
-      <div className="row-between">
+      <div className={examMode ? "row-between" : "dd-audio-scene-row"}>
+        {!examMode && (
+          <StudyVisualCard
+            entry={getVisualForAudio(clip.id)}
+            variant="compact"
+            showCaption={false}
+          />
+        )}
+        <div className="row-between" style={{ flex: 1, minWidth: 0, gap: "0.5rem" }}>
         <div className="row" style={{ gap: "0.7rem", flexWrap: "nowrap", minWidth: 0 }}>
           {isStandard ? (
             <div className="audio-host-standard" aria-hidden="true">
@@ -338,11 +353,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           <span
             className={`badge ${localPlays >= effectiveLimit ? "badge-danger" : "badge-primary"} mono`}
           >
-            Plays: {Math.min(localPlays, effectiveLimit)}/{effectiveLimit}
+            {tx("Dinleme:", "Plays:")} {Math.min(localPlays, effectiveLimit)}/{effectiveLimit}
           </span>
         ) : (
-          <span className="badge badge-primary">Study · Unlimited</span>
+          <span className="badge badge-primary">{tx("Çalışma · Sınırsız", "Study · Unlimited")}</span>
         )}
+        </div>
       </div>
 
       {/* Controls + 16-Bar Dancing Waveform Equalizer */}
@@ -354,12 +370,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           disabled={limitReached || isLoading}
           aria-label={
             limitReached
-              ? "Playback limit reached"
+              ? tx("Dinleme sınırına ulaşıldı", "Playback limit reached")
               : isPlaying
-                ? "Pause audio"
-                : "Play audio"
+                ? tx("Sesi duraklat", "Pause audio")
+                : tx("Sesi oynat", "Play audio")
           }
-          title={limitReached ? `Limit reached (${effectiveLimit}× in exam mode)` : undefined}
+          title={limitReached ? tx(`Sınıra ulaşıldı (sınav modunda ${effectiveLimit}×)`, `Limit reached (${effectiveLimit}× in exam mode)`) : undefined}
         >
           {isLoading ? (
             <Loader2 size={18} className="spin" />

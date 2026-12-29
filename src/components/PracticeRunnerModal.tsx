@@ -23,6 +23,13 @@ import { EvidenceText } from "./EvidenceText.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { FellowshipCompanion } from "./FellowshipCompanion.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
+import { StudyVisualCard } from "./StudyVisualCard.tsx";
+import {
+  getVisualForDrill,
+  getVisualForPassage,
+  getVisualForQuestion,
+} from "../data/visualCatalog.ts";
+import { useI18n } from "../lib/i18n.tsx";
 
 export interface RunnerQuestionItem {
   question: BaseQuestion;
@@ -91,6 +98,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
   onClose,
   onComplete,
 }) => {
+  const { tx, fmtPct } = useI18n();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
 
@@ -185,7 +193,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
     const q = current.question;
     setAiLoadingId(q.id);
     setAiStreamText("");
-    setAiStreamPhase("Sprachmeister thinking…");
+    setAiStreamPhase(tx("Sprachmeister düşünüyor…", "Sprachmeister thinking…"));
     setAiError(null);
     try {
       const expl = await aiStreamApi.explainMistake(
@@ -203,7 +211,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
       setAiError(
         err instanceof Error
           ? err.message
-          : "Local agy Sprachmeister is currently offline.",
+          : tx("Yerel agy Sprachmeister şu anda çevrimdışı.", "Local agy Sprachmeister is currently offline."),
       );
     } finally {
       setAiLoadingId(null);
@@ -262,15 +270,15 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
         <div>
           <p className="card-kicker" style={{ marginBottom: 0 }}>
             {finished
-              ? "Session Complete"
-              : `Question ${Math.min(index + 1, items.length)} of ${items.length}`}
+              ? tx("Oturum Tamamlandı", "Session Complete")
+              : tx(`Soru ${Math.min(index + 1, items.length)} / ${items.length}`, `Question ${Math.min(index + 1, items.length)} of ${items.length}`)}
           </p>
           <h2 id="runner-modal-title" className="card-title" style={{ fontSize: "var(--text-lg)" }}>
             {title}
           </h2>
           {subtitle && <p className="card-subtitle">{subtitle}</p>}
         </div>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close practice modal">
+        <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label={tx("Alıştırma penceresini kapat", "Close practice modal")}>
           <X size={20} />
         </button>
       </div>
@@ -286,20 +294,21 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
 
       <div className="dialog-body">
         {items.length === 0 ? (
-          <p style={{ color: "var(--ink-muted)" }}>No questions available in this set.</p>
+          <p style={{ color: "var(--ink-muted)" }}>{tx("Bu sette soru bulunmuyor.", "No questions available in this set.")}</p>
         ) : finished ? (
           <div className="stack" style={{ textAlign: "center", alignItems: "center", padding: "var(--space-6) 0" }}>
             <FellowshipCompanion character="crest" mood="celebrate" size="lg" sparkle sparkleKey="runner-win" />
             <h3 className="display-title" style={{ fontSize: "var(--text-2xl)" }}>
-              Well Done, Traveller!
+              {tx("Tebrikler!", "Well Done, Traveller!")}
             </h3>
             <p style={{ color: "var(--ink-muted)", maxWidth: "42ch" }}>
-              You answered <strong className="mono">{stats.correct} / {items.length}</strong> correctly (
-              <strong className="mono">{Math.round((stats.correct / Math.max(1, items.length)) * 100)}%</strong> accuracy).
-              Your progress and Fehlerbuch have been updated.
+              {tx(
+                `${items.length} sorudan ${stats.correct} tanesini doğru yanıtladın (${fmtPct(Math.round((stats.correct / Math.max(1, items.length)) * 100))} doğruluk). İlerlemen ve Hata Defterin güncellendi.`,
+                `You answered ${stats.correct} / ${items.length} correctly (${Math.round((stats.correct / Math.max(1, items.length)) * 100)}% accuracy). Your progress and Fehlerbuch have been updated.`,
+              )}
             </p>
             <button type="button" className="btn btn-primary btn-lg" onClick={onClose}>
-              Return to Studio
+              {tx("Stüdyoya Dön", "Return to Studio")}
             </button>
           </div>
         ) : current ? (
@@ -316,15 +325,19 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
               />
             )}
 
-            {current.passage && (
-              <div className="card-recessed">
+            {current.passage && current.question.subtest !== "lesen_t3" && (
+              <div className="card-recessed stack-sm">
+                <StudyVisualCard
+                  entry={getVisualForQuestion(current.question, current.passage.id)}
+                  variant="compact-wide"
+                />
                 {current.passage.title && (
                   <h3
                     lang="de"
                     style={{
                       fontFamily: "var(--font-reading)",
                       fontSize: "1.05rem",
-                      marginBottom: "0.4rem",
+                      marginBottom: "0.2rem",
                     }}
                   >
                     {current.passage.title}
@@ -339,21 +352,53 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
             )}
 
             {block?.subtest === "lesen_t3" && (
-              <details className="scriptorium-details">
-                <summary>View all classified ads (a–l)</summary>
-                <div className="details-body grid-2">
-                  {block.ads.map((ad) => (
-                    <div key={ad.id} className="card-recessed" style={{ padding: "var(--space-3)" }}>
-                      <strong className="mono" style={{ color: "var(--accent-gold-ink)" }}>
-                        {ad.label ?? ad.id}:
-                      </strong>{" "}
-                      <span lang="de" style={{ fontFamily: "var(--font-reading)", fontSize: "var(--text-sm)" }}>
-                        {ad.body}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </details>
+              <>
+                <StudyVisualCard
+                  entry={getVisualForDrill(block.id) ?? getVisualForQuestion(current.question)}
+                  variant="compact-wide"
+                  badge="Anzeigenmarkt · a–l"
+                />
+                <details className="scriptorium-details" open>
+                  <summary>Anzeigenblatt (a–l) — Bildübersicht</summary>
+                  <div className="details-body grid-2" style={{ gap: "var(--space-3)" }}>
+                    {block.ads.map((ad) => {
+                      const adKey = (ad.label ?? ad.id).toLowerCase();
+                      const isSel = selectedVal.toLowerCase() === adKey;
+                      const isRight =
+                        Boolean(currentResult) &&
+                        adKey === currentResult?.correctAnswer.toLowerCase();
+                      return (
+                        <div
+                          key={ad.id}
+                          className="dd-ad-card"
+                          data-selected={isSel ? "true" : "false"}
+                          data-correct={isRight ? "true" : "false"}
+                        >
+                          <StudyVisualCard
+                            entry={getVisualForPassage(ad.id)}
+                            variant="ad-thumb"
+                            badge={adKey.toUpperCase()}
+                            showCaption={false}
+                          />
+                          <div style={{ fontSize: "var(--text-sm)" }}>
+                            <strong className="mono" style={{ color: "var(--accent-gold-ink)" }}>
+                              {ad.label ?? ad.id}:
+                            </strong>{" "}
+                            {ad.title && (
+                              <strong lang="de" style={{ marginRight: "0.3rem" }}>
+                                {ad.title} —
+                              </strong>
+                            )}
+                            <span lang="de" style={{ fontFamily: "var(--font-reading)" }}>
+                              {ad.body}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              </>
             )}
 
             <div className="row" style={{ gap: "0.5rem" }}>
@@ -423,13 +468,13 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                   {currentResult.isCorrect ? (
                     <>
                       <CheckCircle2 size={18} aria-hidden="true" />
-                      <span>Richtig! Correct answer: {currentResult.correctAnswer.toUpperCase()}</span>
+                      <span>{tx(`Doğru! Yanıt: ${currentResult.correctAnswer.toUpperCase()}`, `Richtig! Correct answer: ${currentResult.correctAnswer.toUpperCase()}`)}</span>
                     </>
                   ) : (
                     <>
                       <XCircle size={18} aria-hidden="true" />
                       <span>
-                        Falsch — Nicht ganz. Correct answer: {currentResult.correctAnswer.toUpperCase()}
+                        {tx(`Yanlış — Doğru yanıt: ${currentResult.correctAnswer.toUpperCase()}`, `Falsch — Nicht ganz. Correct answer: ${currentResult.correctAnswer.toUpperCase()}`)}
                       </span>
                     </>
                   )}
@@ -464,7 +509,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                       ) : (
                         <Sparkles size={14} />
                       )}
-                      Sprachmeister fragen ({modelLabel})
+                      {tx(`Asistana Sor (${modelLabel})`, `Sprachmeister fragen (${modelLabel})`)}
                     </button>
                   </div>
                 )}
@@ -472,13 +517,13 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                 {aiLoadingId === current.question.id && (
                   <div className="card-recessed stack-sm" style={{ borderColor: "var(--primary)", background: "color-mix(in srgb, var(--primary-soft) 55%, var(--bg-recessed))" }}>
                     <div className="row" style={{ gap: "0.4rem", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
-                      <Loader2 size={13} className="spin" /> Sprachmeister live…
+                      <Loader2 size={13} className="spin" /> {tx("Asistan yanıtlıyor…", "Sprachmeister live…")}
                     </div>
                     {aiStreamText ? (
                       <StreamingMarkdown text={aiStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {aiStreamPhase || "Thinking…"}
+                        {aiStreamPhase || tx("Düşünülüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>
@@ -531,11 +576,11 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
             onClick={() => setIndex((i) => Math.max(0, i - 1))}
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            Previous
+            {tx("Önceki", "Previous")}
           </button>
 
           <span className="mono" style={{ fontSize: "var(--text-xs)", color: "var(--ink-subtle)", fontWeight: 700 }}>
-            Score: {stats.correct} / {stats.answered}
+            {tx(`Puan: ${stats.correct} / ${stats.answered}`, `Score: ${stats.correct} / ${stats.answered}`)}
           </span>
 
           <button
@@ -544,7 +589,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
             onClick={handleNext}
             disabled={!currentResult}
           >
-            {index + 1 >= items.length ? "Finish Set" : "Next Question"}
+            {index + 1 >= items.length ? tx("Seti Bitir", "Finish Set") : tx("Sonraki Soru", "Next Question")}
             <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>

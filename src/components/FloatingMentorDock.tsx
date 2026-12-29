@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowDown,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   FileText,
@@ -11,15 +13,31 @@ import {
   Paperclip,
   RotateCcw,
   Send,
+  ShieldAlert,
   Sparkles,
   Square,
   X,
+  XCircle,
 } from "lucide-react";
-import type { ChatAttachment, MentorReply } from "../../shared/types.ts";
+import {
+  isConfirmTool,
+  stripAppActionBlocks,
+  type AgentToolCall,
+  type AgentToolResult,
+} from "../../shared/agent-tools.ts";
+import type { ChatAttachment, MentorReply, MentorToolCallItem } from "../../shared/types.ts";
 import { IS_STATIC_MODE, api, formatModelShortLabel } from "../lib/api.ts";
+import {
+  buildLiveAppSnapshot,
+  describeConfirmAction,
+  executeAgentTool,
+  getAgentToolLabel,
+  type AppAgentContext,
+} from "../lib/appAgent.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { createStreamScheduler, type StreamScheduler } from "../lib/streamScheduler.ts";
 import { cancelDialogClose, closeDialogAnimated, isPointerOutsideDialog } from "../lib/dialogMotion.ts";
+import { useI18n } from "../lib/i18n.tsx";
 import { useThemeStyle } from "../lib/themeStyle.tsx";
 import { StreamingMarkdown } from "./StreamingMarkdown.tsx";
 
@@ -27,7 +45,19 @@ interface FloatingMentorDockProps {
   activeModel?: string;
   aiOnline?: boolean | null;
   contextHint?: string;
+  agentContext: AppAgentContext;
   onOpenSettings?: () => void;
+}
+
+interface ActionChipEntry {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: "running" | "success" | "error" | "confirm_pending" | "cancelled";
+  summary?: string;
+  data?: unknown;
+  error?: string;
+  expanded?: boolean;
 }
 
 interface ChatMessage {
@@ -36,11 +66,24 @@ interface ChatMessage {
   text?: string;
   attachments?: ChatAttachment[];
   reply?: MentorReply;
+  actions?: ActionChipEntry[];
   streaming?: boolean;
   stopped?: boolean;
   phase?: string;
   model?: string;
   webEnabled?: boolean;
+}
+
+interface PendingConfirmBatch {
+  msgId: string;
+  pendingCalls: AgentToolCall[];
+  alreadyExecutedResults: AgentToolResult[];
+  transport: "gemini_native" | "app_action_fence";
+  nextGeminiContents?: Array<Record<string, unknown>>;
+  pendingModelContent?: Record<string, unknown>;
+  round: number;
+  baseHistory: Array<{ role: "user" | "assistant"; content: string }>;
+  attachments: ChatAttachment[];
 }
 
 interface FailedRequest {
@@ -49,37 +92,60 @@ interface FailedRequest {
 }
 
 const DEFAULT_LOCAL_MODEL = "gemini-helium-low";
+const DEFAULT_CLOUD_MODEL = "gemini-api:gemini-4-helium-medium";
+const MAX_AGENT_ROUNDS = 5;
 
 const LOCAL_MODELS: Array<{ id: string; label: string }> = [
   { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
   { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
   { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
-  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API Backup" },
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API" },
+];
+
+const CLOUD_MODELS: Array<{ id: string; label: string }> = [
+  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini 4 Helium (Medium)" },
+  { id: "gemini-api:gemini-3.8-flash", label: "Gemini 3.8 Flash" },
 ];
 
 const VALID_LOCAL_MODEL_IDS = new Set(LOCAL_MODELS.map((m) => m.id));
+const VALID_CLOUD_MODEL_IDS = new Set(CLOUD_MODELS.map((m) => m.id));
 
-function sanitizeLocalModel(value?: string | null): string {
+function sanitizeModel(value?: string | null): string {
+  if (IS_STATIC_MODE) {
+    return value && VALID_CLOUD_MODEL_IDS.has(value) ? value : DEFAULT_CLOUD_MODEL;
+  }
   return value && VALID_LOCAL_MODEL_IDS.has(value) ? value : DEFAULT_LOCAL_MODEL;
 }
 
-const QUICK_PROMPTS: readonly string[] = [
-  "obwohl vs. trotzdem?",
-  "Wechselpräpositionen-Trick + Tabelle",
-  "3 Redemittel für formelle Briefe",
-  "Aktuelle telc-B1-Prüfungsregeln recherchieren",
-];
-
 function sanitizeFileName(name: string): string {
   return String(name || "image.png").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "image.png";
+}
+
+function buildFunctionResponseTurn(
+  results: AgentToolResult[],
+): Record<string, unknown> {
+  return {
+    role: "user",
+    parts: results.map((r) => ({
+      functionResponse: {
+        name: r.name,
+        response: r.ok
+          ? { ok: true, summary: r.summary, data: r.data ?? null }
+          : { ok: false, summary: r.summary, error: r.error ?? "failed" },
+      },
+    })),
+  };
 }
 
 export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   activeModel,
   aiOnline,
   contextHint,
+  agentContext,
   onOpenSettings,
 }) => {
+  const { lang, isTr, tx } = useI18n();
+  const { isStandard } = useThemeStyle();
   const [open, setOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
   const [drawerClosing, setDrawerClosing] = useState(false);
@@ -90,7 +156,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [webEnabled, setWebEnabled] = useState(true);
   const [selectedModel, setSelectedModel] = useState(() =>
-    sanitizeLocalModel(localStorage.getItem("deutschdeck_mentor_model")),
+    sanitizeModel(
+      localStorage.getItem(IS_STATIC_MODE ? "deutschdeck_cloud_model" : "deutschdeck_mentor_model"),
+    ),
   );
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -99,6 +167,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [lastFailed, setLastFailed] = useState<FailedRequest | null>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmBatch | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -113,15 +182,34 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const activeMsgIdRef = useRef<string | null>(null);
   const schedulerRef = useRef<StreamScheduler | null>(null);
   const cancelledRef = useRef(false);
+  const geminiContentsRef = useRef<Array<Record<string, unknown>>>([]);
+  const agentContextRef = useRef(agentContext);
+  agentContextRef.current = agentContext;
 
-  const { isStandard } = useThemeStyle();
-  const effectiveModel = IS_STATIC_MODE
-    ? activeModel || selectedModel
-    : selectedModel || activeModel;
+  const modelChoices = IS_STATIC_MODE ? CLOUD_MODELS : LOCAL_MODELS;
+  const effectiveModel = sanitizeModel(selectedModel || activeModel);
   const modelLabel = formatModelShortLabel(effectiveModel);
-  const mentorName = isStandard ? "AI Tutor" : "Meister Gandor";
+  const mentorName = isStandard
+    ? tx("AI Tutor", "AI Tutor")
+    : "Meister Gandor";
+
+  const quickPrompts: readonly string[] = isTr
+    ? [
+        "Çalışma durumumu özetle",
+        "obwohl ve trotzdem farkı nedir?",
+        "Wechselpräpositionen konusunu aç",
+        "Koyu Tema'ya geç",
+      ]
+    : [
+        "Summarize my study status",
+        "obwohl vs. trotzdem?",
+        "Open Wechselpräpositionen cheat sheet",
+        "Switch to Dark mode",
+      ];
 
   const scrollStickRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollRef = useRef(false);
   const isNearBottom = useCallback(() => {
     const el = bodyRef.current;
     if (!el) return true;
@@ -133,10 +221,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     if (!el) return;
     scrollStickRef.current = true;
     setShowJumpToLatest(false);
+    programmaticScrollRef.current = true;
     if (smooth && typeof el.scrollTo === "function") {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     } else {
       el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
     }
   }, []);
 
@@ -185,32 +275,40 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     schedulerRef.current?.cancel();
   }, []);
 
-  const updateActiveMentorMessage = useCallback((updater: (msg: ChatMessage) => ChatMessage) => {
-    const targetId = activeMsgIdRef.current;
-    if (!targetId) return;
+  const updateMentorMessage = useCallback((targetId: string, updater: (msg: ChatMessage) => ChatMessage) => {
     setMessages((prev) => prev.map((m) => (m.id === targetId ? updater(m) : m)));
   }, []);
 
   const getScheduler = useCallback(() => {
     if (!schedulerRef.current) {
       schedulerRef.current = createStreamScheduler(() => {
-        const nextText = streamTextRef.current;
-        const stick = scrollStickRef.current && isNearBottom();
-        updateActiveMentorMessage((m) => (m.text === nextText ? m : { ...m, text: nextText }));
-        if (stick && bodyRef.current) {
-          bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
-        }
+        const targetId = activeMsgIdRef.current;
+        if (!targetId) return;
+        const nextText = stripAppActionBlocks(streamTextRef.current, true);
+        updateMentorMessage(targetId, (m) => (m.text === nextText ? m : { ...m, text: nextText }));
       }, 35);
     }
     return schedulerRef.current;
-  }, [isNearBottom, updateActiveMentorMessage]);
+  }, [updateMentorMessage]);
+
+  const lastMsg = messages[messages.length - 1];
+  const lastMsgTextLen = lastMsg?.text?.length ?? 0;
+  const lastMsgPhase = lastMsg?.phase ?? "";
+  const lastMsgStreaming = Boolean(lastMsg?.streaming);
+  const lastMsgActionsLen = lastMsg?.actions?.length ?? 0;
 
   useEffect(() => {
-    if (bodyRef.current && scrollStickRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    if (!open || !scrollStickRef.current) return;
+    const raf = requestAnimationFrame(() => {
+      const el = bodyRef.current;
+      if (!el || !scrollStickRef.current) return;
+      programmaticScrollRef.current = true;
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
       setShowJumpToLatest(false);
-    }
-  }, [messages.length, loading]);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, messages.length, lastMsgTextLen, lastMsgPhase, lastMsgStreaming, lastMsgActionsLen, loading, pendingConfirm]);
 
   useEffect(() => {
     if (drawerCloseTimerRef.current !== null) {
@@ -224,8 +322,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     }
     if (!drawerMounted) return;
     setDrawerClosing(true);
-    const delay =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 120 : 170;
+    const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 120 : 170;
     drawerCloseTimerRef.current = window.setTimeout(() => {
       drawerCloseTimerRef.current = null;
       setDrawerMounted(false);
@@ -263,12 +360,14 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       const added: ChatAttachment[] = [];
       for (const file of files) {
         if (file.size > 15 * 1024 * 1024) {
-          throw new Error(`${file.name} exceeds 15 MB limit.`);
+          throw new Error(
+            tx(`${file.name} 15 MB sınırını aşıyor.`, `${file.name} exceeds 15 MB limit.`),
+          );
         }
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const r = new FileReader();
           r.onload = () => resolve(String(r.result || ""));
-          r.onerror = () => reject(new Error(`Could not read ${file.name}`));
+          r.onerror = () => reject(new Error(tx(`${file.name} okunamadı`, `Could not read ${file.name}`)));
           r.readAsDataURL(file);
         });
         const meta = await api.uploadAiAttachment({
@@ -280,11 +379,11 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       }
       setAttachments((prev) => [...prev, ...added].slice(0, 6));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Upload failed.");
+      setErrorMsg(err instanceof Error ? err.message : tx("Yükleme başarısız.", "Upload failed."));
     } finally {
       setUploading(false);
     }
-  }, []);
+  }, [tx]);
 
   const handlePaste = useCallback(
     (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -308,6 +407,416 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     void api.cancelAiChat().catch(() => {});
   };
 
+  const buildHistory = useCallback((msgs: ChatMessage[]): Array<{ role: "user" | "assistant"; content: string }> => {
+    return msgs
+      .filter((m) => (m.text || m.reply?.markdown || m.reply?.answerDe)?.trim())
+      .slice(-14)
+      .map((m) => ({
+        role: m.role === "user" ? "user" : "assistant",
+        content: String(m.reply?.markdown || m.reply?.answerDe || m.text || "").slice(0, 2000),
+      }));
+  }, []);
+
+  const callSingleAgentTurn = async (params: {
+    question: string;
+    attachments: ChatAttachment[];
+    history: Array<{ role: "user" | "assistant"; content: string }>;
+    geminiContents?: Array<Record<string, unknown>>;
+    toolResults?: AgentToolResult[];
+    mentorMsgId: string;
+    scheduler: StreamScheduler;
+  }): Promise<{ reply: MentorReply; streamedToolCalls: MentorToolCallItem[]; streamedTransport?: "gemini_native" | "app_action_fence" }> => {
+    const snap = buildLiveAppSnapshot(agentContextRef.current) as unknown as Record<string, unknown>;
+    const bodyPayload = {
+      question: params.question,
+      conversationId,
+      context: contextHint,
+      model: effectiveModel,
+      webEnabled,
+      attachments: params.attachments,
+      lang,
+      appSnapshot: snap,
+      history: params.history,
+      geminiContents: params.geminiContents,
+      toolResults: params.toolResults,
+    };
+
+    const streamedToolCalls: MentorToolCallItem[] = [];
+    let streamedTransport: "gemini_native" | "app_action_fence" | undefined;
+
+    if (IS_STATIC_MODE) {
+      const reply = await api.askMentor(bodyPayload);
+      return { reply, streamedToolCalls, streamedTransport };
+    }
+
+    abortRef.current = new AbortController();
+    const res = await fetch("/api/ai/ask-mentor-stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bodyPayload),
+      signal: abortRef.current.signal,
+    });
+    if (!res.ok || !res.body?.getReader) {
+      const reply = await api.askMentor(bodyPayload);
+      return { reply, streamedToolCalls, streamedTransport };
+    }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder("utf-8");
+    let buf = "";
+    let reply: MentorReply | null = null;
+    let streamErr: Error | null = null;
+
+    const processSseChunk = (chunk: string) => {
+      let evt = "message";
+      const dataLines: string[] = [];
+      for (const line of chunk.split(/\r?\n/)) {
+        if (line.startsWith("event:")) evt = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let obj: Record<string, unknown>;
+      try {
+        obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (evt === "status") {
+        if (typeof obj.conversationId === "string" && obj.conversationId) {
+          setConversationId(obj.conversationId);
+        }
+        if (typeof obj.phase === "string" && obj.phase) {
+          const phase = obj.phase;
+          updateMentorMessage(params.mentorMsgId, (m) => (m.phase === phase ? m : { ...m, phase }));
+        }
+      } else if (evt === "tool_call") {
+        if (Array.isArray(obj.calls)) {
+          for (const c of obj.calls) {
+            if (c && typeof c === "object" && typeof (c as MentorToolCallItem).name === "string") {
+              streamedToolCalls.push(c as MentorToolCallItem);
+            }
+          }
+        }
+        if (obj.transport === "gemini_native" || obj.transport === "app_action_fence") {
+          streamedTransport = obj.transport;
+        }
+      } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
+        streamTextRef.current += obj.text;
+        params.scheduler.schedule();
+      } else if (evt === "done") {
+        params.scheduler.flush();
+        reply = obj as unknown as MentorReply;
+      } else if (evt === "error") {
+        params.scheduler.flush();
+        streamErr = new Error(
+          typeof obj.message === "string"
+            ? obj.message
+            : tx("Asistan isteği başarısız oldu.", "Mentor request failed."),
+        );
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let sep: number;
+      while ((sep = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        processSseChunk(chunk);
+      }
+    }
+    buf += dec.decode();
+    if (buf.trim()) processSseChunk(buf);
+    params.scheduler.flush();
+    if (streamErr) throw streamErr;
+    if (!reply) throw new Error(tx("Boş yanıt alındı.", "Empty mentor response."));
+    return { reply, streamedToolCalls, streamedTransport };
+  };
+
+  const runAgentLoop = async (opts: {
+    mentorMsgId: string;
+    initialQuestion: string;
+    attachments: ChatAttachment[];
+    baseHistory: Array<{ role: "user" | "assistant"; content: string }>;
+    startRound: number;
+    geminiContents?: Array<Record<string, unknown>>;
+    toolResults?: AgentToolResult[];
+    priorActions?: ActionChipEntry[];
+  }) => {
+    const scheduler = getScheduler();
+    let round = opts.startRound;
+    let nextQuestion = opts.initialQuestion;
+    let nextGeminiContents = opts.geminiContents;
+    let nextToolResults = opts.toolResults;
+    const accumulatedActions: ActionChipEntry[] = [...(opts.priorActions ?? [])];
+    const startedAt = performance.now();
+
+    while (round < MAX_AGENT_ROUNDS && !cancelledRef.current) {
+      streamTextRef.current = "";
+      scheduler.reset();
+      activeMsgIdRef.current = opts.mentorMsgId;
+
+      const phaseLabel =
+        round === 0
+          ? webEnabled && !IS_STATIC_MODE
+            ? tx("Hazırlanıyor ve düşünülüyor…", "Warming & thinking…")
+            : tx("Düşünülüyor…", "Thinking…")
+          : tx("Araç sonuçları değerlendiriliyor…", "Processing tool results…");
+
+      updateMentorMessage(opts.mentorMsgId, (m) => ({
+        ...m,
+        streaming: true,
+        phase: phaseLabel,
+      }));
+
+      const { reply, streamedToolCalls, streamedTransport } = await callSingleAgentTurn({
+        question: nextQuestion,
+        attachments: round === 0 ? opts.attachments : [],
+        history: opts.baseHistory,
+        geminiContents: nextGeminiContents,
+        toolResults: nextToolResults,
+        mentorMsgId: opts.mentorMsgId,
+        scheduler,
+      });
+
+      if (reply.conversationId) {
+        setConversationId(reply.conversationId);
+      }
+
+      const rawCalls: AgentToolCall[] =
+        reply.toolCalls && reply.toolCalls.length > 0
+          ? reply.toolCalls
+          : streamedToolCalls;
+      const transport: "gemini_native" | "app_action_fence" =
+        reply.transport ?? streamedTransport ?? (reply.pendingModelContent ? "gemini_native" : "app_action_fence");
+
+      const cleanProse = stripAppActionBlocks(
+        reply.markdown || reply.answerDe || streamTextRef.current,
+        false,
+      );
+
+      // Update geminiContents cache preserving exact verbatim candidate.content (thoughtSignature + thought!)
+      const turnBaseContents = reply.geminiContents ?? nextGeminiContents ?? [];
+      if (reply.pendingModelContent) {
+        geminiContentsRef.current = [...turnBaseContents, reply.pendingModelContent];
+      }
+
+      if (rawCalls.length === 0) {
+        updateMentorMessage(opts.mentorMsgId, (m) => ({
+          ...m,
+          text: cleanProse,
+          reply: { ...reply, markdown: cleanProse, answerDe: cleanProse },
+          actions: accumulatedActions,
+          streaming: false,
+          stopped: false,
+          phase: "",
+          model: reply.model,
+          webEnabled: reply.webEnabled,
+        }));
+        return;
+      }
+
+      // Split into safe vs confirm-gated calls
+      const safeCalls = rawCalls.filter((c) => !isConfirmTool(c.name));
+      const confirmCalls = rawCalls.filter((c) => isConfirmTool(c.name));
+
+      const executedResults: AgentToolResult[] = [];
+      for (const call of safeCalls) {
+        const chip: ActionChipEntry = {
+          id: call.id,
+          name: call.name,
+          args: call.args,
+          status: "running",
+        };
+        accumulatedActions.push(chip);
+        updateMentorMessage(opts.mentorMsgId, (m) => ({
+          ...m,
+          text: cleanProse || m.text,
+          actions: [...accumulatedActions],
+        }));
+
+        const res = await executeAgentTool(call, agentContextRef.current);
+        executedResults.push(res);
+        const idx = accumulatedActions.findIndex((a) => a.id === call.id);
+        if (idx >= 0) {
+          accumulatedActions[idx] = {
+            ...accumulatedActions[idx],
+            status: res.ok ? "success" : "error",
+            summary: res.summary,
+            data: res.data,
+            error: res.error,
+          };
+        }
+        updateMentorMessage(opts.mentorMsgId, (m) => ({
+          ...m,
+          text: cleanProse || m.text,
+          actions: [...accumulatedActions],
+        }));
+      }
+
+      // If any confirm-gated tool is requested, pause auto-execution & show inline Confirmation Card!
+      if (confirmCalls.length > 0) {
+        for (const call of confirmCalls) {
+          accumulatedActions.push({
+            id: call.id,
+            name: call.name,
+            args: call.args,
+            status: "confirm_pending",
+            summary: tx("Onayın bekleniyor", "Awaiting confirmation"),
+          });
+        }
+        updateMentorMessage(opts.mentorMsgId, (m) => ({
+          ...m,
+          text: cleanProse || tx("Bu işlemi çalıştırmadan önce onayını istiyorum.", "Please confirm before I run this action."),
+          reply: { ...reply, markdown: cleanProse, answerDe: cleanProse },
+          actions: [...accumulatedActions],
+          streaming: false,
+          phase: "",
+          model: reply.model,
+          webEnabled: reply.webEnabled,
+        }));
+        setPendingConfirm({
+          msgId: opts.mentorMsgId,
+          pendingCalls: confirmCalls,
+          alreadyExecutedResults: executedResults,
+          transport,
+          nextGeminiContents: turnBaseContents,
+          pendingModelContent: reply.pendingModelContent,
+          round: round + 1,
+          baseHistory: opts.baseHistory,
+          attachments: opts.attachments,
+        });
+        return;
+      }
+
+      // Advance next round with tool results (echoing EXACT candidate.content for Gemini native!)
+      round += 1;
+      if (transport === "gemini_native" && reply.pendingModelContent) {
+        nextGeminiContents = [
+          ...turnBaseContents,
+          reply.pendingModelContent,
+          buildFunctionResponseTurn(executedResults),
+        ];
+        geminiContentsRef.current = nextGeminiContents;
+      } else {
+        nextGeminiContents = undefined;
+      }
+      nextToolResults = executedResults;
+      nextQuestion =
+        lang === "tr"
+          ? "Araç sonuçlarını kısaca özetle ve gerekiyorsa bir sonraki adımı öner."
+          : "Summarize the tool results concisely and suggest the next step if helpful.";
+    }
+
+    updateMentorMessage(opts.mentorMsgId, (m) => ({
+      ...m,
+      streaming: false,
+      phase: "",
+      actions: [...accumulatedActions],
+      reply:
+        m.reply ?? {
+          answerDe: m.text || "",
+          answerEn: "",
+          quickExamples: [],
+          tipDe: "",
+          markdown: m.text || "",
+          conversationId: conversationId || "",
+          model: effectiveModel,
+          durationMs: Math.round(performance.now() - startedAt),
+          webEnabled,
+        },
+    }));
+  };
+
+  const handleConfirmDecision = async (approved: boolean) => {
+    if (!pendingConfirm || loading) return;
+    const batch = pendingConfirm;
+    setPendingConfirm(null);
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const results: AgentToolResult[] = [...batch.alreadyExecutedResults];
+      const msg = messages.find((m) => m.id === batch.msgId);
+      const nextActions: ActionChipEntry[] = [...(msg?.actions ?? [])];
+
+      for (const call of batch.pendingCalls) {
+        const idx = nextActions.findIndex((a) => a.id === call.id);
+        if (!approved) {
+          const cancelledResult: AgentToolResult = {
+            id: call.id,
+            name: call.name,
+            ok: false,
+            summary: tx("Kullanıcı tarafından iptal edildi", "Cancelled by user"),
+            error: "CANCELLED_BY_USER",
+          };
+          results.push(cancelledResult);
+          if (idx >= 0) {
+            nextActions[idx] = {
+              ...nextActions[idx],
+              status: "cancelled",
+              summary: cancelledResult.summary,
+            };
+          }
+          continue;
+        }
+
+        if (idx >= 0) {
+          nextActions[idx] = { ...nextActions[idx], status: "running" };
+          updateMentorMessage(batch.msgId, (m) => ({ ...m, actions: [...nextActions] }));
+        }
+        const res = await executeAgentTool(call, agentContextRef.current, { confirmed: true });
+        results.push(res);
+        if (idx >= 0) {
+          nextActions[idx] = {
+            ...nextActions[idx],
+            status: res.ok ? "success" : "error",
+            summary: res.summary,
+            data: res.data,
+            error: res.error,
+          };
+        }
+      }
+
+      updateMentorMessage(batch.msgId, (m) => ({ ...m, actions: [...nextActions] }));
+
+      let nextGeminiContents: Array<Record<string, unknown>> | undefined;
+      if (batch.transport === "gemini_native" && batch.pendingModelContent) {
+        nextGeminiContents = [
+          ...(batch.nextGeminiContents ?? []),
+          batch.pendingModelContent,
+          buildFunctionResponseTurn(results),
+        ];
+        geminiContentsRef.current = nextGeminiContents;
+      }
+
+      await runAgentLoop({
+        mentorMsgId: batch.msgId,
+        initialQuestion: approved
+          ? lang === "tr"
+            ? "Onaylanan işlem tamamlandı. Sonucu kullanıcıya kısaca özetle."
+            : "The confirmed action has finished. Briefly confirm the outcome to the learner."
+          : lang === "tr"
+            ? "Kullanıcı işlemi iptal etti. Kısa ve anlayışlı şekilde bilgi ver."
+            : "The learner cancelled the action. Acknowledge politely and concisely.",
+        attachments: [],
+        baseHistory: batch.baseHistory,
+        startRound: batch.round,
+        geminiContents: nextGeminiContents,
+        toolResults: results,
+        priorActions: nextActions,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : tx("İşlem başarısız oldu.", "Action failed."));
+    } finally {
+      activeMsgIdRef.current = null;
+      abortRef.current = null;
+      setLoading(false);
+    }
+  };
+
   const sendQuestion = async (questionText: string, overrideAttachments?: ChatAttachment[]) => {
     const q = questionText.trim();
     const currentAtts = overrideAttachments ?? attachments;
@@ -319,139 +828,48 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     }
     setErrorMsg(null);
     setLastFailed(null);
+    setPendingConfirm(null);
     cancelledRef.current = false;
     streamTextRef.current = "";
-    const scheduler = getScheduler();
-    scheduler.reset();
 
     const nowTs = Date.now();
+    const fallbackPrompt = tx(
+      "Eklenen dosyayı veya görseli B1 seviyesinde analiz et.",
+      "Analyze the attached file or image at a B1 level.",
+    );
     const userMsg: ChatMessage = {
       id: `u-${nowTs}`,
       role: "user",
-      text: q || "Analysiere die angehängte Datei / das Bild.",
+      text: q || fallbackPrompt,
       attachments: currentAtts,
     };
     const mentorMsgId = `m-${nowTs}`;
-    activeMsgIdRef.current = mentorMsgId;
-    const initialPhase = webEnabled && !IS_STATIC_MODE ? "Warming & thinking…" : "Thinking…";
     const mentorPlaceholder: ChatMessage = {
       id: mentorMsgId,
       role: "mentor",
       text: "",
+      actions: [],
       streaming: true,
-      phase: initialPhase,
-      model: effectiveModel || "local",
+      phase: webEnabled && !IS_STATIC_MODE ? tx("Hazırlanıyor…", "Warming & thinking…") : tx("Düşünülüyor…", "Thinking…"),
+      model: effectiveModel,
       webEnabled,
     };
 
+    const baseHistory = buildHistory([...messages, userMsg]);
     scrollStickRef.current = true;
     setShowJumpToLatest(false);
     setMessages((prev) => [...prev, userMsg, mentorPlaceholder]);
     setLoading(true);
     const startedAt = performance.now();
 
-    const bodyPayload = {
-      question: q || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.",
-      conversationId,
-      context: contextHint,
-      model: selectedModel || undefined,
-      webEnabled,
-      attachments: currentAtts,
-    };
-
     try {
-      let reply: MentorReply | null = null;
-      if (IS_STATIC_MODE) {
-        reply = await api.askMentor(bodyPayload);
-      } else {
-        abortRef.current = new AbortController();
-        const res = await fetch("/api/ai/ask-mentor-stream", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
-          signal: abortRef.current.signal,
-        });
-        if (!res.ok || !res.body?.getReader) {
-          reply = await api.askMentor(bodyPayload);
-        } else {
-          const reader = res.body.getReader();
-          const dec = new TextDecoder("utf-8");
-          let buf = "";
-          let streamErr: Error | null = null;
-
-          const processSseChunk = (chunk: string) => {
-            let evt = "message";
-            const dataLines: string[] = [];
-            for (const line of chunk.split(/\r?\n/)) {
-              if (line.startsWith("event:")) evt = line.slice(6).trim();
-              else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-            }
-            if (!dataLines.length) return;
-            let obj: Record<string, unknown>;
-            try {
-              obj = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
-            } catch {
-              return;
-            }
-            if (evt === "status") {
-              if (typeof obj.conversationId === "string" && obj.conversationId) {
-                setConversationId(obj.conversationId);
-              }
-              if (typeof obj.phase === "string" && obj.phase) {
-                const phase = obj.phase;
-                updateActiveMentorMessage((m) => (m.phase === phase ? m : { ...m, phase }));
-              }
-            } else if (evt === "delta" && typeof obj.text === "string" && obj.text) {
-              streamTextRef.current += obj.text;
-              scheduler.schedule();
-            } else if (evt === "done") {
-              scheduler.flush();
-              reply = obj as unknown as MentorReply;
-            } else if (evt === "error") {
-              scheduler.flush();
-              streamErr = new Error(typeof obj.message === "string" ? obj.message : "Mentor request failed.");
-            }
-          };
-
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buf += dec.decode(value, { stream: true });
-            let sep: number;
-            while ((sep = buf.indexOf("\n\n")) >= 0) {
-              const chunk = buf.slice(0, sep);
-              buf = buf.slice(sep + 2);
-              processSseChunk(chunk);
-            }
-          }
-          buf += dec.decode();
-          if (buf.trim()) processSseChunk(buf);
-          scheduler.flush();
-          if (streamErr) throw streamErr;
-        }
-      }
-      if (!reply) throw new Error("Empty mentor response.");
-      if (reply.conversationId) {
-        setConversationId(reply.conversationId);
-      }
-      const finalReply = reply;
-      // Update the same message ID in place so completed blocks stay mounted with zero flash
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === mentorMsgId
-            ? {
-                ...m,
-                text: finalReply.markdown || finalReply.answerDe || streamTextRef.current,
-                reply: finalReply,
-                streaming: false,
-                stopped: false,
-                phase: "",
-                model: finalReply.model,
-                webEnabled: finalReply.webEnabled,
-              }
-            : m,
-        ),
-      );
+      await runAgentLoop({
+        mentorMsgId,
+        initialQuestion: q || fallbackPrompt,
+        attachments: currentAtts,
+        baseHistory,
+        startRound: 0,
+      });
       if (scrollStickRef.current && bodyRef.current) {
         requestAnimationFrame(() => {
           if (bodyRef.current && scrollStickRef.current) {
@@ -460,34 +878,28 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         });
       }
     } catch (err) {
-      scheduler.flush();
+      getScheduler().flush();
       if (cancelledRef.current || (err instanceof Error && err.name === "AbortError")) {
-        const partial = streamTextRef.current.trim();
+        const partial = stripAppActionBlocks(streamTextRef.current, false);
         if (partial) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === mentorMsgId
-                ? {
-                    ...m,
-                    text: streamTextRef.current,
-                    streaming: false,
-                    stopped: true,
-                    phase: "",
-                    reply: {
-                      answerDe: partial,
-                      answerEn: "",
-                      quickExamples: [],
-                      tipDe: "",
-                      markdown: partial,
-                      conversationId: conversationId || "",
-                      model: effectiveModel || "local",
-                      durationMs: Math.round(performance.now() - startedAt),
-                      webEnabled,
-                    },
-                  }
-                : m,
-            ),
-          );
+          updateMentorMessage(mentorMsgId, (m) => ({
+            ...m,
+            text: partial,
+            streaming: false,
+            stopped: true,
+            phase: "",
+            reply: {
+              answerDe: partial,
+              answerEn: "",
+              quickExamples: [],
+              tipDe: "",
+              markdown: partial,
+              conversationId: conversationId || "",
+              model: effectiveModel,
+              durationMs: Math.round(performance.now() - startedAt),
+              webEnabled,
+            },
+          }));
         } else {
           setMessages((prev) => prev.filter((m) => m.id !== mentorMsgId));
         }
@@ -498,12 +910,18 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
           err instanceof Error
             ? err.message
             : IS_STATIC_MODE
-              ? `${mentorName} could not reach Cloud AI right now. Check Settings.`
-              : `${mentorName} could not reach local agy right now. Check Settings.`,
+              ? tx(
+                  `${mentorName} şu anda Bulut AI servisine bağlanamadı. Ayarlar'ı kontrol et.`,
+                  `${mentorName} could not reach Cloud AI right now. Check Settings.`,
+                )
+              : tx(
+                  `${mentorName} şu anda yerel agy servisine bağlanamadı. Ayarlar'ı kontrol et.`,
+                  `${mentorName} could not reach local agy right now. Check Settings.`,
+                ),
         );
       }
     } finally {
-      scheduler.cancel();
+      getScheduler().cancel();
       abortRef.current = null;
       activeMsgIdRef.current = null;
       streamTextRef.current = "";
@@ -521,11 +939,22 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     if (loading) stopQuestion();
     setMessages([]);
     setConversationId(undefined);
+    setPendingConfirm(null);
+    geminiContentsRef.current = [];
     setAttachments([]);
     setErrorMsg(null);
     setLastFailed(null);
     setShowJumpToLatest(false);
     warmEngine(true);
+  };
+
+  const toggleActionExpanded = (msgId: string, actionId: string) => {
+    updateMentorMessage(msgId, (m) => ({
+      ...m,
+      actions: (m.actions ?? []).map((a) =>
+        a.id === actionId ? { ...a, expanded: !a.expanded } : a,
+      ),
+    }));
   };
 
   return (
@@ -536,8 +965,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
           data-state={drawerClosing ? "closing" : "open"}
           aria-hidden={drawerClosing ? "true" : undefined}
           inert={drawerClosing || undefined}
-          style={{ width: "min(460px, 94vw)", position: "relative" }}
-          aria-label={`${mentorName} AI Chat`}
+          style={{ width: "min(470px, 94vw)", position: "relative" }}
+          aria-label={tx(`${mentorName} Uygulama İçi Ajan`, `${mentorName} In-App Agent`)}
           onDragOver={(e) => {
             if (!IS_STATIC_MODE) {
               e.preventDefault();
@@ -570,7 +999,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 fontSize: "0.85rem",
               }}
             >
-              Drop worksheet, screenshot, or PDF
+              {tx("Çalışma kâğıdı, ekran görüntüsü veya PDF bırak", "Drop worksheet, screenshot, or PDF")}
             </div>
           )}
 
@@ -593,7 +1022,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 </div>
               )}
               <div style={{ lineHeight: 1.2 }}>
-                <div style={{ fontWeight: 800, fontSize: "var(--text-sm)" }}>{mentorName}</div>
+                <div style={{ fontWeight: 800, fontSize: "var(--text-sm)" }}>
+                  {mentorName} · {tx("Ajan", "Agent")}
+                </div>
                 <div className="row" style={{ gap: "0.3rem", marginTop: 2 }}>
                   <span
                     className="ai-dot"
@@ -602,9 +1033,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   <span style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)", fontWeight: 700 }}>
                     {IS_STATIC_MODE
                       ? aiOnline === false
-                        ? "Cloud AI · Setup"
-                        : `Cloud AI · ${modelLabel}`
-                      : `${webEnabled ? "WEB + TOOLS" : "LOCAL"} · ${modelLabel}${conversationId ? " · MEM" : ""}`}
+                        ? tx("Bulut AI · Kurulum", "Cloud AI · Setup")
+                        : `${tx("BULUT", "CLOUD")} · ${modelLabel}`
+                      : `${webEnabled ? tx("WEB + ARAÇLAR", "WEB + TOOLS") : tx("YEREL", "LOCAL")} · ${modelLabel}${conversationId ? " · MEM" : ""}`}
                   </span>
                 </div>
               </div>
@@ -623,10 +1054,13 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     color: webEnabled ? "var(--success)" : undefined,
                   }}
                   onClick={() => setWebEnabled((v) => !v)}
-                  title="Toggle live web search, MCP tools & image generation"
+                  title={tx(
+                    "Canlı web araması, MCP araçları ve görsel üretimini aç/kapat",
+                    "Toggle live web search, MCP tools & image generation",
+                  )}
                 >
                   <Globe size={11} />
-                  {webEnabled ? "Web ON" : "Web OFF"}
+                  {webEnabled ? tx("Web Açık", "Web ON") : tx("Web Kapalı", "Web OFF")}
                 </button>
               )}
               {messages.length > 0 && (
@@ -635,8 +1069,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   className="btn btn-ghost btn-icon"
                   style={{ minHeight: 30, width: 30 }}
                   onClick={resetChat}
-                  title="New conversation"
-                  aria-label={`Start new conversation with ${mentorName}`}
+                  title={tx("Yeni sohbet", "New conversation")}
+                  aria-label={tx(`${mentorName} ile yeni sohbet başlat`, `Start new conversation with ${mentorName}`)}
                 >
                   <RotateCcw size={14} />
                 </button>
@@ -646,48 +1080,51 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 className="btn btn-ghost btn-icon"
                 style={{ minHeight: 30, width: 30 }}
                 onClick={() => setOpen(false)}
-                aria-label={`Close ${mentorName} drawer`}
+                aria-label={tx(`${mentorName} panelini kapat`, `Close ${mentorName} drawer`)}
               >
                 <X size={17} />
               </button>
             </div>
           </div>
 
-          {!IS_STATIC_MODE && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.45rem",
-                padding: "0.38rem 0.85rem",
-                borderBottom: "1px solid var(--border)",
-                background: "var(--surface-recessed, rgba(0,0,0,0.04))",
+          <div
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              padding: "0.38rem 0.85rem",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--surface-recessed, rgba(0,0,0,0.04))",
+            }}
+          >
+            <span
+              className="mono"
+              style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--ink-subtle)" }}
+            >
+              {tx("MODEL", "MODEL")}
+            </span>
+            <select
+              className="input mono"
+              aria-label={tx("AI modelini seç", "Select AI model")}
+              style={{ flex: 1, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
+              value={effectiveModel}
+              onChange={(e) => {
+                const next = sanitizeModel(e.target.value);
+                setSelectedModel(next);
+                localStorage.setItem(
+                  IS_STATIC_MODE ? "deutschdeck_cloud_model" : "deutschdeck_mentor_model",
+                  next,
+                );
               }}
             >
-              <span
-                className="mono"
-                style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--ink-subtle)" }}
-              >
-                MODEL
-              </span>
-              <select
-                className="input mono"
-                aria-label="Select AI model"
-                style={{ flex: 1, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
-                value={sanitizeLocalModel(selectedModel)}
-                onChange={(e) => {
-                  setSelectedModel(e.target.value);
-                  localStorage.setItem("deutschdeck_mentor_model", e.target.value);
-                }}
-              >
-                {LOCAL_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+              {modelChoices.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div
             ref={bodyRef}
@@ -695,31 +1132,37 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             role="log"
             aria-live="polite"
             onScroll={() => {
+              const el = bodyRef.current;
+              if (!el) return;
+              if (programmaticScrollRef.current) {
+                programmaticScrollRef.current = false;
+                lastScrollTopRef.current = el.scrollTop;
+                return;
+              }
               const near = isNearBottom();
-              scrollStickRef.current = near;
-              setShowJumpToLatest(!near && messages.length > 0);
+              if (near) {
+                scrollStickRef.current = true;
+                setShowJumpToLatest(false);
+              } else if (el.scrollTop < lastScrollTopRef.current - 3) {
+                scrollStickRef.current = false;
+                setShowJumpToLatest(messages.length > 0);
+              }
+              lastScrollTopRef.current = el.scrollTop;
             }}
           >
             {messages.length === 0 && (
               <div className="stack-sm">
                 <div className="mentor-msg-bot">
-                  <p lang="de" style={{ fontWeight: 600 }}>
-                    {isStandard
-                      ? "Hast du eine Frage zu Grammatik, Wortschatz oder der telc B1-Prüfung?"
-                      : "Hallo, Freund! Hast du eine Frage zu Grammatik, Wortschatz oder der telc B1-Prüfung?"}
+                  <p style={{ fontWeight: 600 }}>
+                    {tx(
+                      "Dilbilgisi sorabilir veya DeutschDeck'i doğrudan yönetebilirsin: sayfa aç, filtrele, deneme başlat, Almanca okut veya hata defterini incele.",
+                      "Ask German B1 questions or control DeutschDeck directly: navigate, filter, launch exams, speak German, or inspect your mistakes.",
+                    )}
                   </p>
-                  <p lang="en" style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                    {IS_STATIC_MODE ? (
-                      <>
-                        Ask me anything in English or German — powered by{" "}
-                        <strong>Cloud AI ({aiOnline === false ? "Setup AI" : modelLabel})</strong>.
-                      </>
-                    ) : (
-                      <>
-                        Full Antigravity tools enabled: <strong>live web search</strong>,{" "}
-                        <strong>image generation</strong>, and <strong>file/photo upload</strong>{" "}
-                        (worksheets, handwritten Briefe, screenshots).
-                      </>
+                  <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                    {tx(
+                      "Silme ve sıfırlama gibi riskli işlemler için her zaman satır içi onay kartı gösterilir.",
+                      "Destructive actions like deleting mistakes or resetting progress always require inline confirmation.",
                     )}
                   </p>
                 </div>
@@ -733,10 +1176,10 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                       textTransform: "uppercase",
                     }}
                   >
-                    Quick Questions
+                    {tx("Hızlı Komutlar", "Quick Prompts")}
                   </span>
                   <div className="row" style={{ gap: "0.35rem" }}>
-                    {QUICK_PROMPTS.map((chip) => (
+                    {quickPrompts.map((chip) => (
                       <button
                         key={chip}
                         type="button"
@@ -806,7 +1249,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   {m.streaming && (
                     <div className="row" style={{ justifyContent: "space-between", gap: "0.5rem" }}>
                       <span className="mono" style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--primary-ink, var(--primary))" }}>
-                        {mentorName} · {(elapsedMs / 1000).toFixed(1)}s
+                        {mentorName} · {(elapsedMs / 1000).toFixed(1)} {tx("sn", "s")}
                       </span>
                       {!IS_STATIC_MODE && (
                         <button
@@ -821,9 +1264,99 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                           }}
                           onClick={stopQuestion}
                         >
-                          <Square size={10} fill="currentColor" aria-hidden="true" /> Stop
+                          <Square size={10} fill="currentColor" aria-hidden="true" /> {tx("Durdur", "Stop")}
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {m.actions && m.actions.length > 0 && (
+                    <div className="stack-sm" style={{ gap: "0.35rem", marginBottom: m.text ? "0.35rem" : 0 }}>
+                      {m.actions.map((act) => {
+                        const label = getAgentToolLabel(act.name, lang);
+                        const hasDetails = Boolean(act.error || act.data || Object.keys(act.args || {}).length > 0);
+                        return (
+                          <div
+                            key={act.id}
+                            style={{
+                              borderRadius: "var(--radius-sm)",
+                              border: `1px solid ${
+                                act.status === "success"
+                                  ? "color-mix(in srgb, var(--success) 50%, transparent)"
+                                  : act.status === "error"
+                                    ? "color-mix(in srgb, var(--danger) 55%, transparent)"
+                                    : act.status === "confirm_pending"
+                                      ? "var(--accent-gold)"
+                                      : "var(--border-strong)"
+                              }`,
+                              background:
+                                act.status === "success"
+                                  ? "var(--success-soft)"
+                                  : act.status === "error"
+                                    ? "var(--danger-soft)"
+                                    : act.status === "confirm_pending"
+                                      ? "var(--accent-gold-soft)"
+                                      : "var(--bg-recessed)",
+                              padding: "0.36rem 0.55rem",
+                              fontSize: "0.73rem",
+                            }}
+                          >
+                            <div className="row" style={{ gap: "0.4rem", justifyContent: "space-between", flexWrap: "nowrap" }}>
+                              <div className="row" style={{ gap: "0.38rem", minWidth: 0, flex: 1 }}>
+                                {act.status === "running" && <Loader2 size={13} className="spin" aria-hidden="true" />}
+                                {act.status === "success" && <Check size={13} style={{ color: "var(--success)", flexShrink: 0 }} aria-hidden="true" />}
+                                {act.status === "error" && <XCircle size={13} style={{ color: "var(--danger)", flexShrink: 0 }} aria-hidden="true" />}
+                                {act.status === "confirm_pending" && <ShieldAlert size={13} style={{ color: "var(--accent-gold-ink)", flexShrink: 0 }} aria-hidden="true" />}
+                                {act.status === "cancelled" && <X size={13} style={{ color: "var(--ink-subtle)", flexShrink: 0 }} aria-hidden="true" />}
+                                <div style={{ minWidth: 0 }}>
+                                  <strong style={{ fontSize: "0.72rem" }}>{label}</strong>
+                                  {act.summary && (
+                                    <span style={{ display: "block", color: "var(--ink-muted)", fontSize: "0.69rem", lineHeight: 1.3 }}>
+                                      {act.summary}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              {hasDetails && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ minHeight: 20, padding: "0 0.25rem", fontSize: "0.66rem" }}
+                                  onClick={() => toggleActionExpanded(m.id, act.id)}
+                                  aria-expanded={Boolean(act.expanded)}
+                                >
+                                  {act.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                  {tx("Detay", "Details")}
+                                </button>
+                              )}
+                            </div>
+                            {act.expanded && (
+                              <pre
+                                className="mono"
+                                style={{
+                                  margin: "0.35rem 0 0",
+                                  padding: "0.4rem",
+                                  borderRadius: 4,
+                                  background: "rgba(0,0,0,0.08)",
+                                  fontSize: "0.64rem",
+                                  overflowX: "auto",
+                                  maxHeight: 150,
+                                }}
+                              >
+                                {JSON.stringify(
+                                  {
+                                    args: act.args,
+                                    ...(act.error ? { error: act.error } : {}),
+                                    ...(act.data !== undefined ? { data: act.data } : {}),
+                                  },
+                                  null,
+                                  2,
+                                )}
+                              </pre>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -831,79 +1364,68 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     <div className="row" style={{ gap: "0.45rem", color: "var(--ink-muted)" }}>
                       <Loader2 size={15} className="spin" aria-hidden="true" />
                       <span style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
-                        {m.phase ||
-                          (webEnabled && !IS_STATIC_MODE
-                            ? `Researching & thinking (${modelLabel})…`
-                            : `Thinking (${modelLabel})…`)}
+                        {m.phase || tx(`Düşünülüyor (${modelLabel})…`, `Thinking (${modelLabel})…`)}
                       </span>
                     </div>
                   ) : m.reply?.markdown || m.streaming || m.text ? (
                     <StreamingMarkdown
-                      text={m.reply?.markdown || m.text || ""}
+                      text={stripAppActionBlocks(m.reply?.markdown || m.text || "", Boolean(m.streaming))}
                       isStreaming={Boolean(m.streaming)}
                       onOpenImage={setLightbox}
                     />
-                  ) : m.reply ? (
-                    <>
-                      <p lang="de" style={{ lineHeight: 1.5 }}>
-                        {m.reply.answerDe}
-                      </p>
-                      {m.reply.answerEn && (
-                        <p
-                          lang="en"
-                          style={{
-                            fontSize: "var(--text-xs)",
-                            color: "var(--ink-muted)",
-                            lineHeight: 1.45,
-                          }}
-                        >
-                          {m.reply.answerEn}
-                        </p>
-                      )}
-                      {m.reply.quickExamples.length > 0 && (
-                        <div
-                          className="card-recessed stack-sm"
-                          style={{
-                            padding: "0.55rem 0.7rem",
-                            gap: "0.28rem",
-                            borderRadius: "var(--radius-sm)",
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: "0.6875rem",
-                              fontWeight: 800,
-                              textTransform: "uppercase",
-                              color: "var(--accent-gold-ink)",
-                            }}
-                          >
-                            Beispiele
-                          </span>
-                          {m.reply.quickExamples.map((ex, i) => (
-                            <div key={i} style={{ fontSize: "0.78rem", lineHeight: 1.38 }}>
-                              <strong lang="de">{ex.de}</strong>
-                              <span lang="en" style={{ color: "var(--ink-subtle)", display: "block" }}>
-                                {ex.en}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      {m.reply.tipDe && (
-                        <p
-                          lang="de"
-                          style={{
-                            fontSize: "0.78rem",
-                            fontStyle: "italic",
-                            color: "var(--primary)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          ★ Tipp: {m.reply.tipDe}
-                        </p>
-                      )}
-                    </>
                   ) : null}
+
+                  {pendingConfirm && pendingConfirm.msgId === m.id && (
+                    <div
+                      role="alertdialog"
+                      aria-label={tx("Onay gerekiyor", "Confirmation required")}
+                      style={{
+                        marginTop: "0.45rem",
+                        padding: "0.65rem 0.75rem",
+                        borderRadius: "var(--radius-md)",
+                        border: "1.5px solid var(--danger)",
+                        background: "var(--danger-soft)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.45rem",
+                      }}
+                    >
+                      {pendingConfirm.pendingCalls.map((call) => {
+                        const info = describeConfirmAction(call, lang);
+                        return (
+                          <div key={call.id}>
+                            <div className="row" style={{ gap: "0.35rem", color: "var(--danger)", fontWeight: 800, fontSize: "0.78rem" }}>
+                              <ShieldAlert size={15} aria-hidden="true" />
+                              <span>{info.title}</span>
+                            </div>
+                            <p style={{ margin: "0.2rem 0 0", fontSize: "0.73rem", color: "var(--ink)" }}>
+                              {info.body}
+                            </p>
+                          </div>
+                        );
+                      })}
+                      <div className="row" style={{ gap: "0.45rem" }}>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={loading}
+                          onClick={() => void handleConfirmDecision(true)}
+                        >
+                          <Check size={13} aria-hidden="true" />
+                          {tx("Onayla", "Confirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={loading}
+                          onClick={() => void handleConfirmDecision(false)}
+                        >
+                          <X size={13} aria-hidden="true" />
+                          {tx("İptal", "Cancel")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {m.reply?.sources && m.reply.sources.length > 0 && (
                     <div
@@ -963,7 +1485,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                             className="badge mono"
                             style={{ fontSize: "0.6875rem", padding: "0.1rem 0.35rem", color: "var(--danger)" }}
                           >
-                            STOPPED
+                            {tx("DURDURULDU", "STOPPED")}
                           </span>
                         )}
                         <span
@@ -971,19 +1493,22 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                           style={{ fontSize: "0.6875rem", color: "var(--ink-subtle)" }}
                           title={
                             m.reply.firstTokenMs
-                              ? `First token: ${(m.reply.firstTokenMs / 1000).toFixed(1)}s`
+                              ? tx(
+                                  `İlk yanıt: ${(m.reply.firstTokenMs / 1000).toFixed(1)} sn`,
+                                  `First token: ${(m.reply.firstTokenMs / 1000).toFixed(1)}s`,
+                                )
                               : undefined
                           }
                         >
-                          {(m.reply.durationMs / 1000).toFixed(1)}s
+                          {(m.reply.durationMs / 1000).toFixed(1)} {tx("sn", "s")}
                         </span>
                       </div>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
                         style={{ width: 24, minHeight: 24 }}
-                        title="Copy answer"
-                        aria-label="Copy answer"
+                        title={tx("Yanıtı kopyala", "Copy answer")}
+                        aria-label={tx("Yanıtı kopyala", "Copy answer")}
                         onClick={() => {
                           navigator.clipboard
                             ?.writeText(m.reply?.markdown || m.reply?.answerDe || m.text || "")
@@ -1028,7 +1553,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                       disabled={loading}
                     >
                       <RotateCcw size={12} aria-hidden="true" />
-                      Retry
+                      {tx("Tekrar Dene", "Retry")}
                     </button>
                   )}
                   {onOpenSettings && (
@@ -1040,7 +1565,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                         onOpenSettings();
                       }}
                     >
-                      {IS_STATIC_MODE ? "Open Cloud AI Settings" : "Open Local agy Settings"}
+                      {IS_STATIC_MODE
+                        ? tx("Bulut AI Ayarlarını Aç", "Open Cloud AI Settings")
+                        : tx("Yerel agy Ayarlarını Aç", "Open Local agy Settings")}
                     </button>
                   )}
                 </div>
@@ -1052,13 +1579,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 type="button"
                 className="mentor-scroll-anchor"
                 onClick={() => scrollToBottom(true)}
-                aria-label="Scroll to latest message"
+                aria-label={tx("En son mesaja in", "Scroll to latest message")}
               >
                 <ArrowDown size={12} aria-hidden="true" />
-                {loading ? "Streaming…" : "Latest"}
+                {loading ? tx("Akıyor…", "Streaming…") : tx("En Son", "Latest")}
               </button>
             )}
-
           </div>
 
           <form
@@ -1093,7 +1619,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     </span>
                     <button
                       type="button"
-                      aria-label={`Remove attachment ${att.name}`}
+                      aria-label={tx(`${att.name} ekini kaldır`, `Remove attachment ${att.name}`)}
                       style={{ background: "none", border: "none", color: "var(--ink)", cursor: "pointer", padding: "0 2px", fontSize: "0.95rem", lineHeight: 1 }}
                       onClick={() => setAttachments((p) => p.filter((x) => x.id !== att.id))}
                     >
@@ -1124,8 +1650,11 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     style={{ width: 38, minHeight: 38 }}
                     disabled={loading || uploading}
                     onClick={() => fileRef.current?.click()}
-                    aria-label="Attach file or image"
-                    title="Attach worksheet, photo, handwritten Brief, PDF, or audio (or Ctrl+V)"
+                    aria-label={tx("Dosya veya görsel ekle", "Attach file or image")}
+                    title={tx(
+                      "Çalışma kâğıdı, fotoğraf, el yazısı mektup, PDF veya ses ekle (ya da Ctrl+V)",
+                      "Attach worksheet, photo, handwritten Brief, PDF, or audio (or Ctrl+V)",
+                    )}
                   >
                     <Paperclip size={15} />
                   </button>
@@ -1149,18 +1678,16 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                 disabled={loading}
                 placeholder={
                   uploading
-                    ? "Uploading…"
-                    : isStandard
-                      ? "Ask a German B1 question…"
-                      : "Frag Meister Gandor…"
+                    ? tx("Yükleniyor…", "Uploading…")
+                    : tx("Soru sor veya komut ver…", "Ask a question or run an action…")
                 }
-                aria-label={`Ask ${mentorName} a German B1 question`}
+                aria-label={tx(`${mentorName}'a soru sor veya komut ver`, `Ask ${mentorName} a question or command`)}
               />
               <button
                 type="submit"
                 className="btn btn-primary btn-icon"
                 disabled={loading || uploading || (!input.trim() && attachments.length === 0)}
-                aria-label="Send question"
+                aria-label={tx("Gönder", "Send")}
               >
                 <Send size={16} />
               </button>
@@ -1206,11 +1733,11 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                   className="mono"
                   style={{ fontSize: "0.72rem", color: "#f59e0b", display: "inline-flex", alignItems: "center", gap: 3 }}
                 >
-                  <Download size={12} /> Save
+                  <Download size={12} /> {tx("Kaydet", "Save")}
                 </a>
                 <button
                   type="button"
-                  aria-label="Close image preview"
+                  aria-label={tx("Görsel önizlemeyi kapat", "Close image preview")}
                   onClick={() => setLightbox(null)}
                   style={{ background: "none", border: "1px solid rgba(244,241,234,0.22)", borderRadius: 6, color: "#f4f1ea", cursor: "pointer", minWidth: 32, minHeight: 32, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                 >
@@ -1230,10 +1757,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         aria-expanded={open}
         aria-label={
           open
-            ? `Close ${mentorName}`
-            : IS_STATIC_MODE
-              ? `Ask ${mentorName} (Cloud AI · ${aiOnline === false ? "Setup AI" : modelLabel})`
-              : `Ask ${mentorName} (${modelLabel})`
+            ? tx(`${mentorName}'ı kapat`, `Close ${mentorName}`)
+            : tx(`AI Tutor'a Sor (${modelLabel})`, `Ask ${mentorName} (${modelLabel})`)
         }
       >
         {isStandard ? (
@@ -1265,8 +1790,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             }
           >
             {isStandard
-              ? `ASK AI · ${IS_STATIC_MODE && aiOnline === false ? "SETUP" : modelLabel}`
-              : `Meister · ${IS_STATIC_MODE && aiOnline === false ? "Setup AI" : modelLabel}`}
+              ? `${tx("AI TUTOR'A SOR", "ASK AI")} · ${IS_STATIC_MODE && aiOnline === false ? tx("KURULUM", "SETUP") : modelLabel}`
+              : `Meister · ${IS_STATIC_MODE && aiOnline === false ? tx("Kurulum", "Setup AI") : modelLabel}`}
           </span>
           <span
             style={{
@@ -1276,7 +1801,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               fontWeight: 700,
             }}
           >
-            {IS_STATIC_MODE ? "Grammar & exam Q&A" : "Web · Upload · Images"}
+            {IS_STATIC_MODE
+              ? tx("Ajan · Soru ve Komut", "Agent · Q&A & Actions")
+              : tx("Ajan · Web · Dosya · Görsel", "Agent · Web · Upload · Images")}
           </span>
         </span>
       </button>

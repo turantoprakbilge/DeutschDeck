@@ -7,15 +7,34 @@
   flex-direction: column;
 }
 
-.app-header {
+.app-topbar-shell {
   position: sticky;
   top: 0;
   z-index: 40;
-  min-height: var(--header-height);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-topbar-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 2px solid var(--border);
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.08);
+}
+
+.app-header {
+  position: relative;
+  z-index: 1;
+  min-height: var(--header-height);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .app-header-inner {
@@ -28,6 +47,68 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+@media (min-width: 961px) {
+  .app-topbar-shell {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: calc(var(--header-height) + var(--inset-top));
+    padding: var(--inset-top) var(--page-gutter) 0;
+  }
+
+  .app-header,
+  .app-header-inner {
+    display: contents;
+  }
+
+  .brand-button {
+    position: relative;
+    z-index: 1;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .primary-nav {
+    position: relative;
+    z-index: 1;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    max-width: 100%;
+  }
+
+  .header-actions {
+    position: relative;
+    z-index: 1;
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1599px) {
+  .app-topbar-shell {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.35rem;
+    padding: calc(var(--inset-top) + 0.45rem) var(--page-gutter) 0.45rem;
+    min-height: 0;
+  }
+
+  .header-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .primary-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
 }
 
 .brand-button {
@@ -1227,7 +1308,7 @@ select.input {
 
 .mentor-drawer {
   width: min(410px, calc(100vw - 28px));
-  max-height: min(610px, calc(100dvh - 115px));
+  max-height: min(680px, calc(100dvh - 108px));
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-xl);
@@ -1238,6 +1319,7 @@ select.input {
 }
 
 .mentor-drawer-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1248,17 +1330,27 @@ select.input {
 }
 
 .mentor-drawer-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 0.9rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
+.mentor-drawer-body > * {
+  flex-shrink: 0;
+}
+
 .mentor-drawer-footer {
+  flex-shrink: 0;
   padding: 0.75rem 0.9rem;
   background: var(--bg-elevated);
   border-top: 2px solid var(--border);
@@ -1268,6 +1360,7 @@ select.input {
 }
 
 .mentor-msg-user {
+  flex-shrink: 0;
   align-self: flex-end;
   max-width: 88%;
   min-width: 0;
@@ -1281,10 +1374,12 @@ select.input {
 }
 
 .mentor-msg-bot {
+  flex-shrink: 0;
   align-self: flex-start;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   overflow-wrap: anywhere;
   padding: 0.75rem 0.9rem;
   border-radius: var(--radius-lg);
@@ -1551,9 +1646,9 @@ details.scriptorium-details[open] > summary {
 
 .exam-sticky-bar {
   position: sticky;
-  top: var(--header-height);
-  z-index: 30;
-  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  top: calc(var(--header-height) + var(--inset-top) + 4px);
+  z-index: 35;
+  background: var(--bg-surface);
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: var(--space-3) var(--space-4);
@@ -1562,7 +1657,7 @@ details.scriptorium-details[open] > summary {
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
 }
 
 .exam-timer {
@@ -1587,10 +1682,11 @@ details.scriptorium-details[open] > summary {
 
 .antwortbogen-panel {
   position: sticky;
-  top: calc(var(--header-height) + 84px);
-  max-height: calc(100vh - var(--header-height) - 104px);
+  top: calc(var(--header-height) + 84px + var(--inset-top));
+  max-height: calc(100vh - var(--header-height) - 180px - var(--inset-top) - var(--inset-bottom));
   overflow-y: auto;
   scrollbar-width: thin;
+  padding-bottom: 0.9rem;
 }
 
 .answer-grid {
@@ -1782,6 +1878,7 @@ details.scriptorium-details[open] > summary {
 
 /* Dialog layout helpers */
 .dialog-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1792,15 +1889,23 @@ details.scriptorium-details[open] > summary {
 }
 
 .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: var(--space-6);
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
 }
 
+.dialog-body > * {
+  flex-shrink: 0;
+}
+
 .dialog-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1869,8 +1974,10 @@ details.scriptorium-details[open] > summary {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-height: 0;
   max-height: 430px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   padding: var(--space-3);
   border-radius: var(--radius-lg);
@@ -1879,6 +1986,7 @@ details.scriptorium-details[open] > summary {
 }
 
 .turn-bubble {
+  flex-shrink: 0;
   max-width: 84%;
   padding: 0.75rem 1rem;
   border-radius: var(--radius-lg);
@@ -2187,14 +2295,13 @@ details.scriptorium-details[open] > summary {
   }
 
   .app-header-inner {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     padding: var(--space-2) var(--page-gutter);
   }
 
   .primary-nav {
-    order: 3;
     width: 100%;
-    padding-bottom: 2px;
+    padding: 0 var(--page-gutter) 6px;
   }
 }
 
@@ -2308,10 +2415,19 @@ details.scriptorium-details[open] > summary {
 }
 
 /* Header & Masthead */
-:root[data-style="standard"] .app-header {
+:root[data-style="standard"] .app-topbar-shell::before {
   background: var(--bg-surface);
   backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1.5px solid var(--border-strong);
+  box-shadow: none;
+}
+
+:root[data-style="standard"] .app-header {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: none;
   box-shadow: none;
 }
 
@@ -2499,18 +2615,18 @@ details.scriptorium-details[open] > summary {
   box-shadow: var(--shadow-lg);
 }
 
-/* Hairline-divided KPI metric strip (avoids nested cards inside cards) */
+/* Hairline-divided KPI metric strip (4-col science telemetry) */
 .dd-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--bg-recessed) 62%, transparent);
   overflow: hidden;
 }
 
 .dd-kpi-cell {
-  padding: 0.78rem 0.95rem;
+  padding: 0.72rem 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.16rem;
@@ -2522,19 +2638,92 @@ details.scriptorium-details[open] > summary {
   border-right: 0;
 }
 
-@media (max-width: 560px) {
+.dd-kpi-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.dd-kpi-value {
+  font-weight: 800;
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+
+.dd-kpi-sub {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  line-height: 1.25;
+}
+
+.dd-roi-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--bg-elevated));
+}
+
+.dd-roi-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.dd-roi-title {
+  font-size: var(--text-sm);
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.dd-roi-reason {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  line-height: 1.3;
+}
+
+@media (max-width: 900px) {
+  .dd-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dd-kpi-cell {
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .dd-kpi-cell:nth-child(2n) {
+    border-right: 0;
+  }
+  .dd-kpi-cell:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}
+
+@media (max-width: 480px) {
   .dd-kpi-strip {
     grid-template-columns: 1fr;
   }
   .dd-kpi-cell {
     border-right: 0;
     border-bottom: 1px solid var(--border-hairline);
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
-    justify-content: space-between;
+    gap: 0.12rem 0.5rem;
   }
   .dd-kpi-cell:last-child {
     border-bottom: 0;
+  }
+  .dd-kpi-sub {
+    grid-column: 1 / -1;
+  }
+  .dd-roi-banner {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 
@@ -2998,7 +3187,8 @@ details.scriptorium-details[open] > summary {
   gap: 0.5rem;
 }
 .dd-skill-detail-k { font-size: 0.6875rem; color: var(--ink-subtle); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-.dd-skill-detail-v { font-size: 0.92rem; font-weight: 800; color: var(--ink); }
+.dd-skill-detail-v { font-size: 0.88rem; font-weight: 800; color: var(--ink); }
+.dd-skill-detail-sub { font-size: 0.7rem; color: var(--ink-muted); margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; }
 .dd-skill-pills {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -3019,11 +3209,15 @@ details.scriptorium-details[open] > summary {
   cursor: pointer;
   transition: transform var(--dur-fast), border-color var(--dur-fast), background-color var(--dur-fast);
 }
+.dd-skill-pill.is-untested {
+  opacity: 0.68;
+}
 .dd-skill-pill:hover { border-color: var(--primary); color: var(--ink); }
 .dd-skill-pill.is-active {
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--ink);
+  opacity: 1;
 }
 
 /* 3D Flip Quick-Spark Card */

@@ -48,6 +48,15 @@
   interpolate-size: allow-keywords;
 }
 
+@media (min-width: 961px) and (max-width: 1599px) {
+  :root {
+    --header-height: 112px;
+  }
+  :root[data-style="standard"] {
+    --header-height: 106px;
+  }
+}
+
 /* Light Mode — Rivendell · Elfen */
 :root,
 :root[data-theme="parchment"] {

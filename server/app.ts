@@ -23,6 +23,12 @@ import {
   getQuestionContext,
 } from "../data/bank/index.ts";
 import {
+  buildAppActionCatalogPrompt,
+  buildAppSnapshotPrompt,
+  scrubAgentSecrets,
+  type AppStateSnapshot,
+} from "../shared/agent-tools.ts";
+import {
   EXAM_DURATIONS,
   GRAMMAR_TAG_LABELS,
   OBJECTIVE_SUBTESTS,
@@ -34,6 +40,10 @@ import {
   scoreObjectiveSubtest,
   scoreWritingGrades,
 } from "../shared/telcScoring.ts";
+import {
+  computeReadinessReport,
+  readinessToMasteryBySubtest,
+} from "../shared/readiness.ts";
 import type {
   AudioClip,
   BaseQuestion,
@@ -89,6 +99,7 @@ import {
   insertGeneratedSet,
   insertQuestionAttempt,
   insertWritingSubmission,
+  listAttemptsForReadiness,
   listExamSessions,
   listGeneratedSets,
   listMistakes,
@@ -126,6 +137,12 @@ import {
 } from "./services/agy.ts";
 import { generateFollowupSet } from "./services/followup.ts";
 import {
+  type QuotaConfigPatch,
+  getQuotaSnapshotLive,
+  resetQuotaUsageLive,
+  updateQuotaConfigLive,
+} from "./services/quota.ts";
+import {
   applySm2Correct,
   applySm2Wrong,
   buildDailyQuestItems,
@@ -150,6 +167,25 @@ const ALL_SUBTESTS: readonly SubtestId[] = [
   "schreiben",
   "sprechen",
 ];
+
+const BANK_TOTALS_BY_SUBTEST: Record<SubtestId, number> = (() => {
+  const totals: Record<SubtestId, number> = {
+    lesen_t1: 0,
+    lesen_t2: 0,
+    lesen_t3: 0,
+    sprachbausteine_t1: 0,
+    sprachbausteine_t2: 0,
+    hoeren_t1: 0,
+    hoeren_t2: 0,
+    hoeren_t3: 0,
+    schreiben: ALL_WRITING_PROMPTS.length,
+    sprechen: ALL_SPEAKING_SCENARIOS.length,
+  };
+  for (const q of ALL_QUESTIONS) {
+    totals[q.subtest] += 1;
+  }
+  return totals;
+})();
 
 const VALID_GRAMMAR_TAGS = new Set<string>(Object.keys(GRAMMAR_TAG_LABELS));
 
@@ -525,11 +561,36 @@ const ProfilePatchSchema = z.object({
 });
 
 const AskMentorSchema = z.object({
-  question: z.string().max(2500).default(""),
+  question: z.string().max(4000).default(""),
   conversationId: z.string().max(120).optional(),
   context: z.string().max(3000).optional(),
   model: z.string().max(80).optional(),
   webEnabled: z.boolean().optional(),
+  lang: z.enum(["tr", "en"]).optional(),
+  appSnapshot: z.record(z.string(), z.unknown()).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(6000),
+      }),
+    )
+    .max(24)
+    .optional(),
+  geminiContents: z.array(z.record(z.string(), z.unknown())).max(32).optional(),
+  toolResults: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        ok: z.boolean(),
+        summary: z.string(),
+        data: z.unknown().optional(),
+        error: z.string().optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
   attachments: z
     .array(
       z.object({
@@ -706,7 +767,7 @@ export function createApp(options?: { dbPath?: string }): {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, X-Deck-Vault-Token");
     }
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -1058,6 +1119,91 @@ function createCompressionMiddleware(): express.RequestHandler {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // Live 8-App Cloud-Synced Gemini API Quota & Credits
+  // -------------------------------------------------------------------------
+
+  const extractVaultTokenHeader = (req: Request): string => {
+    const raw = req.headers["x-deck-vault-token"];
+    if (typeof raw === "string") return raw.trim();
+    if (Array.isArray(raw) && typeof raw[0] === "string") return raw[0].trim();
+    return "";
+  };
+
+  const QuotaConfigSchema = z
+    .object({
+      tier: z.string().max(32).optional(),
+      tierSetting: z.string().max(32).optional(),
+      creditPlan: z.string().max(40).optional(),
+      creditBudgetUsd: z.union([z.number(), z.string()]).optional(),
+      manualSpentOffsetUsd: z.union([z.number(), z.string()]).optional(),
+      observedRemainingUsd: z.union([z.number(), z.string(), z.null()]).optional(),
+      rpmLimit: z.union([z.number(), z.string()]).optional(),
+      tpmLimit: z.union([z.number(), z.string()]).optional(),
+      rpdLimit: z.union([z.number(), z.string()]).optional(),
+      groundingRpdLimit: z.union([z.number(), z.string()]).optional(),
+      customLimits: z
+        .object({
+          rpm: z.number().positive().optional(),
+          tpm: z.number().positive().optional(),
+          rpd: z.number().positive().optional(),
+          groundingRpd: z.number().positive().optional(),
+        })
+        .partial()
+        .optional(),
+      limits: z
+        .object({
+          rpm: z.number().positive().optional(),
+          tpm: z.number().positive().optional(),
+          rpd: z.number().positive().optional(),
+          groundingRpd: z.number().positive().optional(),
+        })
+        .partial()
+        .optional(),
+    })
+    .passthrough();
+
+  const QuotaResetSchema = z
+    .object({
+      includeConfig: z.boolean().optional(),
+      includeManualOffset: z.boolean().optional(),
+    })
+    .optional();
+
+  app.get("/api/quota", async (req, res, next) => {
+    try {
+      const vaultToken = extractVaultTokenHeader(req);
+      const refreshRaw = queryStr(req.query.refresh);
+      const refresh = refreshRaw === "1" || refreshRaw === "true";
+      const snapshot = await getQuotaSnapshotLive({ vaultToken, refresh });
+      res.json(snapshot);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/quota/config", async (req, res, next) => {
+    try {
+      const vaultToken = extractVaultTokenHeader(req);
+      const patch = QuotaConfigSchema.parse(req.body ?? {}) as QuotaConfigPatch;
+      const snapshot = await updateQuotaConfigLive(patch, { vaultToken });
+      res.json(snapshot);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/quota/reset", async (req, res, next) => {
+    try {
+      const vaultToken = extractVaultTokenHeader(req);
+      const body = QuotaResetSchema.parse(req.body ?? {}) ?? {};
+      const snapshot = await resetQuotaUsageLive(body, { vaultToken });
+      res.json(snapshot);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   const initSse = (res: Response) => {
     res.socket?.setNoDelay?.(true);
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -1363,6 +1509,20 @@ function createCompressionMiddleware(): express.RequestHandler {
     const questState = getOrCreateDailyQuestState(db, today);
     const daysUntilExam = profile.examDate ? Math.max(0, diffDaysIso(today, profile.examDate)) : null;
 
+    const readiness = computeReadinessReport({
+      attempts: listAttemptsForReadiness(db),
+      mistakes,
+      examSessions: sessions,
+      writingSubmissions: listWritingSubmissions(db),
+      speakingSessions: listSpeakingSessions(db),
+      recentActivity,
+      bankTotalsBySubtest: BANK_TOTALS_BY_SUBTEST,
+      totalMockExams: MOCK_EXAMS.length,
+      examDate: profile.examDate,
+      dailyGoalMinutes: profile.dailyGoalMinutes,
+      today,
+    });
+
     const formatPublicSettings = (s: ReturnType<typeof getAppSettings>) => ({
       agyModel: s.agyModel,
       edgeVoiceTier: s.edgeVoiceTier as EdgeVoiceTier,
@@ -1393,11 +1553,12 @@ function createCompressionMiddleware(): express.RequestHandler {
       activeMistakeCount,
       dueReviewCount,
       completedMockExams,
-      masteryBySubtest: buildMasteryBySubtest(db),
+      masteryBySubtest: readinessToMasteryBySubtest(readiness),
       weakestGrammarTags: computeWeakGrammarTags(mistakes).slice(0, 8),
       recentActivity,
       dailyQuests: buildDailyQuestCardItems(questState, dueReviewCount, profile),
       latestResult: latestWithResult?.telcResult ?? null,
+      readiness,
       settings: formatPublicSettings(settings),
     };
     res.json(summary);
@@ -2399,6 +2560,12 @@ function createCompressionMiddleware(): express.RequestHandler {
       }
       const forceCloud = Boolean(process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim());
       const effectiveModel = forceCloud ? API_MODEL_ID : model;
+      const uiLang: "tr" | "en" = body.lang === "tr" ? "tr" : "en";
+      const snapshotBlock = buildAppSnapshotPrompt(body.appSnapshot as Partial<AppStateSnapshot> | undefined);
+      const langDirective =
+        uiLang === "tr"
+          ? "ACTIVE UI LANGUAGE: Turkish (tr). Respond and describe actions in natural native Turkish ('sen' register, proper Turkish diacritics ç/ğ/ı/İ/ö/ş/ü, never 'Karanlık Mod', use 'Koyu Tema'/'Açık Tema', 've'/'/' instead of '&', %42/dk/sn formatting). Keep authentic German study examples/sentences strictly in German."
+          : "ACTIVE UI LANGUAGE: English (en). Respond and describe actions cleanly in English. Keep authentic German study examples/sentences strictly in German.";
       const contextBlock = body.context?.trim()
         ? `\nContext: ${body.context.trim().slice(0, 1000)}\n`
         : "";
@@ -2407,21 +2574,42 @@ function createCompressionMiddleware(): express.RequestHandler {
             .map((a) => `- ${a.name || a.filename} (${a.mimeType || "file"}): ${getSafeMediaPath(a.filename)}`)
             .join("\n")}\n`
         : "";
+      const toolResultsBlock =
+        body.toolResults && body.toolResults.length > 0
+          ? `\n[TOOL_RESULTS]\n${scrubAgentSecrets(JSON.stringify(body.toolResults, null, 2))}\n[/TOOL_RESULTS]\n`
+          : "";
       const mediaDir = ensureChatMediaDir();
-      const q = (body.question.trim() || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.").slice(0, 2200);
+      const q = (
+        body.question.trim() ||
+        (body.toolResults?.length
+          ? "Summarize the tool results concisely for the learner."
+          : "Analysiere die angehängte Datei / das Bild auf B1-Niveau.")
+      ).slice(0, 3200);
       const toolBlock = webEnabled
         ? `Tools enabled (web search, file reading, image-generator). Save generated images to \`${mediaDir}\` and embed \`![alt](/api/ai/media/<filename>)\`. Cite web sources as \`[Source](https://...)\`.`
         : "Context-only mode: answer from your German B1 knowledge, context, and attached files.";
-      const chatPrompt = `Du bist "Meister Gandor", ein warmer, präziser telc Deutsch B1 Tutor.
+      const actionCatalog = buildAppActionCatalogPrompt();
+      const systemInstruction = `You are DeutschDeck's In-App AI Agent & telc Deutsch B1 Tutor.
+${langDirective}
+${snapshotBlock}
+You can answer B1 grammar/exam questions in clean Markdown AND control the DeutschDeck UI using the declared function tools when the learner asks to navigate, filter, launch exams/drills, open cheat sheet topics, toggle appearance/language, speak German, manage bookmarks/flashcards, or inspect/manage mistakes. Never expose API keys or vault tokens.`;
+      const chatPrompt = `Du bist DeutschDecks In-App-Agent & telc Deutsch B1 Tutor.
+${langDirective}
+${snapshotBlock}
 ${toolBlock}
-${contextBlock}${attachBlock}
+${actionCatalog}
+${contextBlock}${attachBlock}${toolResultsBlock}
 Frage: "${q}"
-Antworte in sauberem Markdown (kein JSON): klare B1-Erklärung + kurze englische Zusammenfassung (oder Sprache des Lernenden), ggf. Tabellen/Beispiele, am Ende ein kurzer ★ **Prüfungstipp**.`;
-      const followUpPrompt = `${contextBlock}${attachBlock}${q}`.trim();
+Antworte in sauberem Markdown (kein JSON außerhalb von \`\`\`app-action-Blöcken): klare B1-Erklärung in der aktiven UI-Sprache + authentische deutsche Beispiele, ggf. Tabellen, am Ende ein kurzer ★ **Prüfungstipp** (nur bei Lernfragen).`;
+      const followUpPrompt = `${langDirective}\n${snapshotBlock}\n${contextBlock}${attachBlock}${toolResultsBlock}${q}`.trim();
 
       const chatRes = await runAgyChat({
         prompt: chatPrompt,
         followUpPrompt,
+        systemInstruction,
+        history: body.history,
+        geminiContents: body.geminiContents,
+        enableAppTools: true,
         model: effectiveModel,
         conversationId: body.conversationId,
         webEnabled,
@@ -2441,6 +2629,10 @@ Antworte in sauberem Markdown (kein JSON): klare B1-Erklärung + kurze englische
         model: chatRes.model,
         durationMs: chatRes.durationMs,
         firstTokenMs: chatRes.firstTokenMs,
+        toolCalls: chatRes.toolCalls,
+        transport: chatRes.transport,
+        geminiContents: chatRes.geminiContents,
+        pendingModelContent: chatRes.pendingModelContent,
       };
       emit("done", reply);
     } catch (err) {
@@ -2474,117 +2666,80 @@ Antworte in sauberem Markdown (kein JSON): klare B1-Erklärung + kurze englische
         : "";
       const mediaDir = ensureChatMediaDir();
 
-      // Use full-package local agy chat (web search, MCP, file I/O, image-generator, multi-turn)
-      if (!(process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim())) {
-        const toolBlock = webEnabled
-          ? `You have the FULL local Antigravity Desktop toolset enabled:
+      // Use full-package local agy chat (web search, MCP, file I/O, image-generator, multi-turn, app actions)
+      const uiLang: "tr" | "en" = body.lang === "tr" ? "tr" : "en";
+      const snapshotBlock = buildAppSnapshotPrompt(body.appSnapshot as Partial<AppStateSnapshot> | undefined);
+      const langDirective =
+        uiLang === "tr"
+          ? "ACTIVE UI LANGUAGE: Turkish (tr). Respond and describe actions in natural native Turkish ('sen' register, proper Turkish diacritics). Keep German examples strictly in German."
+          : "ACTIVE UI LANGUAGE: English (en). Respond cleanly in English. Keep German examples strictly in German.";
+      const toolResultsBlock =
+        body.toolResults && body.toolResults.length > 0
+          ? `\n[TOOL_RESULTS]\n${scrubAgentSecrets(JSON.stringify(body.toolResults, null, 2))}\n[/TOOL_RESULTS]\n`
+          : "";
+      const forceCloud = Boolean(process.env.AI_PROVIDER === "gemini" && process.env.GEMINI_API_KEY?.trim());
+      const effectiveModel = forceCloud ? API_MODEL_ID : model;
+      const toolBlock = webEnabled
+        ? `You have the FULL local Antigravity Desktop toolset enabled:
 - Live web search (\`search_web\`) — look up current telc B1 / Goethe exam dates, rules, Duden grammar/spelling, German news, vocabulary nuances, or real-world examples.
 - All configured MCP servers & plugins.
 - Multimodal file reading (\`read_file\` works on images, PDFs, handwritten Briefe, audio, docs).
 - Visuals & image generation (\`invoke_subagent\` with \`TypeName: "image-generator"\`): if the learner asks for a visual mnemonic, diagram, or illustration, save/copy it to \`${mediaDir}\` and embed with \`![alt](/api/ai/media/<filename>)\`.
 - Cite any web sources as clickable Markdown links \`[Source](https://...)\`.`
-          : "Context-only mode: answer from your German B1 knowledge, the learner context, and attached files.";
-
-        const chatPrompt = `Du bist "Meister Gandor", ein warmer, präziser telc Deutsch B1 Tutor mit vollem Antigravity-Werkzeugset.
+        : "Context-only mode: answer from your German B1 knowledge, the learner context, and attached files.";
+      const systemInstruction = `You are DeutschDeck's In-App AI Agent & telc Deutsch B1 Tutor.
+${langDirective}
+${snapshotBlock}
+You can answer B1 grammar/exam questions in clean Markdown AND control the DeutschDeck UI using the declared function tools when the learner asks to navigate, filter, launch exams/drills, open cheat sheet topics, toggle appearance/language, speak German, manage bookmarks/flashcards, or inspect/manage mistakes. Never expose API keys or vault tokens.`;
+      const q = (
+        body.question.trim() ||
+        (body.toolResults?.length
+          ? "Summarize the tool results concisely for the learner."
+          : "Analysiere die angehängte Datei / das Bild auf B1-Niveau.")
+      ).slice(0, 2200);
+      const chatPrompt = `Du bist DeutschDecks In-App-Agent & telc Deutsch B1 Tutor mit vollem Antigravity-Werkzeugset.
+${langDirective}
+${snapshotBlock}
 ${toolBlock}
-${contextBlock}${attachBlock}
-Frage / Aufgabe des Lernenden: "${(body.question.trim() || "Analysiere die angehängte Datei / das Bild auf B1-Niveau.").slice(0, 2200)}"
+${buildAppActionCatalogPrompt()}
+${contextBlock}${attachBlock}${toolResultsBlock}
+Frage / Aufgabe des Lernenden: "${q}"
 
-Antworte in sauberem, gut lesbarem Markdown:
-- Gib eine klare Erklärung auf natürlichem B1-Deutsch + kurze englische Zusammenfassung (oder in der Sprache des Lernenden, wenn gefragt).
-- Nutze Tabellen, Aufzählungen, Code/Markierungen, Beispielsätze und ggf. Links/Bilder.
-- Beende die Antwort mit einem kurzen, merkbaren ★ **Prüfungstipp**.
-Gib KEIN JSON zurück.`;
+Antworte in sauberem, gut lesbarem Markdown in der aktiven UI-Sprache. Gib KEIN JSON außerhalb von \`\`\`app-action-Blöcken zurück.`;
+      const followUpPrompt = `${langDirective}\n${snapshotBlock}\n${contextBlock}${attachBlock}${toolResultsBlock}${q}`.trim();
 
-        const chatRes = await runAgyChat({
-          prompt: chatPrompt,
-          model,
-          conversationId: body.conversationId,
-          webEnabled,
-          timeoutMs: 180_000,
-        });
-
-        const reply: MentorReply = {
-          answerDe: chatRes.text,
-          answerEn: "",
-          quickExamples: [],
-          tipDe: "",
-          markdown: chatRes.text,
-          images: chatRes.images,
-          sources: chatRes.sources,
-          webEnabled,
-          conversationId: chatRes.conversationId,
-          model: chatRes.model,
-          durationMs: chatRes.durationMs,
-        };
-        res.json(reply);
-        return;
-      }
-
-      // Cloud Gemini fallback when AI_PROVIDER=gemini
-      const prompt = `Du bist "Meister Gandor", ein warmer, präziser und ermutigender telc Deutsch B1 Tutor.
-Beantworte die Frage des Lernenden klar und praxisnah auf B1-Niveau. Halte die Antworten prägnant und direkt prüfungsrelevant.${contextBlock}
-Frage: "${body.question.trim()}"
-
-Liefere:
-- answerDe: Klare, freundliche Erklärung auf natürlichem B1-Deutsch (2–5 Sätze).
-- answerEn: Kurze, präzise englische Übersetzung/Zusammenfassung der Erklärung.
-- quickExamples: 2–3 kurze, alltagsnahe B1-Beispielsätze ({ de, en }).
-- tipDe: Ein kurzer, merkbarer Prüfungstipp von Meister Gandor auf Deutsch.`;
-
-      const schema: Record<string, unknown> = {
-        type: "object",
-        additionalProperties: false,
-        required: ["answerDe", "answerEn", "quickExamples", "tipDe"],
-        properties: {
-          answerDe: { type: "string" },
-          answerEn: { type: "string" },
-          quickExamples: {
-            type: "array",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["de", "en"],
-              properties: {
-                de: { type: "string" },
-                en: { type: "string" },
-              },
-            },
-          },
-          tipDe: { type: "string" },
-        },
-      };
-
-      const { data, conversationId, durationMs } = await runAgyStructured<{
-        answerDe: string;
-        answerEn: string;
-        quickExamples: Array<{ de: string; en: string }>;
-        tipDe: string;
-      }>({
-        prompt,
-        schema,
-        model,
+      const chatRes = await runAgyChat({
+        prompt: chatPrompt,
+        followUpPrompt,
+        systemInstruction,
+        history: body.history,
+        enableAppTools: true,
+        geminiContents: body.geminiContents,
+        model: effectiveModel,
         conversationId: body.conversationId,
+        webEnabled,
+        timeoutMs: 180_000,
       });
-
-      const MentorReplySchema = z.object({
-        answerDe: z.string(),
-        answerEn: z.string(),
-        quickExamples: z.array(z.object({ de: z.string(), en: z.string() })),
-        tipDe: z.string(),
-      });
-      const validated = MentorReplySchema.parse(data);
 
       const reply: MentorReply = {
-        answerDe: validated.answerDe,
-        answerEn: validated.answerEn,
-        quickExamples: validated.quickExamples.slice(0, 4),
-        tipDe: validated.tipDe,
-        conversationId,
-        model,
-        durationMs,
+        answerDe: chatRes.text,
+        answerEn: "",
+        quickExamples: [],
+        tipDe: "",
+        markdown: chatRes.text,
+        images: chatRes.images,
+        sources: chatRes.sources,
+        webEnabled,
+        conversationId: chatRes.conversationId,
+        model: chatRes.model,
+        durationMs: chatRes.durationMs,
+        toolCalls: chatRes.toolCalls,
+        transport: chatRes.transport,
+        geminiContents: chatRes.geminiContents,
+        pendingModelContent: chatRes.pendingModelContent,
       };
       res.json(reply);
+      return;
     } catch (err) {
       next(err);
     }
@@ -3799,6 +3954,12 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
       "/audio",
       express.static(path.join(distDir, "audio"), {
         maxAge: "7d",
+      }),
+    );
+    app.use(
+      "/visuals",
+      express.static(path.join(distDir, "visuals"), {
+        maxAge: "30d",
       }),
     );
     app.use(

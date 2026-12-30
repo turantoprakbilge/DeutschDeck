@@ -5,7 +5,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const MODULE_DIR = (() => {
+  try {
+    if (typeof import.meta?.url === "string" && import.meta.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // fallback for CJS bundles (esbuild --format=cjs)
+  }
+  return typeof __dirname === "string" ? __dirname : process.cwd();
+})();
 const DEFAULT_LEDGER_PATH = path.resolve(MODULE_DIR, "..", "..", "..", ".deck-quota-ledger.json");
 
 export const DECK_VAULT_URL = "https://deck-ai-vault.turantoprakbilge.workers.dev";

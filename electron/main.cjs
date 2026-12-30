@@ -129,7 +129,16 @@ function buildMenu() {
             { role: 'quit' },
           ],
         }]
-      : []),
+      : [{
+          label: 'File',
+          submenu: [
+            { label: 'Open Data Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'data')) },
+            { label: 'Open in Browser', click: () => shell.openExternal(`http://127.0.0.1:${activePort}/`) },
+            { label: 'Restart Local Server', click: () => startServer().then(() => mainWindow?.loadURL(`http://127.0.0.1:${activePort}/`)).catch(() => {}) },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        }]),
     { role: 'editMenu' },
     { role: 'viewMenu' },
     { role: 'windowMenu' },

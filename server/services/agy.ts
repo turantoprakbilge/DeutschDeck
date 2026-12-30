@@ -94,6 +94,18 @@ function resolveAgyBin(): string {
     } catch {
       // fall through to PATH lookup
     }
+  } else {
+    const posixCandidates = [
+      path.join(os.homedir(), ".local", "bin", "agy"),
+      "/opt/homebrew/bin/agy",
+      "/usr/local/bin/agy",
+    ];
+    for (const candidate of posixCandidates) {
+      if (fs.existsSync(candidate)) {
+        cachedAgyBin = candidate;
+        return cachedAgyBin;
+      }
+    }
   }
   cachedAgyBin = "agy";
   return cachedAgyBin;

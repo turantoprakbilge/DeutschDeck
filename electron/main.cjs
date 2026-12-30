@@ -6,6 +6,8 @@ const net = require('node:net');
 const path = require('node:path');
 
 const APP_NAME = 'DeutschDeck';
+app.setName(APP_NAME);
+try { app.setPath('userData', path.join(app.getPath('appData'), APP_NAME)); } catch {}
 const DEFAULT_PORT = 3857;
 const ROOT_DIR = path.resolve(__dirname, '..');
 const SERVER_ENTRY = path.join(ROOT_DIR, 'dist-server', 'index.cjs');

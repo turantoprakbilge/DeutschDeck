@@ -1,0 +1,708 @@
+/* ============================================================================
+   DeutschDeck — Calm Minimalist Daily Redesign (Desktop + Android)
+   Clean, uncluttered, focused on daily telc Deutsch B1 practice.
+   ============================================================================ */
+
+:root[data-style="standard"][data-design="modern"] {
+  --header-height: 60px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+}
+
+:root[data-style="standard"][data-design="modern"][data-theme="parchment"] {
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-recessed: #f0f2f5;
+  --ink: #111827;
+  --ink-muted: #4b5563;
+  --ink-subtle: #6b7280;
+  --border: rgba(17, 24, 39, 0.1);
+  --border-strong: rgba(17, 24, 39, 0.18);
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 6px 24px -10px rgba(17, 24, 39, 0.1);
+}
+
+:root[data-style="standard"][data-design="modern"][data-theme="moria"] {
+  --bg-canvas: #0f1419;
+  --bg-surface: #171e26;
+  --bg-elevated: #1c252f;
+  --bg-recessed: #12181f;
+  --ink: #f1f5f9;
+  --ink-muted: #a6b2c2;
+  --ink-subtle: #7e8b9b;
+  --border: rgba(241, 245, 249, 0.1);
+  --border-strong: rgba(241, 245, 249, 0.2);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- Minimalist Top Bar ---------- */
+.dd-simple-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--border);
+  padding-top: var(--inset-top, 0px);
+}
+
+.dd-simple-topbar-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  height: 58px;
+  padding: 0 max(16px, var(--inset-left, 0px)) 0 max(16px, var(--inset-right, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dd-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  padding: 4px 2px;
+  cursor: pointer;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.dd-brand img {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.dd-brand-name {
+  font-weight: 800;
+  font-size: 0.98rem;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  display: block;
+}
+
+.dd-brand-sub {
+  font-size: 0.7rem;
+  color: var(--ink-subtle);
+  font-weight: 600;
+  display: block;
+  margin-top: 1px;
+}
+
+.dd-desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-recessed);
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.dd-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  white-space: nowrap;
+}
+
+.dd-nav-btn:hover {
+  color: var(--ink);
+}
+
+.dd-nav-btn[aria-current="page"] {
+  background: var(--bg-surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.dd-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dd-streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.dd-icon-btn:hover {
+  background: var(--bg-recessed);
+  color: var(--ink);
+}
+
+.dd-icon-btn[data-active="true"] {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+/* ---------- Bottom Navigation (Mobile / Android) ---------- */
+.dd-bottom-nav {
+  display: none;
+}
+
+/* ---------- Main Container ---------- */
+.dd-simple-main {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px max(16px, var(--inset-left, 0px)) 56px max(16px, var(--inset-right, 0px));
+  min-height: calc(100vh - 60px);
+}
+
+.dd-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dd-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- Clean Cards ---------- */
+.dd-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.dd-card-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.dd-card-accent {
+  background: linear-gradient(
+    135deg,
+    var(--bg-surface) 0%,
+    color-mix(in srgb, var(--primary-soft) 55%, var(--bg-surface)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+}
+
+.dd-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dd-muted {
+  color: var(--ink-muted);
+}
+
+.dd-subtle {
+  color: var(--ink-subtle);
+}
+
+/* ---------- Today Header & Metrics ---------- */
+.dd-today-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.dd-today-title {
+  font-family: var(--font-ui);
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin: 0;
+  color: var(--ink);
+}
+
+.dd-today-sub {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.dd-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dd-stat-tile {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dd-stat-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dd-stat-value {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-stat-hint {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+/* ---------- Progress Bar ---------- */
+.dd-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-recessed);
+  overflow: hidden;
+}
+
+.dd-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 280ms ease;
+}
+
+.dd-progress-fill[data-tone="warn"] {
+  background: var(--accent-gold);
+}
+
+.dd-progress-fill[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.dd-progress-fill[data-tone="success"] {
+  background: var(--success);
+}
+
+/* ---------- Status Chips ---------- */
+.dd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--bg-recessed);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.dd-chip-primary {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+  color: var(--primary-ink);
+}
+
+.dd-chip-warn {
+  background: var(--accent-gold-soft);
+  border-color: color-mix(in srgb, var(--accent-gold) 28%, transparent);
+  color: var(--accent-gold-ink);
+}
+
+.dd-chip-danger {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  color: var(--danger);
+}
+
+.dd-chip-success {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 28%, transparent);
+  color: var(--success);
+}
+
+.dd-chip-btn {
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.dd-chip-btn:hover {
+  border-color: var(--primary);
+  color: var(--ink);
+}
+
+/* ---------- Toggle Pill ---------- */
+.dd-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.dd-toggle-label input {
+  accent-color: var(--primary);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* ---------- Practice Segmented Tabs ---------- */
+.dd-seg-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  background: var(--bg-recessed);
+  border-radius: 14px;
+}
+
+.dd-seg-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dd-seg-btn {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.dd-seg-btn[aria-selected="true"] {
+  background: var(--bg-surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* ---------- Clean Drill & Topic Grids ---------- */
+.dd-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dd-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dd-drill-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.dd-drill-card:hover {
+  border-color: var(--border-strong);
+}
+
+.dd-topic-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dd-topic-card[data-status="weak"] {
+  border-color: color-mix(in srgb, var(--accent-gold) 45%, var(--border));
+}
+
+.dd-recent-ai-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-recessed);
+  border: 1px solid transparent;
+}
+
+.dd-recent-ai-row:hover {
+  border-color: var(--border-strong);
+}
+
+/* ---------- AI Custom Generator Bar ---------- */
+.dd-ai-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dd-ai-bar .dd-ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.dd-ai-bar label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Clean Settings Accordions ---------- */
+.dd-settings-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.dd-settings-group > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 16px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-recessed);
+}
+
+.dd-settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dd-settings-group > summary::after {
+  content: "+";
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink-subtle);
+}
+
+.dd-settings-group[open] > summary::after {
+  content: "−";
+}
+
+.dd-settings-group-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- Suppress legacy noisy clutter in Standard mode ---------- */
+html[data-style="standard"] .ambient-atmosphere,
+html[data-style="standard"] .dd-wallpaper-promo,
+html[data-style="standard"] .cs-wallpaper-bar {
+  display: none !important;
+}
+
+/* Cleaner, calmer cards across existing reusable views (Exams, Writing, Mistakes, CheatSheet) */
+html[data-style="standard"] .card {
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-style="standard"] .floating-mentor-dock {
+  right: max(16px, var(--inset-right, 0px));
+  bottom: max(16px, var(--inset-bottom, 0px));
+}
+
+/* ---------- Responsive / Android Layout ---------- */
+@media (max-width: 900px) {
+  .dd-desktop-nav {
+    display: none;
+  }
+
+  .dd-simple-topbar-inner {
+    height: 52px;
+    padding: 0 max(12px, var(--inset-left, 0px)) 0 max(12px, var(--inset-right, 0px));
+  }
+
+  .dd-brand-sub {
+    display: none;
+  }
+
+  .dd-simple-main {
+    padding: 16px max(12px, var(--inset-left, 0px)) calc(88px + var(--inset-bottom, 0px)) max(12px, var(--inset-right, 0px));
+  }
+
+  .dd-card,
+  .dd-card-hero {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .dd-stat-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dd-stat-tile {
+    padding: 10px 10px;
+  }
+
+  .dd-stat-value {
+    font-size: 1.02rem;
+  }
+
+  .dd-stat-hint {
+    font-size: 0.68rem;
+  }
+
+  .dd-grid-3,
+  .dd-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .dd-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-top: 1px solid var(--border);
+    padding: 6px max(8px, var(--inset-left, 0px)) calc(6px + var(--inset-bottom, 0px)) max(8px, var(--inset-right, 0px));
+    gap: 4px;
+  }
+
+  .dd-bottom-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 50px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ink-subtle);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 2px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dd-bottom-tab[aria-current="page"] {
+    color: var(--primary-ink);
+    background: var(--primary-soft);
+    font-weight: 700;
+  }
+
+  .toast-container {
+    bottom: calc(80px + var(--inset-bottom, 0px)) !important;
+  }
+
+  html[data-style="standard"] .floating-mentor-dock {
+    bottom: calc(74px + var(--inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 480px) {
+  .dd-brand-name {
+    font-size: 0.9rem;
+  }
+  .dd-streak-chip {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.74rem;
+  }
+  .dd-icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .dd-topbar-actions {
+    gap: 3px;
+  }
+}

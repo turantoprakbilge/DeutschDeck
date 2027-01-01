@@ -216,6 +216,12 @@ if (!gotLock) {
     }
   });
 
+  if (app && app.commandLine) {
+    app.commandLine.appendSwitch('ignore-gpu-blocklist');
+    app.commandLine.appendSwitch('enable-gpu-rasterization');
+    app.commandLine.appendSwitch('enable-accelerated-2d-canvas');
+  }
+
   app.whenReady().then(async () => {
     try {
       await startServer();

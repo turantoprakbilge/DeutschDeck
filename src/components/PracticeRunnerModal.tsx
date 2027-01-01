@@ -523,7 +523,7 @@ export const PracticeRunnerModal: React.FC<PracticeRunnerModalProps> = ({
                       <StreamingMarkdown text={aiStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {aiStreamPhase || tx("Düşünülüyor…", "Thinking…")}
+                        {aiStreamPhase || tx("Düşünüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>

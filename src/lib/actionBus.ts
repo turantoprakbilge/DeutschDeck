@@ -54,6 +54,10 @@ export interface AppActionPayloads {
   "launch-drill": {
     drillId: string;
   };
+  "mentor-ask": {
+    prompt: string;
+    autoSend?: boolean;
+  };
 }
 
 export type AppActionType = keyof AppActionPayloads;

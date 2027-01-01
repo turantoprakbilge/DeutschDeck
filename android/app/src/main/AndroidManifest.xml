@@ -14,9 +14,11 @@
         <package android:name="com.turantoprak.signaldeck" />
         <package android:name="com.turantoprak.vitaldeck" />
         <package android:name="com.turantoprak.navdeck" />
+        <package android:name="com.turantoprak.findeck" />
     </queries>
 
     <application
+        android:hardwareAccelerated="true"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"

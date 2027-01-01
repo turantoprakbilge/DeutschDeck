@@ -2,7 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { generateSimliSessionToken } from "simli-client";
 import { z } from "zod";
+import {
+  requestAnamSessionToken,
+  requestLiveAvatarSessionToken,
+} from "../shared/avatarProviders.ts";
+import { wav2ArkitService } from "./wav2arkit.ts";
 import {
   ALL_AUDIO_CLIPS,
   ALL_DRILLS,
@@ -29,6 +35,7 @@ import {
   type AppStateSnapshot,
 } from "../shared/agent-tools.ts";
 import {
+  AVATAR_PERSONAS,
   EXAM_DURATIONS,
   GRAMMAR_TAG_LABELS,
   OBJECTIVE_SUBTESTS,
@@ -41,11 +48,21 @@ import {
   scoreWritingGrades,
 } from "../shared/telcScoring.ts";
 import {
+  buildSpeakingExaminerPrompt,
+  buildWritingExaminerPrompt,
+  calibrateWritingEvaluation,
+  computeOfficialSpeakingEvaluation,
+  type SpeakingPartGradesInput,
+} from "../shared/telcRubrics.ts";
+import {
   computeReadinessReport,
   readinessToMasteryBySubtest,
 } from "../shared/readiness.ts";
+import { computeTopicCoverageReport, pickTargetedBankQuestions, type TelcB1TopicId } from "../shared/topicPlanner.ts";
 import type {
   AudioClip,
+  AvatarEngine,
+  AvatarPersonaId,
   BaseQuestion,
   DailyQuestItem,
   DashboardSummary,
@@ -71,6 +88,7 @@ import type {
   SubtestId,
   SubtestMasteryStat,
   WeakGrammarStat,
+  WordLookupResult,
   WritingEvaluation,
   WritingGradeLetter,
   WritingSubmission,
@@ -121,6 +139,14 @@ import {
   withTransaction,
 } from "./db.ts";
 import {
+  buildWordLookupCacheKey,
+  buildWordLookupPrompt,
+  isValidLookupText,
+  normalizeWordLookupResult,
+  sanitizeLookupText,
+  WORD_LOOKUP_SCHEMA,
+} from "../shared/wordLookup.ts";
+import {
   AGY_MODELS,
   API_MODEL_ID,
   DEFAULT_AGY_MODEL,
@@ -129,6 +155,7 @@ import {
   checkAgyHealth,
   ensureChatMediaDir,
   getSafeMediaPath,
+  hasGeminiApiKey,
   resolveCloudGeminiModel,
   runAgyChat,
   runAgyStructured,
@@ -399,7 +426,18 @@ function getOrCreateDailyQuestState(
 
   const profile = getUserProfile(db);
   const mistakes = listMistakes(db);
-  const weakTags = computeWeakGrammarTags(mistakes).map((w) => w.tag);
+  const allAttempts = listAttemptsForReadiness(db);
+  const coverage = computeTopicCoverageReport({
+    allQuestions: ALL_QUESTIONS,
+    attempts: allAttempts,
+    mistakes,
+  });
+  const weakTags = Array.from(
+    new Set([
+      ...coverage.weakGrammarTagsRanked,
+      ...computeWeakGrammarTags(mistakes).map((w) => w.tag),
+    ]),
+  );
   const seenIds = getSeenQuestionIds(db);
   const mastery = buildMasteryBySubtest(db);
   const weakSubtests = OBJECTIVE_SUBTESTS.filter(
@@ -413,6 +451,8 @@ function getOrCreateDailyQuestState(
     seenQuestionIds: seenIds,
     weakGrammarTags: weakTags,
     weakSubtests,
+    uncoveredGrammarTags: coverage.uncoveredGrammarTags,
+    priorityTopicKeywords: coverage.priorityTopicKeywords,
     today: date,
   });
 
@@ -521,7 +561,7 @@ const ProfilePatchSchema = z.object({
   examDate: z.string().nullable().optional(),
   dailyGoalMinutes: z.number().int().min(3).max(120).optional(),
   theme: z.enum(["parchment", "moria"]).optional(),
-  ttsProvider: z.enum(["gemini", "fish", "custom", "edge", "elevenlabs", "openai"]).optional(),
+  ttsProvider: z.enum(["gemini", "mistral", "qwen", "fish", "custom", "edge", "elevenlabs", "openai"]).optional(),
   preferredRegion: z.enum(["DE", "AT", "CH", "D-A-CH"]).optional(),
   defaultVoice: z
     .enum([
@@ -543,6 +583,16 @@ const ProfilePatchSchema = z.object({
   agyModel: z.string().min(2).max(100).optional(),
   geminiApiKey: z.string().max(300).optional(),
   geminiTtsModel: z.enum(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]).optional(),
+  mistralApiKey: z.string().max(300).optional(),
+  mistralTtsModel: z.enum(["voxtral-mini-tts-3-1"]).optional(),
+  mistralRegion: z.enum(["eu", "global"]).optional(),
+  mistralMaleVoiceId: z.string().max(160).optional(),
+  mistralFemaleVoiceId: z.string().max(160).optional(),
+  qwenApiKey: z.string().max(300).optional(),
+  qwenTtsModel: z.enum(["qwen-audio-3.1-tts-plus"]).optional(),
+  qwenRegion: z.enum(["intl", "cn"]).optional(),
+  qwenMaleVoice: z.string().max(120).optional(),
+  qwenFemaleVoice: z.string().max(120).optional(),
   fishApiKey: z.string().max(300).optional(),
   fishTtsModel: z.enum(["s3-pro-free", "s3-pro", "drama-3"]).optional(),
   fishMaleVoiceId: z.string().max(160).optional(),
@@ -558,6 +608,15 @@ const ProfilePatchSchema = z.object({
   customTtsModel: z.string().max(120).optional(),
   customTtsVoice: z.string().max(120).optional(),
   customTtsVoiceFemale: z.string().max(120).optional(),
+  simliApiKey: z.string().max(300).optional(),
+  simliFaceId: z.string().max(120).optional(),
+  anamApiKey: z.string().max(300).optional(),
+  anamAvatarId: z.string().max(120).optional(),
+  liveavatarApiKey: z.string().max(300).optional(),
+  liveavatarAvatarId: z.string().max(120).optional(),
+  liveavatarSandbox: z.boolean().optional(),
+  avatarEngine: z.enum(["gsplat", "simli", "anam", "liveavatar", "portrait", "talkinghead3d"]).optional(),
+  avatarPersona: z.enum(["anna", "lukas", "sara", "mateo"]).optional(),
 });
 
 const AskMentorSchema = z.object({
@@ -644,6 +703,7 @@ const GenerateFollowupSchema = z.object({
   focusTags: z.array(z.string()).optional(),
   count: z.number().int().min(4).max(10).optional(),
   subtest: z.enum(OBJECTIVE_SUBTESTS as [ObjectiveSubtestId, ...ObjectiveSubtestId[]]).optional(),
+  topic: z.string().min(2).max(200).optional(),
 });
 
 const GeneratePracticeSchema = z.object({
@@ -700,10 +760,42 @@ const SpeakingEvaluateSchema = z.object({
   sessionId: z.string().min(1),
 });
 
+const SimliTokenSchema = z.object({
+  faceId: z.string().max(120).optional(),
+  personaId: z.enum(["anna", "lukas", "sara", "mateo"]).optional(),
+});
+
+const LiveSpeakingSessionSchema = z.object({
+  sessionId: z.string().min(1),
+  part: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+  personaId: z.enum(["anna", "lukas", "sara", "mateo"]).default("anna"),
+});
+
+const SyncSpeakingTranscriptSchema = z.object({
+  turns: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(80).optional(),
+        part: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+        speaker: z.enum(["examiner", "partner", "candidate"]),
+        text: z.string().min(1).max(4000),
+        voice: z.string().max(80).optional(),
+        timestamp: z.string().max(64).optional(),
+      }),
+    )
+    .max(200),
+  currentPart: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+});
+
 const GeminiStructuredSchema = z.object({
   prompt: z.string().min(1).max(24000),
   schema: z.record(z.string(), z.unknown()),
   model: z.string().max(100).optional(),
+});
+
+const WordLookupRequestSchema = z.object({
+  word: z.string().min(1).max(160),
+  context: z.string().max(500).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -1039,6 +1131,37 @@ function createCompressionMiddleware(): express.RequestHandler {
   const STRUCTURED_RATE_LIMIT_MAX = 30;
   const STRUCTURED_RATE_LIMIT_WINDOW_MS = 60_000;
 
+  const wordLookupRateLimit = new Map<string, { count: number; resetAt: number }>();
+  const WORD_LOOKUP_RATE_LIMIT_MAX = 90;
+  const wordLookupCache = new Map<string, WordLookupResult>();
+  const WORD_LOOKUP_CACHE_MAX = 400;
+
+  function checkWordLookupRateLimit(ip: string): boolean {
+    const now = Date.now();
+    if (wordLookupRateLimit.size > 1000) {
+      for (const [key, entry] of wordLookupRateLimit) {
+        if (entry.resetAt <= now) wordLookupRateLimit.delete(key);
+      }
+    }
+    const existing = wordLookupRateLimit.get(ip);
+    if (!existing || existing.resetAt <= now) {
+      wordLookupRateLimit.set(ip, { count: 1, resetAt: now + STRUCTURED_RATE_LIMIT_WINDOW_MS });
+      return true;
+    }
+    if (existing.count >= WORD_LOOKUP_RATE_LIMIT_MAX) return false;
+    existing.count += 1;
+    return true;
+  }
+
+  function rememberWordLookup(key: string, value: WordLookupResult): void {
+    if (wordLookupCache.has(key)) wordLookupCache.delete(key);
+    wordLookupCache.set(key, value);
+    if (wordLookupCache.size > WORD_LOOKUP_CACHE_MAX) {
+      const oldestKey = wordLookupCache.keys().next().value;
+      if (oldestKey !== undefined) wordLookupCache.delete(oldestKey);
+    }
+  }
+
   function checkStructuredRateLimit(ip: string): boolean {
     const now = Date.now();
     if (structuredRateLimit.size > 1000) {
@@ -1082,6 +1205,12 @@ function createCompressionMiddleware(): express.RequestHandler {
       const profile = getUserProfile(db);
       const selectedModel = settings.agyModel || DEFAULT_AGY_MODEL;
       const hasGeminiKey = Boolean(settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim());
+      const hasMistralKey = Boolean(settings.mistralApiKey || process.env.MISTRAL_API_KEY?.trim());
+      const hasQwenKey = Boolean(
+        settings.qwenApiKey ||
+          process.env.DASHSCOPE_API_KEY?.trim() ||
+          process.env.QWEN_API_KEY?.trim(),
+      );
       const hasFishKey = Boolean(settings.fishApiKey || process.env.FISH_API_KEY?.trim());
       const hasElevenlabsKey = Boolean(
         settings.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim(),
@@ -1090,12 +1219,23 @@ function createCompressionMiddleware(): express.RequestHandler {
       const hasCustomTtsUrl = Boolean(
         settings.customTtsUrl.trim() || process.env.CUSTOM_TTS_URL?.trim(),
       );
+      const hasSimliKey = Boolean(
+        settings.simliApiKey.trim() || process.env.SIMLI_API_KEY?.trim(),
+      );
+      const hasAnamKey = Boolean(
+        settings.anamApiKey.trim() || process.env.ANAM_API_KEY?.trim(),
+      );
+      const hasLiveavatarKey = Boolean(
+        settings.liveavatarApiKey.trim() || process.env.LIVEAVATAR_API_KEY?.trim(),
+      );
       const activeTtsProvider = resolveEffectiveProvider(
         resolveTtsOptionsFromSettings(settings, profile.ttsProvider),
       );
       const health = await checkAgyHealth(false, {
         model: selectedModel,
         hasGeminiKey,
+        hasMistralKey,
+        hasQwenKey,
         hasFishKey,
         hasElevenlabsKey,
         hasOpenaiKey,
@@ -1107,11 +1247,19 @@ function createCompressionMiddleware(): express.RequestHandler {
         selectedModel: health.selectedModel ?? selectedModel,
         edgeTtsAvailable: true,
         geminiTtsAvailable: hasGeminiKey,
+        mistralTtsAvailable: hasMistralKey,
+        qwenTtsAvailable: hasQwenKey,
         fishTtsAvailable: hasFishKey,
         elevenlabsTtsAvailable: hasElevenlabsKey,
         openaiTtsAvailable: hasOpenaiKey,
         customTtsAvailable: hasCustomTtsUrl,
         activeTtsProvider,
+        simliAvailable: hasSimliKey,
+        anamAvailable: hasAnamKey,
+        liveavatarAvailable: hasLiveavatarKey,
+        geminiLiveAvailable: hasGeminiKey,
+        avatarEngine: settings.avatarEngine,
+        avatarPersona: settings.avatarPersona,
         models: health.models ?? AGY_MODELS,
       });
     } catch (err) {
@@ -1336,6 +1484,59 @@ function createCompressionMiddleware(): express.RequestHandler {
     }
   });
 
+  app.post("/api/ai/lookup-word", async (req, res, next) => {
+    try {
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      if (!checkWordLookupRateLimit(ip)) {
+        res.status(429).json({ error: "Rate limit exceeded. Try again in a moment." });
+        return;
+      }
+
+      const body = WordLookupRequestSchema.parse(req.body);
+      const cleanWord = sanitizeLookupText(body.word);
+      if (!isValidLookupText(cleanWord)) {
+        res.status(400).json({ error: "Highlight a valid word or short phrase (1–12 words)." });
+        return;
+      }
+
+      const context = body.context?.trim();
+      const cacheKey = buildWordLookupCacheKey(cleanWord, context);
+      const cached = wordLookupCache.get(cacheKey);
+      if (cached) {
+        wordLookupCache.delete(cacheKey);
+        wordLookupCache.set(cacheKey, cached);
+        res.json({ ...cached, source: "cache" as const });
+        return;
+      }
+
+      const prompt = buildWordLookupPrompt(cleanWord, context);
+      const preferredModel = hasGeminiApiKey()
+        ? "gemini-api:gemini-3.5-flash-lite"
+        : DEFAULT_AGY_MODEL;
+      const ac = new AbortController();
+      res.on("close", () => {
+        if (!res.writableEnded) ac.abort();
+      });
+
+      const { data } = await runAgyStructured<Record<string, unknown>>({
+        prompt,
+        schema: WORD_LOOKUP_SCHEMA,
+        model: preferredModel,
+        disableThinking: true,
+        webEnabled: false,
+        timeoutMs: 8_000,
+        signal: ac.signal,
+      });
+
+      const result = normalizeWordLookupResult(cleanWord, data, "ai");
+      rememberWordLookup(cacheKey, result);
+      res.json(result);
+    } catch (err) {
+      if (res.writableEnded || res.destroyed) return;
+      next(err);
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Content Bank
   // -------------------------------------------------------------------------
@@ -1359,6 +1560,52 @@ function createCompressionMiddleware(): express.RequestHandler {
     }
     return summaryAudioMetaCache;
   }
+
+  app.get("/api/content/weak-spot-drill", (req, res) => {
+    const today = todayIsoDate();
+    const mistakes = listMistakes(db);
+    const allAttempts = listAttemptsForReadiness(db);
+    const coverage = computeTopicCoverageReport({
+      allQuestions: ALL_QUESTIONS,
+      attempts: allAttempts,
+      mistakes,
+    });
+    const rawTags = queryStr(req.query.tags);
+    const focusTags = rawTags
+      ? sanitizeGrammarTags(rawTags.split(",").map((s) => s.trim()).filter(Boolean))
+      : coverage.weakSpotPlan.focusTags;
+    const rawTopic = queryStr(req.query.topicId) as TelcB1TopicId | undefined;
+    const rawSubtest = queryStr(req.query.subtest) as ObjectiveSubtestId | undefined;
+    const subtest =
+      rawSubtest && (OBJECTIVE_SUBTESTS as readonly string[]).includes(rawSubtest)
+        ? rawSubtest
+        : undefined;
+    const rawCount = Number(req.query.count ?? 6);
+    const count = Number.isFinite(rawCount) ? Math.max(4, Math.min(12, Math.round(rawCount))) : 6;
+    const seenIds = getSeenQuestionIds(db);
+
+    const picked = pickTargetedBankQuestions({
+      allQuestions: ALL_QUESTIONS,
+      focusTags,
+      topicId: rawTopic ?? (rawTags ? undefined : coverage.weakSpotPlan.topicId),
+      subtest,
+      seenQuestionIds: seenIds,
+      count,
+    });
+    const items = picked
+      .map((q) => resolveQuestion(db, q.id))
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .map((r) => ({ question: r.question, passage: r.passage, audioClip: r.audioClip }));
+
+    res.json({
+      date: today,
+      titleDe: rawTopic ? coverage.topics.find((t) => t.id === rawTopic)?.labelDe ?? coverage.weakSpotPlan.topicDe : coverage.weakSpotPlan.topicDe,
+      titleEn: rawTopic ? coverage.topics.find((t) => t.id === rawTopic)?.labelEn ?? coverage.weakSpotPlan.topicEn : coverage.weakSpotPlan.topicEn,
+      subtest: subtest ?? coverage.weakSpotPlan.subtest,
+      focusTags,
+      items,
+    });
+  });
 
   app.get("/api/content/summary", (_req, res) => {
     const sessions = listExamSessions(db);
@@ -1509,8 +1756,9 @@ function createCompressionMiddleware(): express.RequestHandler {
     const questState = getOrCreateDailyQuestState(db, today);
     const daysUntilExam = profile.examDate ? Math.max(0, diffDaysIso(today, profile.examDate)) : null;
 
+    const attemptsForReadiness = listAttemptsForReadiness(db);
     const readiness = computeReadinessReport({
-      attempts: listAttemptsForReadiness(db),
+      attempts: attemptsForReadiness,
       mistakes,
       examSessions: sessions,
       writingSubmissions: listWritingSubmissions(db),
@@ -1522,16 +1770,33 @@ function createCompressionMiddleware(): express.RequestHandler {
       dailyGoalMinutes: profile.dailyGoalMinutes,
       today,
     });
+    const topicCoverage = computeTopicCoverageReport({
+      allQuestions: ALL_QUESTIONS,
+      attempts: attemptsForReadiness,
+      mistakes,
+    });
 
     const formatPublicSettings = (s: ReturnType<typeof getAppSettings>) => ({
       agyModel: s.agyModel,
       edgeVoiceTier: s.edgeVoiceTier as EdgeVoiceTier,
       geminiTtsModel: s.geminiTtsModel,
+      mistralTtsModel: s.mistralTtsModel,
+      mistralRegion: s.mistralRegion,
+      mistralMaleVoiceId: s.mistralMaleVoiceId,
+      mistralFemaleVoiceId: s.mistralFemaleVoiceId,
+      qwenTtsModel: s.qwenTtsModel,
+      qwenRegion: s.qwenRegion,
+      qwenMaleVoice: s.qwenMaleVoice,
+      qwenFemaleVoice: s.qwenFemaleVoice,
       fishTtsModel: s.fishTtsModel,
       fishMaleVoiceId: s.fishMaleVoiceId,
       fishFemaleVoiceId: s.fishFemaleVoiceId,
       elevenlabsTtsModel: s.elevenlabsTtsModel,
       hasGeminiKey: Boolean(s.geminiApiKey || process.env.GEMINI_API_KEY?.trim()),
+      hasMistralKey: Boolean(s.mistralApiKey || process.env.MISTRAL_API_KEY?.trim()),
+      hasQwenKey: Boolean(
+        s.qwenApiKey || process.env.DASHSCOPE_API_KEY?.trim() || process.env.QWEN_API_KEY?.trim(),
+      ),
       hasFishKey: Boolean(s.fishApiKey || process.env.FISH_API_KEY?.trim()),
       hasElevenlabsKey: Boolean(s.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim()),
       hasOpenaiKey: Boolean(s.openaiApiKey || process.env.OPENAI_API_KEY?.trim()),
@@ -1540,6 +1805,17 @@ function createCompressionMiddleware(): express.RequestHandler {
       customTtsVoice: s.customTtsVoice,
       customTtsVoiceFemale: s.customTtsVoiceFemale,
       speechRate: s.speechRate,
+      hasSimliKey: Boolean(s.simliApiKey.trim() || process.env.SIMLI_API_KEY?.trim()),
+      simliFaceId: s.simliFaceId,
+      hasAnamKey: Boolean(s.anamApiKey.trim() || process.env.ANAM_API_KEY?.trim()),
+      anamAvatarId: s.anamAvatarId,
+      hasLiveavatarKey: Boolean(
+        s.liveavatarApiKey.trim() || process.env.LIVEAVATAR_API_KEY?.trim(),
+      ),
+      liveavatarAvatarId: s.liveavatarAvatarId,
+      liveavatarSandbox: s.liveavatarSandbox,
+      avatarEngine: s.avatarEngine,
+      avatarPersona: s.avatarPersona,
     });
 
     const summary: DashboardSummary & {
@@ -1559,6 +1835,7 @@ function createCompressionMiddleware(): express.RequestHandler {
       dailyQuests: buildDailyQuestCardItems(questState, dueReviewCount, profile),
       latestResult: latestWithResult?.telcResult ?? null,
       readiness,
+      topicCoverage,
       settings: formatPublicSettings(settings),
     };
     res.json(summary);
@@ -1571,6 +1848,16 @@ function createCompressionMiddleware(): express.RequestHandler {
         agyModel,
         geminiApiKey,
         geminiTtsModel,
+        mistralApiKey,
+        mistralTtsModel,
+        mistralRegion,
+        mistralMaleVoiceId,
+        mistralFemaleVoiceId,
+        qwenApiKey,
+        qwenTtsModel,
+        qwenRegion,
+        qwenMaleVoice,
+        qwenFemaleVoice,
         fishApiKey,
         fishTtsModel,
         fishMaleVoiceId,
@@ -1584,6 +1871,15 @@ function createCompressionMiddleware(): express.RequestHandler {
         customTtsModel,
         customTtsVoice,
         customTtsVoiceFemale,
+        simliApiKey,
+        simliFaceId,
+        anamApiKey,
+        anamAvatarId,
+        liveavatarApiKey,
+        liveavatarAvatarId,
+        liveavatarSandbox,
+        avatarEngine,
+        avatarPersona,
         ...profileFields
       } = parsed;
 
@@ -1592,6 +1888,16 @@ function createCompressionMiddleware(): express.RequestHandler {
           agyModel,
           geminiApiKey,
           geminiTtsModel,
+          mistralApiKey,
+          mistralTtsModel,
+          mistralRegion,
+          mistralMaleVoiceId,
+          mistralFemaleVoiceId,
+          qwenApiKey,
+          qwenTtsModel,
+          qwenRegion,
+          qwenMaleVoice,
+          qwenFemaleVoice,
           fishApiKey,
           fishTtsModel,
           fishMaleVoiceId,
@@ -1605,6 +1911,15 @@ function createCompressionMiddleware(): express.RequestHandler {
           customTtsModel,
           customTtsVoice,
           customTtsVoiceFemale,
+          simliApiKey,
+          simliFaceId,
+          anamApiKey,
+          anamAvatarId,
+          liveavatarApiKey,
+          liveavatarAvatarId,
+          liveavatarSandbox,
+          avatarEngine,
+          avatarPersona,
         });
         const p = updateUserProfile(db, profileFields);
         return { settings: s, profile: p };
@@ -1616,11 +1931,25 @@ function createCompressionMiddleware(): express.RequestHandler {
           agyModel: settings.agyModel,
           edgeVoiceTier: settings.edgeVoiceTier,
           geminiTtsModel: settings.geminiTtsModel,
+          mistralTtsModel: settings.mistralTtsModel,
+          mistralRegion: settings.mistralRegion,
+          mistralMaleVoiceId: settings.mistralMaleVoiceId,
+          mistralFemaleVoiceId: settings.mistralFemaleVoiceId,
+          qwenTtsModel: settings.qwenTtsModel,
+          qwenRegion: settings.qwenRegion,
+          qwenMaleVoice: settings.qwenMaleVoice,
+          qwenFemaleVoice: settings.qwenFemaleVoice,
           fishTtsModel: settings.fishTtsModel,
           fishMaleVoiceId: settings.fishMaleVoiceId,
           fishFemaleVoiceId: settings.fishFemaleVoiceId,
           elevenlabsTtsModel: settings.elevenlabsTtsModel,
           hasGeminiKey: Boolean(settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim()),
+          hasMistralKey: Boolean(settings.mistralApiKey || process.env.MISTRAL_API_KEY?.trim()),
+          hasQwenKey: Boolean(
+            settings.qwenApiKey ||
+              process.env.DASHSCOPE_API_KEY?.trim() ||
+              process.env.QWEN_API_KEY?.trim(),
+          ),
           hasFishKey: Boolean(settings.fishApiKey || process.env.FISH_API_KEY?.trim()),
           hasElevenlabsKey: Boolean(
             settings.elevenlabsApiKey || process.env.ELEVENLABS_API_KEY?.trim(),
@@ -1631,6 +1960,17 @@ function createCompressionMiddleware(): express.RequestHandler {
           customTtsVoice: settings.customTtsVoice,
           customTtsVoiceFemale: settings.customTtsVoiceFemale,
           speechRate: settings.speechRate,
+          hasSimliKey: Boolean(settings.simliApiKey.trim() || process.env.SIMLI_API_KEY?.trim()),
+          simliFaceId: settings.simliFaceId,
+          hasAnamKey: Boolean(settings.anamApiKey.trim() || process.env.ANAM_API_KEY?.trim()),
+          anamAvatarId: settings.anamAvatarId,
+          hasLiveavatarKey: Boolean(
+            settings.liveavatarApiKey.trim() || process.env.LIVEAVATAR_API_KEY?.trim(),
+          ),
+          liveavatarAvatarId: settings.liveavatarAvatarId,
+          liveavatarSandbox: settings.liveavatarSandbox,
+          avatarEngine: settings.avatarEngine,
+          avatarPersona: settings.avatarPersona,
         },
       });
     } catch (err) {
@@ -2229,19 +2569,25 @@ function createCompressionMiddleware(): express.RequestHandler {
           : computeWeakGrammarTags(mistakes)
               .slice(0, 3)
               .map((w) => w.tag);
+      const focusTagSet = new Set(focusTags);
+      const prioritizedMistakes = [
+        ...mistakes.filter((m) => m.grammarTags.some((t) => focusTagSet.has(t))),
+        ...mistakes.filter((m) => !m.grammarTags.some((t) => focusTagSet.has(t))),
+      ];
 
-      const hints = mistakes.slice(0, 5).map((m) => {
+      const hints = prioritizedMistakes.slice(0, 5).map((m) => {
         const q = QUESTION_BY_ID.get(m.questionId);
         return q
           ? `${q.subtest}: "${q.prompt}" (wrong: ${m.lastUserAnswer || "empty"}, right: ${m.correctAnswer})`
           : `${m.subtest}: ${m.customNote || m.grammarTags.join(", ")}`;
       });
 
-      emit("status", { phase: "Forging targeted follow-up set…" });
+      emit("status", { phase: "Preparing targeted B1 practice set…" });
       const generated = await generateFollowupSet({
         focusTags,
         subtest: body.subtest,
         count: body.count ?? 6,
+        topic: body.topic,
         model: settings.agyModel,
         sourceMistakeHints: hints,
         signal,
@@ -2267,8 +2613,13 @@ function createCompressionMiddleware(): express.RequestHandler {
           : computeWeakGrammarTags(mistakes)
               .slice(0, 3)
               .map((w) => w.tag);
+      const focusTagSet = new Set(focusTags);
+      const prioritizedMistakes = [
+        ...mistakes.filter((m) => m.grammarTags.some((t) => focusTagSet.has(t))),
+        ...mistakes.filter((m) => !m.grammarTags.some((t) => focusTagSet.has(t))),
+      ];
 
-      const hints = mistakes.slice(0, 5).map((m) => {
+      const hints = prioritizedMistakes.slice(0, 5).map((m) => {
         const q = QUESTION_BY_ID.get(m.questionId);
         return q
           ? `${q.subtest}: "${q.prompt}" (wrong: ${m.lastUserAnswer || "empty"}, right: ${m.correctAnswer})`
@@ -2279,6 +2630,7 @@ function createCompressionMiddleware(): express.RequestHandler {
         focusTags,
         subtest: body.subtest,
         count: body.count ?? 6,
+        topic: body.topic,
         model: settings.agyModel,
         sourceMistakeHints: hints,
       });
@@ -2968,29 +3320,12 @@ Return concise bilingual (German + English) tutoring feedback, one memorable Ger
       const wordCount = countWords(body.text);
       const today = todayIsoDate();
 
-      const agyPrompt = `You are a certified telc Deutsch B1 examiner grading "Schreiben".
-Apply the official telc Deutsch B1 grading rubric strictly and fairly:
-- aufgabenbewaeltigung: A (5), B (3), C (1), D (0 — NOTE: if D, total score becomes 0!)
-- kommunikativeGestaltung: A (5), B (3), C (1), D (0)
-- formaleRichtigkeit: A (5), B (3), C (1), D (0)
-
-Task Title: ${promptDef.title}
-Register: ${promptDef.register}
-Context: ${promptDef.contextDe}
-Stimulus: ${promptDef.stimulusTextDe}
-Four mandatory Leitpunkte:
-1. ${promptDef.leitpunkte[0]}
-2. ${promptDef.leitpunkte[1]}
-3. ${promptDef.leitpunkte[2]}
-4. ${promptDef.leitpunkte[3]}
-
-Candidate submission (${wordCount} words):
-"""
-${body.text}
-"""
-
-Allowed grammarTag values: ${Array.from(VALID_GRAMMAR_TAGS).join(", ")}.
-Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the text, strengthsDe, improvementsDe, an improved B1 modelRewriteDe (keeping the candidate's ideas), and a clear summaryEn.`;
+      const agyPrompt = buildWritingExaminerPrompt({
+        promptDef,
+        text: body.text,
+        wordCount,
+        allowedGrammarTags: Array.from(VALID_GRAMMAR_TAGS),
+      });
 
       const schema: Record<string, unknown> = {
         type: "object",
@@ -3066,12 +3401,6 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         onEvent: ({ event, ...rest }) => emit(event, rest),
       });
 
-      const scoreResult = scoreWritingGrades({
-        aufgabenbewaeltigung: data.aufgabenbewaeltigung,
-        kommunikativeGestaltung: data.kommunikativeGestaltung,
-        formaleRichtigkeit: data.formaleRichtigkeit,
-      });
-
       const normalizedSpans: WritingEvaluation["errorSpans"] = data.errorSpans.map((span) => ({
         original: span.original,
         corrected: span.corrected,
@@ -3080,20 +3409,18 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         explanationEn: span.explanationEn,
       }));
 
-      const evaluation: WritingEvaluation = {
+      const evaluation: WritingEvaluation = calibrateWritingEvaluation({
+        wordCount,
         aufgabenbewaeltigung: data.aufgabenbewaeltigung,
         kommunikativeGestaltung: data.kommunikativeGestaltung,
         formaleRichtigkeit: data.formaleRichtigkeit,
-        totalScore: scoreResult.totalScore,
-        maxScore: 45,
-        zeroByRule: scoreResult.zeroByRule,
         leitpunkteCheck: data.leitpunkteCheck,
         errorSpans: normalizedSpans,
         strengthsDe: data.strengthsDe,
         improvementsDe: data.improvementsDe,
         modelRewriteDe: data.modelRewriteDe,
         summaryEn: data.summaryEn,
-      };
+      });
 
       const submission: WritingSubmission = {
         id: newId("wrt"),
@@ -3132,7 +3459,7 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
             ),
           );
         }
-        const xpGain = 45 + (scoreResult.passed ? 25 : 0);
+        const xpGain = 45 + (evaluation.totalScore >= 27 ? 25 : 0);
         recordDailyActivity(db, today, {
           minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
           xpEarned: xpGain,
@@ -3164,29 +3491,12 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
       const wordCount = countWords(body.text);
       const today = todayIsoDate();
 
-      const agyPrompt = `You are a certified telc Deutsch B1 examiner grading "Schreiben".
-Apply the official telc Deutsch B1 grading rubric strictly and fairly:
-- aufgabenbewaeltigung: A (5), B (3), C (1), D (0 — NOTE: if D, total score becomes 0!)
-- kommunikativeGestaltung: A (5), B (3), C (1), D (0)
-- formaleRichtigkeit: A (5), B (3), C (1), D (0)
-
-Task Title: ${promptDef.title}
-Register: ${promptDef.register}
-Context: ${promptDef.contextDe}
-Stimulus: ${promptDef.stimulusTextDe}
-Four mandatory Leitpunkte:
-1. ${promptDef.leitpunkte[0]}
-2. ${promptDef.leitpunkte[1]}
-3. ${promptDef.leitpunkte[2]}
-4. ${promptDef.leitpunkte[3]}
-
-Candidate submission (${wordCount} words):
-"""
-${body.text}
-"""
-
-Allowed grammarTag values: ${Array.from(VALID_GRAMMAR_TAGS).join(", ")}.
-Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the text, strengthsDe, improvementsDe, an improved B1 modelRewriteDe (keeping the candidate's ideas), and a clear summaryEn.`;
+      const agyPrompt = buildWritingExaminerPrompt({
+        promptDef,
+        text: body.text,
+        wordCount,
+        allowedGrammarTags: Array.from(VALID_GRAMMAR_TAGS),
+      });
 
       const schema: Record<string, unknown> = {
         type: "object",
@@ -3264,12 +3574,6 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         timeoutMs: 120_000,
       });
 
-      const scoreResult = scoreWritingGrades({
-        aufgabenbewaeltigung: data.aufgabenbewaeltigung,
-        kommunikativeGestaltung: data.kommunikativeGestaltung,
-        formaleRichtigkeit: data.formaleRichtigkeit,
-      });
-
       const normalizedSpans: WritingEvaluation["errorSpans"] = data.errorSpans.map((span) => ({
         original: span.original,
         corrected: span.corrected,
@@ -3278,20 +3582,18 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         explanationEn: span.explanationEn,
       }));
 
-      const evaluation: WritingEvaluation = {
+      const evaluation: WritingEvaluation = calibrateWritingEvaluation({
+        wordCount,
         aufgabenbewaeltigung: data.aufgabenbewaeltigung,
         kommunikativeGestaltung: data.kommunikativeGestaltung,
         formaleRichtigkeit: data.formaleRichtigkeit,
-        totalScore: scoreResult.totalScore,
-        maxScore: 45,
-        zeroByRule: scoreResult.zeroByRule,
         leitpunkteCheck: data.leitpunkteCheck,
         errorSpans: normalizedSpans,
         strengthsDe: data.strengthsDe,
         improvementsDe: data.improvementsDe,
         modelRewriteDe: data.modelRewriteDe,
         summaryEn: data.summaryEn,
-      };
+      });
 
       const submission: WritingSubmission = {
         id: newId("wrt"),
@@ -3333,7 +3635,7 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
           );
         }
 
-        const xpGain = 45 + (scoreResult.passed ? 25 : 0);
+        const xpGain = 45 + (evaluation.totalScore >= 27 ? 25 : 0);
         recordDailyActivity(db, today, {
           minutesPracticed: Math.max(2, Math.round((body.durationSeconds ?? 900) / 60)),
           xpEarned: xpGain,
@@ -3346,6 +3648,322 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
       });
 
       res.json({ submission, evaluation });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Hyper-Realistic AI Avatar (Simli Trinity-2, wav2arkit Neural Lip-Sync) & Gemini Live 1
+  // -------------------------------------------------------------------------
+
+  // Pre-warm local ARM64 CPU neural lip-sync model if installed (skip inside automated tests)
+  if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== "test") {
+    wav2ArkitService.warmup();
+  }
+
+  app.get("/api/avatar/lipsync-status", (_req, res) => {
+    res.json({
+      neuralAvailable: wav2ArkitService.isAvailable(),
+      model: "wav2arkit_cpu",
+      fps: 30,
+    });
+  });
+
+  app.post("/api/avatar/wav2arkit", async (req, res) => {
+    if (!wav2ArkitService.isAvailable()) {
+      res.status(503).json({ error: "Local wav2arkit neural lip-sync model is not installed." });
+      return;
+    }
+    try {
+      const b64 = typeof req.body?.b64 === "string" ? req.body.b64 : "";
+      const gain = req.body?.gain !== false;
+      if (!b64) {
+        res.status(400).json({ error: "Missing base64 float32 audio payload." });
+        return;
+      }
+      const audioBytes = Buffer.from(b64, "base64");
+      const result = await wav2ArkitService.infer(audioBytes, gain);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : "wav2arkit inference failed.",
+      });
+    }
+  });
+
+  app.post("/api/avatar/simli-token", async (req, res, next) => {
+    try {
+      const body = SimliTokenSchema.parse(req.body ?? {});
+      const settings = getAppSettings(db);
+      const apiKey = (settings.simliApiKey || process.env.SIMLI_API_KEY || "").trim();
+      if (!apiKey) {
+        res.status(400).json({
+          error:
+            "Simli API key is not configured. Get 50 free minutes/month (no card) at app.simli.com and add your key in Settings -> AI Avatar.",
+        });
+        return;
+      }
+      const persona = AVATAR_PERSONAS[(body.personaId ?? settings.avatarPersona) as AvatarPersonaId] ?? AVATAR_PERSONAS.anna;
+      const faceId = (body.faceId || settings.simliFaceId || persona.simliFaceId).trim();
+      const tokenRes = await generateSimliSessionToken({
+        apiKey,
+        config: {
+          faceId,
+          handleSilence: true,
+          maxSessionLength: 900,
+          maxIdleTime: 180,
+          streaming_width: 768,
+          streaming_height: 768,
+          avatar_position_x: 0.5,
+          avatar_position_y: 1.0,
+        },
+      });
+      res.json({
+        session_token: tokenRes.session_token,
+        faceId,
+        warnings: tokenRes.warnings ?? [],
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/avatar/anam-token", async (req, res, next) => {
+    try {
+      const personaId = (req.body?.personaId ?? "anna") as AvatarPersonaId;
+      const avatarId = typeof req.body?.avatarId === "string" ? req.body.avatarId : undefined;
+      const settings = getAppSettings(db);
+      const apiKey = (settings.anamApiKey || process.env.ANAM_API_KEY || "").trim();
+      if (!apiKey) {
+        res.status(400).json({
+          error:
+            "Anam API key is not configured. Get 30 free minutes/month (no card) at lab.anam.ai and add your key in Settings -> AI Avatar.",
+        });
+        return;
+      }
+      const tokenRes = await requestAnamSessionToken({
+        apiKey,
+        personaId,
+        avatarId: avatarId || settings.anamAvatarId,
+      });
+      res.json(tokenRes);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/avatar/liveavatar-token", async (req, res, next) => {
+    try {
+      const personaId = (req.body?.personaId ?? "anna") as AvatarPersonaId;
+      const avatarId = typeof req.body?.avatarId === "string" ? req.body.avatarId : undefined;
+      const settings = getAppSettings(db);
+      const apiKey = (settings.liveavatarApiKey || process.env.LIVEAVATAR_API_KEY || "").trim();
+      if (!apiKey) {
+        res.status(400).json({
+          error:
+            "HeyGen LiveAvatar API key is not configured. Sign up free at app.liveavatar.com and add your key in Settings -> AI Avatar.",
+        });
+        return;
+      }
+      const sandbox =
+        typeof req.body?.sandbox === "boolean" ? req.body.sandbox : settings.liveavatarSandbox;
+      const tokenRes = await requestLiveAvatarSessionToken({
+        apiKey,
+        personaId,
+        avatarId: avatarId || settings.liveavatarAvatarId,
+        sandbox,
+      });
+      res.json(tokenRes);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/speaking/live-session", async (req, res, next) => {
+    try {
+      const body = LiveSpeakingSessionSchema.parse(req.body ?? {});
+      const session = getSpeakingSession(db, body.sessionId);
+      if (!session) {
+        res.status(404).json({ error: "Speaking session not found." });
+        return;
+      }
+      const scenario = SPEAKING_BY_ID.get(session.scenarioId);
+      if (!scenario) {
+        res.status(404).json({ error: "Speaking scenario not found." });
+        return;
+      }
+      const settings = getAppSettings(db);
+      const geminiApiKey = (settings.geminiApiKey || process.env.GEMINI_API_KEY || "").trim();
+      if (!geminiApiKey) {
+        res.status(400).json({
+          error: "Gemini API key is required for real-time voice-to-voice oral exam mode (Free Tier works!). Add your key in Settings.",
+        });
+        return;
+      }
+
+      const persona = AVATAR_PERSONAS[body.personaId as AvatarPersonaId] ?? AVATAR_PERSONAS.anna;
+      const partnerCard =
+        session.selectedCard === "A"
+          ? scenario.part2.candidateBCard
+          : scenario.part2.candidateACard;
+      const candidateCard =
+        session.selectedCard === "A"
+          ? scenario.part2.candidateACard
+          : scenario.part2.candidateBCard;
+
+      const systemInstruction = [
+        `Du bist ${persona.name}, ${persona.gender === "female" ? "eine sehr authentische, ruhige und freundliche deutsche Prüferin und Gesprächspartnerin" : "ein sehr authentischer, freundlicher deutscher Gesprächspartner und Prüfer"} in einer echten mündlichen telc Deutsch B1 Prüfung.`,
+        `Sprich ausschließlich natürliches, klares, alltagstaugliches Hochdeutsch auf B1-Niveau — wie ein echter Mensch im Prüfungsraum, nicht steif und nicht wie ein Textbuch. Antworte meistens kurz und natürlich (2–4 Sätze pro Turn) und stelle am Ende eine natürliche Rückfrage oder gehe zum nächsten Gesprächsschritt über.`,
+        `Wichtig: Korrigiere den Kandidaten während des Gesprächs nicht ständig. Merke dir Fehler für später, bleib aber im natürlichen Prüfungsfluss. Wenn der Kandidat stockt, gib eine kurze, freundliche Hilfestellung auf Deutsch.`,
+        `Szenario: "${scenario.title}"`,
+        `Aktueller Prüfungsteil: Teil ${body.part}`,
+        `Teil 1 — Kontaktaufnahme (15 P.): Themen sind ${scenario.part1Topics.join(", ")}.`,
+        `Teil 2 — Gespräch über ein Thema (30 P.): Thema „${scenario.part2.topicDe}“. Der Kandidat hat Karte ${session.selectedCard} („${candidateCard.titleDe}“). Deine Karte (Gegenperspektive) ist von ${partnerCard.authorRole}: „${partnerCard.statementDe}“.`,
+        `Teil 3 — Gemeinsam etwas planen (30 P.): Aufgabe: ${scenario.part3.taskDe}. Situation: ${scenario.part3.situationDe}. Wichtige Punkte: ${scenario.part3.checklistDe.join("; ")}.`,
+        `Beginne bei Gesprächsstart sofort freundlich auf Deutsch und führe das Gespräch passend zu Teil ${body.part}.`,
+      ].join("\n");
+
+      // Prefer Live Interactions API (v1beta) with interaction-scoped ephemeral auth_token
+      const interactionResp = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiApiKey,
+          },
+          body: JSON.stringify({
+            model: "gemini-live-1",
+            store: false,
+            system_instruction: systemInstruction,
+            generation_config: {
+              thinking_level: "minimal",
+              speech_config: [{ voice: persona.geminiVoice, language: "de-DE" }],
+            },
+          }),
+        },
+      );
+
+      if (!interactionResp.ok) {
+        const errText = await interactionResp.text().catch(() => "");
+        // Fallback: mint a BidiGenerateContent constrained ephemeral token
+        const expireTime = new Date(Date.now() + 30 * 60_000).toISOString();
+        const bidiTokenResp = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": geminiApiKey,
+            },
+            body: JSON.stringify({
+              uses: 1,
+              expireTime,
+              bidiGenerateContentSetup: {
+                model: "models/gemini-live-1",
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: persona.geminiVoice,
+                      },
+                    },
+                  },
+                },
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {},
+              },
+            }),
+          },
+        );
+        if (!bidiTokenResp.ok) {
+          const bidiErr = await bidiTokenResp.text().catch(() => "");
+          res.status(502).json({
+            error: `Gemini Live session failed (${interactionResp.status}/${bidiTokenResp.status}): ${errText.slice(0, 200)} ${bidiErr.slice(0, 200)}`.trim(),
+          });
+          return;
+        }
+        const bidiTokenData = (await bidiTokenResp.json()) as { name?: string };
+        res.json({
+          surface: "bidi",
+          model: "gemini-live-1",
+          authToken: bidiTokenData.name ?? "",
+          voice: persona.geminiVoice,
+          personaId: persona.id,
+          systemInstruction,
+        });
+        return;
+      }
+
+      const interaction = (await interactionResp.json()) as { id?: string };
+      if (!interaction.id) {
+        res.status(502).json({ error: "Gemini Live returned no interaction id." });
+        return;
+      }
+
+      const authResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(interaction.id)}/auth_tokens`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiApiKey,
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!authResp.ok) {
+        const errText = await authResp.text().catch(() => "");
+        res.status(502).json({
+          error: `Could not mint Gemini Live ephemeral token (${authResp.status}): ${errText.slice(0, 200)}`,
+        });
+        return;
+      }
+      const authData = (await authResp.json()) as { auth_token?: string };
+      res.json({
+        surface: "interactions",
+        model: "gemini-live-1",
+        interactionId: interaction.id,
+        authToken: authData.auth_token ?? "",
+        voice: persona.geminiVoice,
+        personaId: persona.id,
+        systemInstruction,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/speaking/sessions/:id/sync-transcript", (req, res, next) => {
+    try {
+      const sessionId = paramStr(req.params.id);
+      const body = SyncSpeakingTranscriptSchema.parse(req.body ?? {});
+      const session = getSpeakingSession(db, sessionId);
+      if (!session) {
+        res.status(404).json({ error: "Speaking session not found." });
+        return;
+      }
+      if (session.status === "completed") {
+        res.json(toPublicSpeakingSession(session));
+        return;
+      }
+      const mappedTurns: SpeakingTurn[] = body.turns.map((t) => ({
+        id: t.id || newId("turn"),
+        part: t.part,
+        speaker: t.speaker,
+        text: t.text.trim(),
+        voice: (t.voice as GermanNeuralVoice | undefined) || undefined,
+        timestamp: t.timestamp || new Date().toISOString(),
+      }));
+      const updated = updateSpeakingSession(db, {
+        ...session,
+        currentPart: body.currentPart ?? session.currentPart,
+        turns: mappedTurns,
+      });
+      res.json(toPublicSpeakingSession(updated));
     } catch (err) {
       next(err);
     }
@@ -3368,7 +3986,7 @@ Provide exact leitpunkteCheck for all 4 points, concrete errorSpans from the tex
         body.mode === "part2" ? 2 : body.mode === "part3" ? 3 : 1;
       const openingText =
         initialPart === 1
-          ? `Guten Tag und herzlich willkommen zur mündlichen Prüfung telc Deutsch B1! Ich bin Ihr Gesprächspartner. Im ersten Teil möchten wir uns kurz kennenlernen. Erzählen Sie doch bitte ein bisschen über sich: ${scenario.part1Topics.slice(0, 3).join(", ")}.`
+          ? `Guten Tag und herzlich willkommen zur mündlichen Prüfung telc Deutsch B1! Ich bin Ihre Gesprächspartnerin. Im ersten Teil möchten wir uns kurz kennenlernen. Erzählen Sie doch bitte ein bisschen über sich: ${scenario.part1Topics.slice(0, 3).join(", ")}.`
           : initialPart === 2
             ? `Gut, kommen wir zu Teil 2: „${scenario.part2.topicDe}“. Ich habe eine andere Meinung gelesen als Sie. Bitte fassen Sie zuerst kurz zusammen, was Ihre Person auf Karte ${body.selectedCard} sagt, und sagen Sie dann Ihre eigene Meinung.`
             : `Sehr gut! Jetzt zu Teil 3 — wir planen etwas gemeinsam: ${scenario.part3.taskDe}. Haben Sie schon eine Idee, wie wir anfangen könnten?`;
@@ -3636,34 +4254,48 @@ Respond naturally in German (2-4 concise B1 spoken sentences) for Teil ${body.pa
       const settings = getAppSettings(db);
       const today = todayIsoDate();
 
-      const transcript = session.turns
-        .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
-        .join("\n");
+      const prompt = buildSpeakingExaminerPrompt({
+        scenario,
+        selectedCard: session.selectedCard,
+        turns: session.turns,
+      });
 
-      const prompt = `You are a certified telc Deutsch B1 oral examiner. Grade the CANDIDATE's performance strictly on the official 75-point telc B1 speaking rubric:
-- part1Score: 0..15 (Kontaktaufnahme)
-- part2Score: 0..30 (Gespräch über ein Thema)
-- part3Score: 0..30 (Gemeinsam etwas planen)
-- criteria scores: each 0..20 (ausdrucksfaehigkeit, aufgabenbewaeltigung, formaleRichtigkeit) and 0..15 (ausspracheHinweis — note text-based pacing/fluency cues only)
-
-Scenario: ${scenario?.title ?? session.scenarioId}
-Transcript:
-${transcript}
-
-Provide constructive German feedback for each criterion, up to 5 concrete corrections from the candidate's turns, useful B1 Redemittel phrases in suggestedPhrasesDe, and a concise English summary.`;
+      const gradeEnum = { type: "string", enum: ["A", "B", "C", "D"] };
+      const partGradeSchema = {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "ausdrucksfaehigkeit",
+          "aufgabenbewaeltigung",
+          "formaleRichtigkeit",
+          "ausspracheHinweis",
+        ],
+        properties: {
+          ausdrucksfaehigkeit: gradeEnum,
+          aufgabenbewaeltigung: gradeEnum,
+          formaleRichtigkeit: gradeEnum,
+          ausspracheHinweis: gradeEnum,
+        },
+      };
 
       const schema: Record<string, unknown> = {
         type: "object",
         additionalProperties: false,
         required: [
-          "part1Score", "part2Score", "part3Score",
-          "criteria", "corrections", "suggestedPhrasesDe", "summaryEn",
+          "matrix", "feedbackDe", "corrections", "suggestedPhrasesDe", "summaryEn",
         ],
         properties: {
-          part1Score: { type: "number" },
-          part2Score: { type: "number" },
-          part3Score: { type: "number" },
-          criteria: {
+          matrix: {
+            type: "object",
+            additionalProperties: false,
+            required: ["part1", "part2", "part3"],
+            properties: {
+              part1: partGradeSchema,
+              part2: partGradeSchema,
+              part3: partGradeSchema,
+            },
+          },
+          feedbackDe: {
             type: "object",
             additionalProperties: false,
             required: [
@@ -3671,10 +4303,10 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
               "formaleRichtigkeit", "ausspracheHinweis",
             ],
             properties: {
-              ausdrucksfaehigkeit: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
-              aufgabenbewaeltigung: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
-              formaleRichtigkeit: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
-              ausspracheHinweis: { type: "object", additionalProperties: false, required: ["score", "feedbackDe"], properties: { score: { type: "number" }, feedbackDe: { type: "string" } } },
+              ausdrucksfaehigkeit: { type: "string" },
+              aufgabenbewaeltigung: { type: "string" },
+              formaleRichtigkeit: { type: "string" },
+              ausspracheHinweis: { type: "string" },
             },
           },
           corrections: {
@@ -3691,12 +4323,15 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
         },
       };
 
-      emit("status", { phase: "Grading oral exam (/75)…" });
+      emit("status", { phase: "Grading oral exam on official telc B1 matrix (/75)…" });
       const { data } = await runAgyStructured<{
-        part1Score: number;
-        part2Score: number;
-        part3Score: number;
-        criteria: SpeakingEvaluation["criteria"];
+        matrix: SpeakingPartGradesInput;
+        feedbackDe: {
+          ausdrucksfaehigkeit: string;
+          aufgabenbewaeltigung: string;
+          formaleRichtigkeit: string;
+          ausspracheHinweis: string;
+        };
         corrections: SpeakingEvaluation["corrections"];
         suggestedPhrasesDe: string[];
         summaryEn: string;
@@ -3710,22 +4345,14 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
         onEvent: ({ event, ...rest }) => emit(event, rest),
       });
 
-      const part1Score = Math.max(0, Math.min(15, Math.round(data.part1Score * 10) / 10));
-      const part2Score = Math.max(0, Math.min(30, Math.round(data.part2Score * 10) / 10));
-      const part3Score = Math.max(0, Math.min(30, Math.round(data.part3Score * 10) / 10));
-      const totalScore = Math.round((part1Score + part2Score + part3Score) * 10) / 10;
-
-      const evaluation: SpeakingEvaluation = {
-        part1Score, part1Max: 15,
-        part2Score, part2Max: 30,
-        part3Score, part3Max: 30,
-        totalScore, maxScore: 75,
-        passed: totalScore >= 45,
-        criteria: data.criteria,
+      const evaluation: SpeakingEvaluation = computeOfficialSpeakingEvaluation({
+        turns: session.turns,
+        matrix: data.matrix,
+        feedbackDe: data.feedbackDe,
         corrections: data.corrections,
         suggestedPhrasesDe: data.suggestedPhrasesDe,
         summaryEn: data.summaryEn,
-      };
+      });
 
       const durationSeconds = Math.max(60, Math.round((Date.now() - Date.parse(session.startedAt)) / 1000));
       const updated = withTransaction(db, () => {
@@ -3772,39 +4399,52 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
       const settings = getAppSettings(db);
       const today = todayIsoDate();
 
-      const transcript = session.turns
-        .map((t) => `[Teil ${t.part}] ${t.speaker}: ${t.text}`)
-        .join("\n");
+      const prompt = buildSpeakingExaminerPrompt({
+        scenario,
+        selectedCard: session.selectedCard,
+        turns: session.turns,
+      });
 
-      const prompt = `You are a certified telc Deutsch B1 oral examiner. Grade the CANDIDATE's performance strictly on the official 75-point telc B1 speaking rubric:
-- part1Score: 0..15 (Kontaktaufnahme)
-- part2Score: 0..30 (Gespräch über ein Thema)
-- part3Score: 0..30 (Gemeinsam etwas planen)
-- criteria scores: each 0..20 (ausdrucksfaehigkeit, aufgabenbewaeltigung, formaleRichtigkeit) and 0..15 (ausspracheHinweis — note text-based pacing/fluency cues only)
-
-Scenario: ${scenario?.title ?? session.scenarioId}
-Transcript:
-${transcript}
-
-Provide constructive German feedback for each criterion, up to 5 concrete corrections from the candidate's turns, useful B1 Redemittel phrases in suggestedPhrasesDe, and a concise English summary.`;
+      const gradeEnum = { type: "string", enum: ["A", "B", "C", "D"] };
+      const partGradeSchema = {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "ausdrucksfaehigkeit",
+          "aufgabenbewaeltigung",
+          "formaleRichtigkeit",
+          "ausspracheHinweis",
+        ],
+        properties: {
+          ausdrucksfaehigkeit: gradeEnum,
+          aufgabenbewaeltigung: gradeEnum,
+          formaleRichtigkeit: gradeEnum,
+          ausspracheHinweis: gradeEnum,
+        },
+      };
 
       const schema: Record<string, unknown> = {
         type: "object",
         additionalProperties: false,
         required: [
-          "part1Score",
-          "part2Score",
-          "part3Score",
-          "criteria",
+          "matrix",
+          "feedbackDe",
           "corrections",
           "suggestedPhrasesDe",
           "summaryEn",
         ],
         properties: {
-          part1Score: { type: "number" },
-          part2Score: { type: "number" },
-          part3Score: { type: "number" },
-          criteria: {
+          matrix: {
+            type: "object",
+            additionalProperties: false,
+            required: ["part1", "part2", "part3"],
+            properties: {
+              part1: partGradeSchema,
+              part2: partGradeSchema,
+              part3: partGradeSchema,
+            },
+          },
+          feedbackDe: {
             type: "object",
             additionalProperties: false,
             required: [
@@ -3814,30 +4454,10 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
               "ausspracheHinweis",
             ],
             properties: {
-              ausdrucksfaehigkeit: {
-                type: "object",
-                additionalProperties: false,
-                required: ["score", "feedbackDe"],
-                properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
-              },
-              aufgabenbewaeltigung: {
-                type: "object",
-                additionalProperties: false,
-                required: ["score", "feedbackDe"],
-                properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
-              },
-              formaleRichtigkeit: {
-                type: "object",
-                additionalProperties: false,
-                required: ["score", "feedbackDe"],
-                properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
-              },
-              ausspracheHinweis: {
-                type: "object",
-                additionalProperties: false,
-                required: ["score", "feedbackDe"],
-                properties: { score: { type: "number" }, feedbackDe: { type: "string" } },
-              },
+              ausdrucksfaehigkeit: { type: "string" },
+              aufgabenbewaeltigung: { type: "string" },
+              formaleRichtigkeit: { type: "string" },
+              ausspracheHinweis: { type: "string" },
             },
           },
           corrections: {
@@ -3859,10 +4479,13 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
       };
 
       const { data } = await runAgyStructured<{
-        part1Score: number;
-        part2Score: number;
-        part3Score: number;
-        criteria: SpeakingEvaluation["criteria"];
+        matrix: SpeakingPartGradesInput;
+        feedbackDe: {
+          ausdrucksfaehigkeit: string;
+          aufgabenbewaeltigung: string;
+          formaleRichtigkeit: string;
+          ausspracheHinweis: string;
+        };
         corrections: SpeakingEvaluation["corrections"];
         suggestedPhrasesDe: string[];
         summaryEn: string;
@@ -3873,26 +4496,14 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
         timeoutMs: 120_000,
       });
 
-      const part1Score = Math.max(0, Math.min(15, Math.round(data.part1Score * 10) / 10));
-      const part2Score = Math.max(0, Math.min(30, Math.round(data.part2Score * 10) / 10));
-      const part3Score = Math.max(0, Math.min(30, Math.round(data.part3Score * 10) / 10));
-      const totalScore = Math.round((part1Score + part2Score + part3Score) * 10) / 10;
-
-      const evaluation: SpeakingEvaluation = {
-        part1Score,
-        part1Max: 15,
-        part2Score,
-        part2Max: 30,
-        part3Score,
-        part3Max: 30,
-        totalScore,
-        maxScore: 75,
-        passed: totalScore >= 45,
-        criteria: data.criteria,
+      const evaluation: SpeakingEvaluation = computeOfficialSpeakingEvaluation({
+        turns: session.turns,
+        matrix: data.matrix,
+        feedbackDe: data.feedbackDe,
         corrections: data.corrections,
         suggestedPhrasesDe: data.suggestedPhrasesDe,
         summaryEn: data.summaryEn,
-      };
+      });
 
       const durationSeconds = Math.max(
         60,
@@ -3959,6 +4570,12 @@ Provide constructive German feedback for each criterion, up to 5 concrete correc
     app.use(
       "/visuals",
       express.static(path.join(distDir, "visuals"), {
+        maxAge: "30d",
+      }),
+    );
+    app.use(
+      "/avatars",
+      express.static(path.join(distDir, "avatars"), {
         maxAge: "30d",
       }),
     );

@@ -43,6 +43,7 @@ import {
   computeReadinessReport,
   readinessToMasteryBySubtest,
 } from "../../shared/readiness.ts";
+import { computeTopicCoverageReport, pickTargetedBankQuestions, type TelcB1TopicId } from "../../shared/topicPlanner.ts";
 import {
   buildProxyHeaders,
   isHardwareVault,
@@ -51,9 +52,12 @@ import {
   writeVaultSecret,
 } from "./secureVault.ts";
 import { getSharedGatewayConfig, getSharedGeminiKey, isTailnetProxyUrl } from "./deckAiVault.ts";
+import { scheduleCloudSync } from "./deckAccountSync.ts";
 import { recordMobileGeminiUsage } from "./quotaTracker.ts";
 import type {
   AudioClip,
+  AvatarEngine,
+  AvatarPersonaId,
   BaseQuestion,
   DailyActivity,
   DailyQuestItem,
@@ -72,11 +76,15 @@ import type {
   MistakeEntry,
   MistakeExplanation,
   MistakeStatus,
+  MistralTtsModel,
+  MistralTtsRegion,
   ObjectiveSubtestId,
   ObjectiveSubtestScoreResult,
   ObjectiveWrongItem,
   Passage,
   Praedikat,
+  QwenTtsModel,
+  QwenTtsRegion,
   RealmId,
   SectionBlock,
   SpeakingEvaluation,
@@ -87,6 +95,7 @@ import type {
   SubtestMasteryStat,
   UserProfile,
   WeakGrammarStat,
+  WordLookupResult,
   WritingEvaluation,
   WritingGradeLetter,
   WritingSubmission,
@@ -99,6 +108,13 @@ import {
   diffDaysIso,
 } from "../../server/services/sm2.ts";
 import { assetUrl } from "./assets.ts";
+import {
+  buildWordLookupPrompt,
+  isValidLookupText,
+  normalizeWordLookupResult,
+  sanitizeLookupText,
+  WORD_LOOKUP_SCHEMA,
+} from "../../shared/wordLookup.ts";
 import type {
   AiStatusResponse,
   AiTestResponse,
@@ -114,19 +130,22 @@ import type {
   RealmDetail,
 } from "./api.ts";
 
+import {
+  ALL_MODELS_CATALOG,
+  DEFAULT_AGY_MODEL_ID,
+  DEFAULT_API_MODEL_ID,
+  parseModelSpec,
+  resolveGeminiThinkingConfig,
+} from "../../shared/ai-models.ts";
 import { ApiError } from "./apiError.ts";
 export { ApiError };
 
 export const STATIC_STORAGE_KEY = "deutschdeck-static-state-v1";
 const LEGACY_STATIC_STORAGE_KEY = "mellon-b1-static-state-v1";
 
-export const CLOUD_AI_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini 4 Helium (Medium) · API" },
-  { id: "gemini-api:gemini-3.8-flash", label: "Gemini 3.8 Flash · API" },
-];
+export const CLOUD_AI_MODELS: Array<{ id: string; label: string; provider?: string; supportedEfforts?: string[]; family?: string; effort?: string | null }> = ALL_MODELS_CATALOG;
 
-export const DEFAULT_CLOUD_MODEL = CLOUD_AI_MODELS[0].id;
-const CLOUD_ENDPOINT_MODEL = "gemini-4-helium";
+export const DEFAULT_CLOUD_MODEL = DEFAULT_API_MODEL_ID;
 
 const ALL_SUBTESTS: readonly SubtestId[] = [
   ...OBJECTIVE_SUBTESTS,
@@ -206,6 +225,16 @@ interface StaticSettingsState {
   aiProxyToken: string;
   geminiApiKey: string;
   geminiTtsModel: GeminiTtsModel;
+  mistralApiKey?: string;
+  mistralTtsModel?: MistralTtsModel;
+  mistralRegion?: MistralTtsRegion;
+  mistralMaleVoiceId?: string;
+  mistralFemaleVoiceId?: string;
+  qwenApiKey?: string;
+  qwenTtsModel?: QwenTtsModel;
+  qwenRegion?: QwenTtsRegion;
+  qwenMaleVoice?: string;
+  qwenFemaleVoice?: string;
   fishApiKey: string;
   fishTtsModel: FishTtsModel;
   fishMaleVoiceId: string;
@@ -219,6 +248,15 @@ interface StaticSettingsState {
   customTtsModel: string;
   customTtsVoice: string;
   customTtsVoiceFemale: string;
+  simliApiKey?: string;
+  simliFaceId?: string;
+  anamApiKey?: string;
+  anamAvatarId?: string;
+  liveavatarApiKey?: string;
+  liveavatarAvatarId?: string;
+  liveavatarSandbox?: boolean;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
 }
 
 interface StaticState {
@@ -325,6 +363,16 @@ function createDefaultState(): StaticState {
       aiProxyToken: "",
       geminiApiKey: "",
       geminiTtsModel: "gemini-3.8-flash-tts",
+      mistralApiKey: "",
+      mistralTtsModel: "voxtral-mini-tts-3-1",
+      mistralRegion: "eu",
+      mistralMaleVoiceId: "",
+      mistralFemaleVoiceId: "",
+      qwenApiKey: "",
+      qwenTtsModel: "qwen-audio-3.1-tts-plus",
+      qwenRegion: "intl",
+      qwenMaleVoice: "xunanchuan_v4",
+      qwenFemaleVoice: "longanhuan_v4",
       fishApiKey: "",
       fishTtsModel: "s3-pro-free",
       fishMaleVoiceId: "",
@@ -338,6 +386,15 @@ function createDefaultState(): StaticState {
       customTtsModel: "kokoro",
       customTtsVoice: "dm_bernd",
       customTtsVoiceFemale: "df_eva",
+      simliApiKey: "",
+      simliFaceId: "",
+      anamApiKey: "",
+      anamAvatarId: "",
+      liveavatarApiKey: "",
+      liveavatarAvatarId: "",
+      liveavatarSandbox: false,
+      avatarEngine: "gsplat",
+      avatarPersona: "anna",
     },
     attempts: [],
     mistakes: {},
@@ -369,8 +426,17 @@ function writeStateToStorage(state: StaticState): void {
         }
       : state;
     window.localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(toPersist));
+    scheduleCloudSync("deutschdeck");
   } catch {
     // Storage quota full or disabled; keep in memory
+  }
+}
+
+export function reloadStaticStateFromStorage(): void {
+  cachedState = null;
+  if (saveDebounceTimer !== null) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
   }
 }
 
@@ -435,11 +501,9 @@ function loadState(): StaticState {
         aiProxyUrl: cleanedProxyUrl,
         aiProxyToken: loadedProxyToken,
         geminiApiKey: readVaultSecret("dd_gemini_api_key", parsed.settings?.geminiApiKey || ""),
-        aiModel:
-          parsed.settings?.aiModel &&
-          CLOUD_AI_MODELS.some((m) => m.id === parsed.settings?.aiModel)
-            ? parsed.settings.aiModel
-            : defaults.settings.aiModel,
+        aiModel: parsed.settings?.aiModel
+          ? parseModelSpec(parsed.settings.aiModel, { fallback: defaults.settings.aiModel }).id
+          : defaults.settings.aiModel,
       },
       attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [],
       mistakes:
@@ -504,11 +568,21 @@ function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
     hasProxyToken: Boolean((s.aiProxyToken || "").trim() || sharedGw.aiProxyToken),
     edgeVoiceTier: s.edgeVoiceTier || "natural_distinct",
     geminiTtsModel: s.geminiTtsModel || "gemini-3.8-flash-tts",
+    mistralTtsModel: s.mistralTtsModel || "voxtral-mini-tts-3-1",
+    mistralRegion: s.mistralRegion || "eu",
+    mistralMaleVoiceId: s.mistralMaleVoiceId || "",
+    mistralFemaleVoiceId: s.mistralFemaleVoiceId || "",
+    qwenTtsModel: s.qwenTtsModel || "qwen-audio-3.1-tts-plus",
+    qwenRegion: s.qwenRegion || "intl",
+    qwenMaleVoice: s.qwenMaleVoice || "xunanchuan_v4",
+    qwenFemaleVoice: s.qwenFemaleVoice || "longanhuan_v4",
     fishTtsModel: s.fishTtsModel || "s3-pro-free",
     fishMaleVoiceId: s.fishMaleVoiceId || "",
     fishFemaleVoiceId: s.fishFemaleVoiceId || "",
     elevenlabsTtsModel: s.elevenlabsTtsModel || "eleven_v4",
     hasGeminiKey: Boolean(s.geminiApiKey.trim() || hasSharedKey),
+    hasMistralKey: Boolean((s.mistralApiKey || "").trim()),
+    hasQwenKey: Boolean((s.qwenApiKey || "").trim()),
     hasFishKey: Boolean((s.fishApiKey || "").trim()),
     hasElevenlabsKey: Boolean(s.elevenlabsApiKey.trim()),
     hasOpenaiKey: Boolean(s.openaiApiKey.trim()),
@@ -517,6 +591,27 @@ function formatPublicSettings(s: StaticSettingsState): DashboardSettings {
     customTtsVoice: s.customTtsVoice,
     customTtsVoiceFemale: s.customTtsVoiceFemale || "",
     speechRate: s.speechRate || "+0%",
+    hasSimliKey: Boolean(
+      (s.simliApiKey || "").trim() ||
+        (typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_simli_key")?.trim()),
+    ),
+    simliFaceId: s.simliFaceId || "",
+    hasAnamKey: Boolean(
+      (s.anamApiKey || "").trim() ||
+        (typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_anam_key")?.trim()),
+    ),
+    anamAvatarId: s.anamAvatarId || "",
+    hasLiveavatarKey: Boolean(
+      (s.liveavatarApiKey || "").trim() ||
+        (typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_liveavatar_key")?.trim()),
+    ),
+    liveavatarAvatarId: s.liveavatarAvatarId || "",
+    liveavatarSandbox: Boolean(
+      s.liveavatarSandbox ||
+        (typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_liveavatar_sandbox") === "true"),
+    ),
+    avatarEngine: s.avatarEngine || "gsplat",
+    avatarPersona: s.avatarPersona || "anna",
   };
 }
 
@@ -726,7 +821,23 @@ function getOrCreateDailyQuestState(state: StaticState, date: string): StoredDai
   if (existing && existing.items.length > 0) return existing;
 
   const mistakes = Object.values(state.mistakes);
-  const weakTags = computeWeakGrammarTags(mistakes).map((w) => w.tag);
+  const coverage = computeTopicCoverageReport({
+    allQuestions: ALL_QUESTIONS,
+    attempts: state.attempts.map((a) => ({
+      questionId: a.questionId,
+      subtest: a.subtest,
+      isCorrect: a.isCorrect,
+      grammarTags: a.grammarTags,
+      createdAt: a.createdAt,
+    })),
+    mistakes,
+  });
+  const weakTags = Array.from(
+    new Set([
+      ...coverage.weakGrammarTagsRanked,
+      ...computeWeakGrammarTags(mistakes).map((w) => w.tag),
+    ]),
+  );
   const seenIds = new Set(state.attempts.map((a) => a.questionId));
   const mastery = buildMasteryBySubtest(state);
   const weakSubtests = OBJECTIVE_SUBTESTS.filter(
@@ -740,6 +851,8 @@ function getOrCreateDailyQuestState(state: StaticState, date: string): StoredDai
     seenQuestionIds: seenIds,
     weakGrammarTags: weakTags,
     weakSubtests,
+    uncoveredGrammarTags: coverage.uncoveredGrammarTags,
+    priorityTopicKeywords: coverage.priorityTopicKeywords,
     today: date,
   });
 
@@ -820,18 +933,33 @@ async function callCloudStructuredJson<T>(options: {
   schema: Record<string, unknown>;
   model?: string;
   timeoutMs?: number;
+  webEnabled?: boolean;
+  thinkingLevel?: string;
+  disableThinking?: boolean;
+  signal?: AbortSignal;
 }): Promise<{ data: T; model: string; durationMs: number }> {
   const state = loadState();
-  const model = DEFAULT_CLOUD_MODEL;
-  const endpointModel = CLOUD_ENDPOINT_MODEL;
   const proxyUrl = getEffectiveProxyUrl(state.settings);
   const apiKey = state.settings.geminiApiKey.trim() || getSharedGeminiKey();
   const proxyToken = (state.settings.aiProxyToken || "").trim() || getSharedGatewayConfig().aiProxyToken;
   const hasExplicitCustomProxy = Boolean(proxyUrl && !isTailnetProxyUrl(proxyUrl));
+  const spec = parseModelSpec(options.model || state.settings.aiModel || DEFAULT_CLOUD_MODEL, {
+    effort: options.thinkingLevel || "",
+    fallback: apiKey ? DEFAULT_CLOUD_MODEL : DEFAULT_AGY_MODEL_ID,
+  });
+  const model = spec.id;
+  const endpointModel = spec.provider === "gemini-api" ? spec.endpointModel : "gemini-4-helium";
   const started = Date.now();
   const timeoutMs = options.timeoutMs ?? 60_000;
+  const webEnabled = options.webEnabled !== false;
+  const thinkingConfig = resolveGeminiThinkingConfig(endpointModel, options.thinkingLevel || spec.effort || "medium");
 
   const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener("abort", onParentAbort, { once: true });
+  }
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   const runDirectGemini = async (): Promise<{ data: T; model: string; durationMs: number }> => {
@@ -873,9 +1001,11 @@ async function callCloudStructuredJson<T>(options: {
         },
         body: JSON.stringify({
           contents: [{ parts: [{ text: options.prompt }] }],
-          tools: [{ google_search: {} }, { url_context: {} }, { code_execution: {} }],
+          ...(webEnabled
+            ? { tools: [{ google_search: {} }, { url_context: {} }, { code_execution: {} }] }
+            : {}),
           generationConfig: {
-            thinkingConfig: { thinkingLevel: "medium" },
+            ...(options.disableThinking ? {} : { thinkingConfig }),
             responseMimeType: "application/json",
             responseJsonSchema: options.schema,
           },
@@ -948,7 +1078,8 @@ async function callCloudStructuredJson<T>(options: {
         method: "POST",
         headers: buildProxyHeaders(proxyToken),
         body: JSON.stringify({
-          model: "gemini/gemini-helium",
+          model: spec.provider === "agy" ? `agy/${spec.endpointModel}` : `gemini/${endpointModel}`,
+          ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
           stream: false,
           temperature: 0.2,
           messages: [
@@ -1052,6 +1183,9 @@ async function callCloudStructuredJson<T>(options: {
       400,
     );
   } catch (err) {
+    if (options.signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new ApiError(
@@ -1071,6 +1205,9 @@ async function callCloudStructuredJson<T>(options: {
     );
   } finally {
     window.clearTimeout(timer);
+    if (options.signal) {
+      options.signal.removeEventListener("abort", onParentAbort);
+    }
   }
 }
 
@@ -1483,6 +1620,8 @@ export const staticApi = {
         ttsAvailable: true,
         edgeTtsAvailable: true,
         geminiTtsAvailable: true,
+        mistralTtsAvailable: Boolean((state.settings.mistralApiKey || "").trim()),
+        qwenTtsAvailable: Boolean((state.settings.qwenApiKey || "").trim()),
         fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
         elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
         openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
@@ -1516,6 +1655,8 @@ export const staticApi = {
             ttsAvailable: true,
             edgeTtsAvailable: true,
             geminiTtsAvailable: hasGeminiKey,
+            mistralTtsAvailable: Boolean((state.settings.mistralApiKey || "").trim()),
+            qwenTtsAvailable: Boolean((state.settings.qwenApiKey || "").trim()),
             fishTtsAvailable: Boolean((state.settings.fishApiKey || "").trim()),
             elevenlabsTtsAvailable: Boolean(state.settings.elevenlabsApiKey.trim()),
             openaiTtsAvailable: Boolean(state.settings.openaiApiKey.trim()),
@@ -1610,6 +1751,27 @@ export const staticApi = {
     }
   },
 
+  lookupWord: async (
+    body: { word: string; context?: string },
+    signal?: AbortSignal,
+  ): Promise<WordLookupResult> => {
+    const cleanWord = sanitizeLookupText(body.word);
+    if (!isValidLookupText(cleanWord)) {
+      throw new ApiError("Highlight a valid word or short phrase.", 400);
+    }
+    const prompt = buildWordLookupPrompt(cleanWord, body.context);
+    const { data } = await callCloudStructuredJson<Record<string, unknown>>({
+      prompt,
+      schema: WORD_LOOKUP_SCHEMA,
+      model: "gemini-api:gemini-3.5-flash-lite",
+      disableThinking: true,
+      webEnabled: false,
+      timeoutMs: 8_000,
+      signal,
+    });
+    return normalizeWordLookupResult(cleanWord, data, "ai");
+  },
+
   askMentor: async (body: {
     question: string;
     conversationId?: string;
@@ -1629,13 +1791,13 @@ export const staticApi = {
     const proxyToken = (state.settings.aiProxyToken || "").trim() || getSharedGatewayConfig().aiProxyToken;
     const hasExplicitCustomProxy = Boolean(proxyUrl && !isTailnetProxyUrl(proxyUrl));
     const started = Date.now();
-    const requestedEndpoint = (() => {
-      const m = String(body.model || "").trim().toLowerCase();
-      if (m.startsWith("gemini-api:")) return m.slice("gemini-api:".length).replace(/-medium$|-low$|-xhigh$/, "") || CLOUD_ENDPOINT_MODEL;
-      if (m.startsWith("gemini-")) return m.replace(/-medium$|-low$|-xhigh$/, "");
-      return CLOUD_ENDPOINT_MODEL;
-    })();
-    const reportedModel = body.model?.trim() || DEFAULT_CLOUD_MODEL;
+    const spec = parseModelSpec(body.model || state.settings.aiModel || "", {
+      fallback: apiKey ? DEFAULT_CLOUD_MODEL : DEFAULT_AGY_MODEL_ID,
+    });
+    const isAgyRequested = spec.provider === "agy";
+    const requestedEndpoint = spec.provider === "gemini-api" ? spec.endpointModel : "gemini-4-helium";
+    const reportedModel = spec.id;
+    const thinkingConfig = resolveGeminiThinkingConfig(requestedEndpoint, spec.effort || "medium");
 
     const snapshotBlock = buildAppSnapshotPrompt(body.appSnapshot as Partial<AppStateSnapshot> | undefined);
     const langDirective =
@@ -1689,7 +1851,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
             contents,
             tools,
             generationConfig: {
-              thinkingConfig: { thinkingLevel: "medium" },
+              thinkingConfig,
             },
           }),
         });
@@ -1820,7 +1982,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
     const runProxyAgent = async (): Promise<MentorReply> => {
       const actionCatalog = buildAppActionCatalogPrompt();
       const systemText = `${sysInstruction}\n\n${actionCatalog}`;
-      if (isOpenAiGatewayUrl(proxyUrl)) {
+      if (isOpenAiGatewayUrl(proxyUrl) || isAgyRequested) {
         const messages = [
           { role: "system", content: systemText },
           ...(body.history ?? []).slice(-16).map((h) => ({ role: h.role, content: h.content })),
@@ -1829,11 +1991,13 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
             content: `${contextBlock}${toolResultsText}${body.question.trim()}`.trim(),
           },
         ];
+        const gwModel = isAgyRequested ? `agy/${spec.endpointModel}` : `gemini/${requestedEndpoint}`;
         const res = await fetch(`${proxyUrl}/chat/completions`, {
           method: "POST",
           headers: buildProxyHeaders(proxyToken),
           body: JSON.stringify({
-            model: "gemini/gemini-helium",
+            model: gwModel,
+            ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
             stream: false,
             temperature: 0.35,
             messages,
@@ -1870,6 +2034,19 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       return (await res.json()) as MentorReply;
     };
 
+    // Explicit PC Antigravity (agy) selection MUST route to aiProxyUrl — never silently override with Gemini API key!
+    if (isAgyRequested) {
+      if (!proxyUrl) {
+        throw new ApiError(
+          uiLang === "tr"
+            ? `PC Antigravity (${spec.endpointModel}) için Ayarlar / Vault üzerinden PC toprak-ai-server bağlantısı gerekli (veya bir Gemini API modeli seç).`
+            : `PC Antigravity (${spec.endpointModel}) requires connecting PC toprak-ai-server in Settings/Vault (or pick a Gemini API model).`,
+          400,
+        );
+      }
+      return runProxyAgent();
+    }
+
     if (apiKey && !hasExplicitCustomProxy) {
       return runDirectGeminiAgent();
     }
@@ -1890,6 +2067,70 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
         : "Deck AI Vault is locked. Sign in with Google or add a Gemini API key in Settings.",
       400,
     );
+  },
+
+  getWeakSpotDrill: async (params?: {
+    tags?: GrammarTag[];
+    topicId?: TelcB1TopicId;
+    subtest?: ObjectiveSubtestId;
+    count?: number;
+  }): Promise<{
+    date: string;
+    titleDe: string;
+    titleEn: string;
+    subtest: ObjectiveSubtestId;
+    focusTags: GrammarTag[];
+    items: Array<{ question: BaseQuestion; passage?: Passage; audioClip?: AudioClip }>;
+  }> => {
+    const state = loadState();
+    const today = todayIsoDate();
+    const mistakes = Object.values(state.mistakes);
+    const coverage = computeTopicCoverageReport({
+      allQuestions: ALL_QUESTIONS,
+      attempts: state.attempts.map((a) => ({
+        questionId: a.questionId,
+        subtest: a.subtest,
+        isCorrect: a.isCorrect,
+        grammarTags: a.grammarTags,
+        createdAt: a.createdAt,
+      })),
+      mistakes,
+    });
+    const focusTags =
+      params?.tags && params.tags.length > 0 ? params.tags : coverage.weakSpotPlan.focusTags;
+    const topicId =
+      params?.topicId ?? (params?.tags?.length ? undefined : coverage.weakSpotPlan.topicId);
+    const seenIds = new Set(state.attempts.map((a) => a.questionId));
+    const picked = pickTargetedBankQuestions({
+      allQuestions: ALL_QUESTIONS,
+      focusTags,
+      topicId,
+      subtest: params?.subtest,
+      seenQuestionIds: seenIds,
+      count: params?.count ?? 6,
+    });
+    const items = picked.map((q) => {
+      const ctx = getQuestionContext(q.id);
+      return {
+        question: q,
+        passage: q.passageId ? PASSAGE_BY_ID.get(q.passageId) : ctx?.passage,
+        audioClip: q.audioClipId ? AUDIO_CLIP_BY_ID.get(q.audioClipId) : ctx?.audioClip,
+      };
+    });
+    return {
+      date: today,
+      titleDe:
+        (params?.topicId
+          ? coverage.topics.find((t) => t.id === params.topicId)?.labelDe
+          : undefined) ?? coverage.weakSpotPlan.topicDe,
+      titleEn:
+        (params?.topicId
+          ? coverage.topics.find((t) => t.id === params.topicId)?.labelEn
+          : undefined) ?? coverage.weakSpotPlan.topicEn,
+      subtest: params?.subtest ?? coverage.weakSpotPlan.subtest,
+      focusTags,
+      items,
+    };
   },
 
   /* Content */
@@ -2022,16 +2263,17 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       ? Math.max(0, diffDaysIso(today, state.profile.examDate))
       : null;
 
+    const readinessAttempts = state.attempts.map((a) => ({
+      questionId: a.questionId,
+      subtest: a.subtest,
+      mode: a.mode,
+      isCorrect: a.isCorrect,
+      timeSpentMs: a.timeSpentMs,
+      grammarTags: a.grammarTags,
+      createdAt: a.createdAt,
+    }));
     const readiness = computeReadinessReport({
-      attempts: state.attempts.map((a) => ({
-        questionId: a.questionId,
-        subtest: a.subtest,
-        mode: a.mode,
-        isCorrect: a.isCorrect,
-        timeSpentMs: a.timeSpentMs,
-        grammarTags: a.grammarTags,
-        createdAt: a.createdAt,
-      })),
+      attempts: readinessAttempts,
       mistakes,
       examSessions: state.examSessions,
       writingSubmissions: state.writingSubmissions,
@@ -2042,6 +2284,11 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       examDate: state.profile.examDate,
       dailyGoalMinutes: state.profile.dailyGoalMinutes,
       today,
+    });
+    const topicCoverage = computeTopicCoverageReport({
+      allQuestions: ALL_QUESTIONS,
+      attempts: readinessAttempts,
+      mistakes,
     });
 
     return {
@@ -2059,6 +2306,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       dailyQuests: buildDailyQuestCardItems(questState, dueReviewCount, state.profile),
       latestResult: latestWithResult?.telcResult ?? null,
       readiness,
+      topicCoverage,
       settings: formatPublicSettings(state.settings),
     };
   },
@@ -2088,6 +2336,16 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       writeVaultSecret("dd_gemini_api_key", state.settings.geminiApiKey);
     }
     if (patch.geminiTtsModel !== undefined) state.settings.geminiTtsModel = patch.geminiTtsModel;
+    if (patch.mistralApiKey !== undefined) state.settings.mistralApiKey = patch.mistralApiKey.trim();
+    if (patch.mistralTtsModel !== undefined) state.settings.mistralTtsModel = patch.mistralTtsModel;
+    if (patch.mistralRegion !== undefined) state.settings.mistralRegion = patch.mistralRegion;
+    if (patch.mistralMaleVoiceId !== undefined) state.settings.mistralMaleVoiceId = patch.mistralMaleVoiceId.trim();
+    if (patch.mistralFemaleVoiceId !== undefined) state.settings.mistralFemaleVoiceId = patch.mistralFemaleVoiceId.trim();
+    if (patch.qwenApiKey !== undefined) state.settings.qwenApiKey = patch.qwenApiKey.trim();
+    if (patch.qwenTtsModel !== undefined) state.settings.qwenTtsModel = patch.qwenTtsModel;
+    if (patch.qwenRegion !== undefined) state.settings.qwenRegion = patch.qwenRegion;
+    if (patch.qwenMaleVoice !== undefined) state.settings.qwenMaleVoice = patch.qwenMaleVoice.trim() || "xunanchuan_v4";
+    if (patch.qwenFemaleVoice !== undefined) state.settings.qwenFemaleVoice = patch.qwenFemaleVoice.trim() || "longanhuan_v4";
     if (patch.fishApiKey !== undefined) state.settings.fishApiKey = patch.fishApiKey.trim();
     if (patch.fishTtsModel !== undefined) state.settings.fishTtsModel = patch.fishTtsModel;
     if (patch.fishMaleVoiceId !== undefined) state.settings.fishMaleVoiceId = patch.fishMaleVoiceId.trim();
@@ -2102,6 +2360,51 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
     if (patch.customTtsVoice !== undefined) state.settings.customTtsVoice = patch.customTtsVoice.trim();
     if (patch.customTtsVoiceFemale !== undefined) {
       state.settings.customTtsVoiceFemale = patch.customTtsVoiceFemale.trim();
+    }
+    if (patch.simliApiKey !== undefined) {
+      state.settings.simliApiKey = patch.simliApiKey.trim();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_simli_key", patch.simliApiKey.trim());
+      }
+    }
+    if (patch.simliFaceId !== undefined) {
+      state.settings.simliFaceId = patch.simliFaceId.trim();
+    }
+    if (patch.anamApiKey !== undefined) {
+      state.settings.anamApiKey = patch.anamApiKey.trim();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_anam_key", patch.anamApiKey.trim());
+      }
+    }
+    if (patch.anamAvatarId !== undefined) {
+      state.settings.anamAvatarId = patch.anamAvatarId.trim();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_anam_avatar_id", patch.anamAvatarId.trim());
+      }
+    }
+    if (patch.liveavatarApiKey !== undefined) {
+      state.settings.liveavatarApiKey = patch.liveavatarApiKey.trim();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_liveavatar_key", patch.liveavatarApiKey.trim());
+      }
+    }
+    if (patch.liveavatarAvatarId !== undefined) {
+      state.settings.liveavatarAvatarId = patch.liveavatarAvatarId.trim();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_liveavatar_avatar_id", patch.liveavatarAvatarId.trim());
+      }
+    }
+    if (patch.liveavatarSandbox !== undefined) {
+      state.settings.liveavatarSandbox = patch.liveavatarSandbox;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_liveavatar_sandbox", patch.liveavatarSandbox ? "true" : "false");
+      }
+    }
+    if (patch.avatarEngine !== undefined) {
+      state.settings.avatarEngine = patch.avatarEngine;
+    }
+    if (patch.avatarPersona !== undefined) {
+      state.settings.avatarPersona = patch.avatarPersona;
     }
 
     saveState(state);
@@ -2118,9 +2421,14 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
         // Keep keys blank in exported backups unless intentionally re-added
         aiProxyToken: "",
         geminiApiKey: "",
+        mistralApiKey: "",
+        qwenApiKey: "",
         fishApiKey: "",
         elevenlabsApiKey: "",
         openaiApiKey: "",
+        simliApiKey: "",
+        anamApiKey: "",
+        liveavatarApiKey: "",
       },
     };
   },
@@ -2144,6 +2452,9 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
         ...(raw.settings ?? {}),
         aiProxyToken: current.settings.aiProxyToken,
         geminiApiKey: current.settings.geminiApiKey,
+        mistralApiKey: current.settings.mistralApiKey,
+        qwenApiKey: current.settings.qwenApiKey,
+        fishApiKey: current.settings.fishApiKey,
         elevenlabsApiKey: current.settings.elevenlabsApiKey,
         openaiApiKey: current.settings.openaiApiKey,
       },
@@ -2502,6 +2813,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
     body?: {
       answers?: Record<string, string>;
       writingText?: string;
+      speakingScore?: number | null;
       elapsedSeconds?: number;
       remainingSeconds?: number;
       audioPlayCounts?: Record<string, number>;
@@ -2592,7 +2904,10 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       sprachbausteine,
       hoeren,
       schreiben,
-      sprechen: null,
+      sprechen:
+        body?.speakingScore !== undefined && body?.speakingScore !== null
+          ? Math.max(0, Math.min(75, Number(body.speakingScore)))
+          : null,
     });
 
     const now = new Date().toISOString();
@@ -2675,6 +2990,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
     focusTags?: GrammarTag[];
     count?: number;
     subtest?: ObjectiveSubtestId;
+    topic?: string;
   }): Promise<GeneratedSet> => {
     const state = loadState();
     const mistakes = Object.values(state.mistakes).filter((m) => m.status !== "mastered");
@@ -2684,7 +3000,12 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
         : computeWeakGrammarTags(mistakes)
             .slice(0, 3)
             .map((w) => w.tag);
-    const hints = mistakes.slice(0, 5).map((m) => {
+    const focusTagSet = new Set(focusTags);
+    const prioritizedMistakes = [
+      ...mistakes.filter((m) => m.grammarTags.some((t) => focusTagSet.has(t))),
+      ...mistakes.filter((m) => !m.grammarTags.some((t) => focusTagSet.has(t))),
+    ];
+    const hints = prioritizedMistakes.slice(0, 5).map((m) => {
       const q = QUESTION_BY_ID.get(m.questionId);
       return q
         ? `${q.subtest}: "${q.prompt}" (wrong: ${m.lastUserAnswer || "empty"}, right: ${m.correctAnswer})`
@@ -2695,6 +3016,7 @@ Answer B1 grammar/exam questions in clean Markdown AND use the app tools when th
       focusTags,
       subtest: body.subtest,
       count: body.count ?? 6,
+      topic: body.topic,
       sourceMistakeHints: hints,
     });
   },

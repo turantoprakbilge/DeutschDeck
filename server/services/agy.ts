@@ -10,11 +10,32 @@ import {
   toGeminiFunctionDeclarations,
   validateAgentToolCall,
 } from "../../shared/agent-tools.ts";
+import {
+  AGY_MODELS_CATALOG,
+  ALL_MODELS_CATALOG,
+  DEFAULT_AGY_MODEL_ID as SHARED_DEFAULT_AGY_MODEL_ID,
+  DEFAULT_API_EFFORT,
+  DEFAULT_API_ENDPOINT_MODEL,
+  DEFAULT_API_MODEL_ID,
+  GEMINI_API_MODELS_CATALOG,
+  isGeminiApiModelId,
+  mergeLiveAgyModels,
+  parseGeminiApiModelSpec,
+  parseModelSpec,
+  resolveGeminiThinkingConfig,
+  type ModelCatalogEntry,
+} from "../../shared/ai-models.ts";
 import { recordGeminiUsage } from "./quota.ts";
 
 export interface AgyModelOption {
   id: string;
   label: string;
+  provider?: "agy" | "gemini-api" | "ollama";
+  family?: string;
+  familyLabel?: string;
+  effort?: string | null;
+  supportedEfforts?: string[];
+  endpointModel?: string;
 }
 
 export const CHAT_MEDIA_DIR = path.resolve(process.cwd(), "data", "chat-media");
@@ -69,9 +90,9 @@ let activeChatChild: ReturnType<typeof spawn> | null = null;
 let activeChatAbort: AbortController | null = null;
 let chatCancelled = false;
 
-export const API_MODEL_ID = "gemini-api:gemini-4-helium-medium";
-export const API_ENDPOINT_MODEL = "gemini-4-helium";
-export const API_THINKING_LEVEL = "medium";
+export const API_MODEL_ID = DEFAULT_API_MODEL_ID;
+export const API_ENDPOINT_MODEL = DEFAULT_API_ENDPOINT_MODEL;
+export const API_THINKING_LEVEL = DEFAULT_API_EFFORT;
 
 let cachedAgyBin: string | null = null;
 function resolveAgyBin(): string {
@@ -179,21 +200,14 @@ export function hasGeminiApiKey(): boolean {
   return Boolean(resolveGeminiApiKey());
 }
 
-export const ALLOWED_LOCAL_MODELS = new Set<string>([
-  "gemini-helium-low",
-  "gemini-helium-medium",
-  "gemini-helium-xhigh",
-]);
+export const ALLOWED_LOCAL_MODELS = new Set<string>(AGY_MODELS_CATALOG.map((m) => m.id));
 
 export function normalizeModel(id?: string): string {
-  const norm = String(id || "").trim().toLowerCase();
-  if (norm === API_MODEL_ID) return API_MODEL_ID;
-  if (ALLOWED_LOCAL_MODELS.has(norm)) return norm;
-  return DEFAULT_AGY_MODEL;
+  return parseModelSpec(id, { fallback: SHARED_DEFAULT_AGY_MODEL_ID }).id;
 }
 
 export function isApiModel(id?: string): boolean {
-  return String(id || "").trim().toLowerCase() === API_MODEL_ID;
+  return isGeminiApiModelId(id);
 }
 
 function isUserCancelError(err: unknown): boolean {
@@ -588,21 +602,14 @@ export function cancelActiveChat(): boolean {
   return cancelled;
 }
 
-export const AGY_MODELS: AgyModelOption[] = [
-  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
-  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
-  { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
-  { id: API_MODEL_ID, label: "Gemini Helium (Medium) · API Backup" },
-];
+export const AGY_MODELS: AgyModelOption[] = ALL_MODELS_CATALOG;
 
-export const CLOUD_GEMINI_MODELS: AgyModelOption[] = [
-  { id: API_MODEL_ID, label: "Gemini Helium (Medium) · API Backup" },
-];
+export const CLOUD_GEMINI_MODELS: AgyModelOption[] = GEMINI_API_MODELS_CATALOG;
 
 export const DEFAULT_CLOUD_GEMINI_MODEL = API_MODEL_ID;
 
-export function resolveCloudGeminiModel(_requested?: string): string {
-  return API_ENDPOINT_MODEL;
+export function resolveCloudGeminiModel(requested?: string): string {
+  return parseGeminiApiModelSpec(requested || API_MODEL_ID).endpointModel;
 }
 
 function parseJsonFromModelText(raw: string): unknown {
@@ -693,11 +700,14 @@ export type AgyStreamCallback = (evt: {
 
 async function callGeminiApiRest(opts: {
   prompt: string;
+  model?: string;
   systemInstruction?: string;
   contents?: Array<Record<string, unknown>>;
   schema?: Record<string, unknown>;
   webEnabled?: boolean;
   enableAppTools?: boolean;
+  thinkingLevel?: string;
+  disableThinking?: boolean;
   timeoutMs?: number;
   onEvent?: AgyStreamCallback;
   signal?: AbortSignal;
@@ -705,6 +715,7 @@ async function callGeminiApiRest(opts: {
   isFallback?: boolean;
 }): Promise<{
   text: string;
+  model: string;
   sources: Array<{ title: string; url: string }>;
   durationMs: number;
   firstTokenMs: number | null;
@@ -712,6 +723,9 @@ async function callGeminiApiRest(opts: {
   rawModelContent: Record<string, unknown> | null;
   usedContents: Array<Record<string, unknown>>;
 }> {
+  const apiSpec = parseGeminiApiModelSpec(opts.model || API_MODEL_ID, opts.thinkingLevel);
+  const endpointModel = apiSpec.endpointModel;
+  const reportedModelId = apiSpec.id;
   const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY environment variable is not set.");
@@ -754,9 +768,9 @@ async function callGeminiApiRest(opts: {
       ? "You have Google Maps grounding enabled. Provide accurate real-world places, addresses, hours, and directions concisely in Markdown."
       : "You are DeutschDeck's AI Tutor with live Google Search, URL Context (can read pasted links), and Python Code Execution enabled. Answer cleanly in Markdown and cite sources.");
 
-  const generationConfig: Record<string, unknown> = {
-    thinkingConfig: { thinkingLevel: API_THINKING_LEVEL },
-  };
+  const generationConfig: Record<string, unknown> = opts.disableThinking
+    ? {}
+    : { thinkingConfig: resolveGeminiThinkingConfig(endpointModel, apiSpec.effort) };
   if (opts.schema) {
     generationConfig.responseMimeType = "application/json";
     generationConfig.responseJsonSchema = opts.schema;
@@ -769,8 +783,8 @@ async function callGeminiApiRest(opts: {
 
   const useStream = typeof opts.onEvent === "function";
   const endpoint = useStream
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:streamGenerateContent?alt=sse`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${API_ENDPOINT_MODEL}:generateContent`;
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(endpointModel)}:streamGenerateContent?alt=sse`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(endpointModel)}:generateContent`;
   const endpointName = useStream ? "streamGenerateContent" : "generateContent";
   let httpStatus = 0;
   let serviceTier: string | null = null;
@@ -785,7 +799,7 @@ async function callGeminiApiRest(opts: {
     try {
       recordGeminiUsage({
         app: "deutschdeck",
-        model: API_ENDPOINT_MODEL,
+        model: endpointModel,
         endpoint: endpointName,
         usageMetadata: lastUsageMetadata,
         serviceTier,
@@ -804,8 +818,8 @@ async function callGeminiApiRest(opts: {
     opts.onEvent?.({
       event: "status",
       phase: opts.isFallback
-        ? "Falling back to Gemini API (Helium Medium + Tools)…"
-        : "Calling Gemini API (Helium Medium + Tools)…",
+        ? `Falling back to Gemini API (${endpointModel} · ${apiSpec.effort})…`
+        : `Calling Gemini API (${endpointModel} · ${apiSpec.effort})…`,
     });
 
     const sendGeminiRequest = async (includeGrounding: boolean) => {
@@ -981,6 +995,7 @@ async function callGeminiApiRest(opts: {
     }
     return {
       text: text.trim(),
+      model: reportedModelId,
       sources,
       durationMs: Date.now() - startedAt,
       firstTokenMs,
@@ -1006,6 +1021,9 @@ export async function runGeminiApiStructured<T>(opts: {
   schema: Record<string, unknown>;
   model?: string;
   timeoutMs?: number;
+  webEnabled?: boolean;
+  thinkingLevel?: string;
+  disableThinking?: boolean;
   onEvent?: AgyStreamCallback;
   signal?: AbortSignal;
   previewFields?: string[];
@@ -1013,8 +1031,12 @@ export async function runGeminiApiStructured<T>(opts: {
 }): Promise<{ data: T; conversationId: string; durationMs: number; firstTokenMs: number | null }> {
   const out = await callGeminiApiRest({
     prompt: opts.prompt,
+    model: opts.model,
     schema: opts.schema,
     timeoutMs: opts.timeoutMs,
+    webEnabled: opts.webEnabled,
+    thinkingLevel: opts.thinkingLevel,
+    disableThinking: opts.disableThinking,
     onEvent: opts.onEvent,
     signal: opts.signal,
     previewFields: opts.previewFields,
@@ -1309,6 +1331,9 @@ export async function runAgyStructured<T>(opts: {
   model?: string;
   conversationId?: string;
   timeoutMs?: number;
+  webEnabled?: boolean;
+  thinkingLevel?: "low" | "medium" | "high";
+  disableThinking?: boolean;
   onEvent?: AgyStreamCallback;
   signal?: AbortSignal;
   previewFields?: string[];
@@ -1318,8 +1343,12 @@ export async function runAgyStructured<T>(opts: {
   if ((isApiModel(chosenModel) || process.env.AI_PROVIDER === "gemini") && geminiAvailable) {
     return runGeminiApiStructured<T>({
       prompt: opts.prompt,
+      model: isApiModel(chosenModel) ? chosenModel : API_MODEL_ID,
       schema: opts.schema,
       timeoutMs: opts.timeoutMs,
+      webEnabled: opts.webEnabled,
+      thinkingLevel: opts.thinkingLevel,
+      disableThinking: opts.disableThinking,
       onEvent: opts.onEvent,
       signal: opts.signal,
       previewFields: opts.previewFields,
@@ -1336,6 +1365,8 @@ export async function runAgyStructured<T>(opts: {
         prompt: opts.prompt,
         schema: opts.schema,
         timeoutMs: opts.timeoutMs,
+        webEnabled: opts.webEnabled,
+        thinkingLevel: opts.thinkingLevel,
         onEvent: opts.onEvent,
         signal: opts.signal,
         previewFields: opts.previewFields,
@@ -1436,6 +1467,7 @@ export async function runAgyChat(opts: {
             : undefined;
       const apiOut = await callGeminiApiRest({
         prompt: opts.prompt,
+        model: isFallback ? API_MODEL_ID : requestedModel,
         systemInstruction: opts.systemInstruction,
         contents: apiContents,
         enableAppTools: opts.enableAppTools,
@@ -1500,7 +1532,7 @@ export async function runAgyChat(opts: {
         durationMs: apiOut.durationMs,
         firstTokenMs: apiOut.firstTokenMs,
         warm: true,
-        model: API_MODEL_ID,
+        model: apiOut.model,
         toolCalls,
         transport,
         geminiContents: apiOut.usedContents,
@@ -1723,7 +1755,43 @@ export async function runAgyText(opts: {
 
 let cachedHealth: (AgyHealthStatus & { models: AgyModelOption[] }) | null = null;
 let cachedHealthAt = 0;
+let cachedLiveAgyModels: AgyModelOption[] | null = null;
+let cachedLiveAgyAt = 0;
 let inFlightHealthCheck: Promise<{ ok: boolean; version?: string; error?: string }> | null = null;
+
+async function fetchMergedAgyModels(agyOk: boolean): Promise<AgyModelOption[]> {
+  if (!agyOk) return AGY_MODELS;
+  if (cachedLiveAgyModels && Date.now() - cachedLiveAgyAt < 300_000) {
+    return [...cachedLiveAgyModels, ...GEMINI_API_MODELS_CATALOG];
+  }
+  const lines = await new Promise<string[]>((resolve) => {
+    let out = "";
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(resolveAgyBin(), ["models"], {
+        shell: false,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      resolve([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      resolve([]);
+    }, 3500);
+    child.stdout?.on("data", (c: Buffer) => { out += c.toString("utf8"); });
+    child.on("error", () => { clearTimeout(timer); resolve([]); });
+    child.on("close", (code: number | null) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? out.split(/\r?\n/) : []);
+    });
+  });
+  cachedLiveAgyModels = lines.length > 0 ? mergeLiveAgyModels(lines, AGY_MODELS_CATALOG) : AGY_MODELS_CATALOG;
+  cachedLiveAgyAt = Date.now();
+  return [...cachedLiveAgyModels, ...GEMINI_API_MODELS_CATALOG];
+}
 
 function probeAgyVersion(): Promise<{ ok: boolean; version?: string; error?: string }> {
   if (inFlightHealthCheck) return inFlightHealthCheck;
@@ -1774,6 +1842,8 @@ export async function checkAgyHealth(
   options?: {
     model?: string;
     hasGeminiKey?: boolean;
+    hasMistralKey?: boolean;
+    hasQwenKey?: boolean;
     hasFishKey?: boolean;
     hasElevenlabsKey?: boolean;
     hasOpenaiKey?: boolean;
@@ -1795,6 +1865,8 @@ export async function checkAgyHealth(
       ttsAvailable: true,
       edgeTtsAvailable: true,
       geminiTtsAvailable: true,
+      mistralTtsAvailable: Boolean(options?.hasMistralKey),
+      qwenTtsAvailable: Boolean(options?.hasQwenKey),
       fishTtsAvailable: Boolean(options?.hasFishKey),
       elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
       openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
@@ -1813,6 +1885,8 @@ export async function checkAgyHealth(
         model: API_MODEL_ID,
         selectedModel: activeModel,
         geminiTtsAvailable: true,
+        mistralTtsAvailable: Boolean(options?.hasMistralKey),
+        qwenTtsAvailable: Boolean(options?.hasQwenKey),
         fishTtsAvailable: Boolean(options?.hasFishKey),
         elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
         openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
@@ -1827,6 +1901,8 @@ export async function checkAgyHealth(
       selectedModel: activeModel,
       models: AGY_MODELS,
       geminiTtsAvailable: Boolean(options?.hasGeminiKey),
+      mistralTtsAvailable: Boolean(options?.hasMistralKey),
+      qwenTtsAvailable: Boolean(options?.hasQwenKey),
       fishTtsAvailable: Boolean(options?.hasFishKey),
       elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
       openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
@@ -1838,23 +1914,26 @@ export async function checkAgyHealth(
   const checkedAt = new Date().toISOString();
 
   const versionResult = await probeAgyVersion();
+  const mergedModels = await fetchMergedAgyModels(versionResult.ok);
 
   if (!versionResult.ok && geminiAvailable) {
     const status: AgyHealthStatus & { models: AgyModelOption[] } = {
       available: true,
-      provider: "Gemini API Backup (Helium Medium)",
+      provider: "Gemini API Backup",
       model: API_MODEL_ID,
       selectedModel: activeModel,
       latencyMs: Date.now() - startedAt,
       ttsAvailable: true,
       edgeTtsAvailable: true,
       geminiTtsAvailable: true,
+      mistralTtsAvailable: Boolean(options?.hasMistralKey),
+      qwenTtsAvailable: Boolean(options?.hasQwenKey),
       fishTtsAvailable: Boolean(options?.hasFishKey),
       elevenlabsTtsAvailable: Boolean(options?.hasElevenlabsKey),
       openaiTtsAvailable: Boolean(options?.hasOpenaiKey),
       customTtsAvailable: Boolean(options?.hasCustomTtsUrl),
       checkedAt,
-      models: AGY_MODELS,
+      models: mergedModels,
     };
     cachedHealth = status;
     cachedHealthAt = now;
@@ -1876,7 +1955,7 @@ export async function checkAgyHealth(
     customTtsAvailable: Boolean(options?.hasCustomTtsUrl),
     error: versionResult.error,
     checkedAt,
-    models: AGY_MODELS,
+    models: mergedModels,
   };
 
   cachedHealth = status;

@@ -7,6 +7,8 @@ import "./styles/markdown.css";
 import "./styles/visuals.css";
 import "./styles/mobile.css";
 import "./styles/modern.css";
+import "./styles/simple.css";
+import "./styles/wordLookup.css";
 import { initMobileRuntime } from "./lib/mobileInit.ts";
 import { scheduleDeckUpdateCheck } from "./lib/mobileUpdater.ts";
 import { I18nProvider } from "./lib/i18n.tsx";

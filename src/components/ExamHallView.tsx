@@ -13,10 +13,13 @@ import {
 import { EXAM_DURATIONS } from "../../shared/constants.ts";
 import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
 import type {
+  AvatarEngine,
+  AvatarPersonaId,
   BaseQuestion,
   EdgeVoiceTier,
   ExamSession,
   MockExam,
+  SpeakingEvaluation,
   SubtestId,
   ThemeId,
   TtsProvider,
@@ -34,6 +37,9 @@ import { useI18n } from "../lib/i18n.tsx";
 
 const WaxSealScorecard = lazy(() =>
   import("./WaxSealScorecard.tsx").then((m) => ({ default: m.WaxSealScorecard })),
+);
+const SpeakingStudio = lazy(() =>
+  import("./SpeakingStudio.tsx").then((m) => ({ default: m.SpeakingStudio })),
 );
 
 interface ExamTimerProps {
@@ -83,17 +89,49 @@ interface ExamHallViewProps {
   theme?: ThemeId;
   ttsProvider?: TtsProvider;
   edgeVoiceTier?: EdgeVoiceTier;
+  activeModel?: string;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
+  hasSimliKey?: boolean;
+  simliFaceId?: string;
+  hasAnamKey?: boolean;
+  anamAvatarId?: string;
+  hasLiveavatarKey?: boolean;
+  liveavatarAvatarId?: string;
+  liveavatarSandbox?: boolean;
+  hasGeminiKey?: boolean;
+  onOpenSettings?: () => void;
+  onSaveAvatarPrefs?: (patch: { avatarEngine?: AvatarEngine; avatarPersona?: AvatarPersonaId }) => void;
   onForgeFollowup: () => void;
   onToast: (msg: string, tone?: "info" | "success" | "error") => void;
   onRefreshDashboard: () => void;
 }
 
-type ExamLaunchMode = "full_written" | "lesen_sb" | "hoeren" | "schreiben";
+type ExamLaunchMode = "full_exam" | "full_written" | "lesen_sb" | "hoeren" | "schreiben" | "sprechen";
 
 const MODE_CONFIG: Record<
   ExamLaunchMode,
   { labelEn: string; labelTr: string; duration: number; subtests: SubtestId[]; noteEn: string; noteTr: string }
 > = {
+  full_exam: {
+    labelEn: "Full Exam · Written + Oral (165m)",
+    labelTr: "Tam Sınav · Yazılı + Sözlü (165 dk)",
+    duration: EXAM_DURATIONS.fullWrittenSeconds + EXAM_DURATIONS.sprechenSeconds,
+    subtests: [
+      "lesen_t1",
+      "lesen_t2",
+      "lesen_t3",
+      "sprachbausteine_t1",
+      "sprachbausteine_t2",
+      "hoeren_t1",
+      "hoeren_t2",
+      "hoeren_t3",
+      "schreiben",
+      "sprechen",
+    ],
+    noteEn: "300 pts · Full written (225) + live AI examiner oral (75)",
+    noteTr: "300 puan · Tam yazılı (225) + canlı AI sınav görevlisi sözlü (75)",
+  },
   full_written: {
     labelEn: "Full Written (150m)",
     labelTr: "Tam Yazılı (150 dk)",
@@ -136,6 +174,14 @@ const MODE_CONFIG: Record<
     noteEn: "Letter or email task (45 pts)",
     noteTr: "Mektup veya e-posta görevi (45 puan)",
   },
+  sprechen: {
+    labelEn: "Sprechen · AI Examiner (15m)",
+    labelTr: "Sprechen · AI Sınav Görevlisi (15 dk)",
+    duration: EXAM_DURATIONS.sprechenSeconds,
+    subtests: ["sprechen"],
+    noteEn: "75 pts · Teil 1, 2 & 3 live with photorealistic AI examiner",
+    noteTr: "75 puan · Teil 1, 2 ve 3 canlı gerçekçi AI sınav görevlisiyle",
+  },
 };
 
 const SECTION_LABELS: Record<SubtestId, string> = {
@@ -170,6 +216,19 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   theme = "parchment",
   ttsProvider = "edge",
   edgeVoiceTier = "multilingual_hd",
+  activeModel,
+  avatarEngine,
+  avatarPersona,
+  hasSimliKey,
+  simliFaceId,
+  hasAnamKey,
+  anamAvatarId,
+  hasLiveavatarKey,
+  liveavatarAvatarId,
+  liveavatarSandbox,
+  hasGeminiKey,
+  onOpenSettings,
+  onSaveAvatarPrefs,
   onForgeFollowup,
   onToast,
   onRefreshDashboard,
@@ -186,6 +245,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
   const [activeTab, setActiveTab] = useState<SubtestId>("lesen_t1");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [writingText, setWritingText] = useState("");
+  const [speakingScore, setSpeakingScore] = useState<number | null>(null);
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
   const [audioPlayCounts, setAudioPlayCounts] = useState<Record<string, number>>({});
   const [initialRemainingSeconds, setInitialRemainingSeconds] = useState(9000);
@@ -294,7 +354,12 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
         const mode = overrideMode ?? selectedModes[examItem.id] ?? "full_written";
         const cfg = MODE_CONFIG[mode];
         sess = await api.createExamSession({
-          mode: mode === "full_written" ? "written_mock" : "subtest_practice",
+          mode:
+            mode === "full_exam"
+              ? "full_mock"
+              : mode === "full_written"
+                ? "written_mock"
+                : "subtest_practice",
           examId: examItem.id,
           subtests: cfg.subtests,
           remainingSeconds: cfg.duration,
@@ -316,6 +381,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       setInitialElapsedSeconds(nextElapsed);
       setScorecardSession(null);
       setSelectedGapId(null);
+      setSpeakingScore(null);
     } catch (err) {
       onToast(err instanceof Error ? err.message : tx("Deneme sınavı başlatılamadı", "Could not launch mock exam"), "error");
     } finally {
@@ -365,6 +431,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
       const submitted = await api.submitExamSession(activeSession.id, {
         answers,
         writingText,
+        speakingScore,
         elapsedSeconds: elapsedRef.current,
         remainingSeconds: remainingRef.current,
         audioPlayCounts,
@@ -520,13 +587,20 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
                     {done}/{qs.length}
                   </span>
                 )}
+                {sub === "sprechen" && speakingScore !== null && (
+                  <span className="mono" style={{ fontSize: "0.72rem", color: speakingScore >= 45 ? "var(--success)" : "var(--danger)" }}>
+                    {speakingScore}/75
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Split Workspace */}
-        <div className="exam-workspace">
+        {/* Split Workspace — hide empty Antwortbogen panel when taking Sprechen-only oral exam */}
+        <div
+          className={objectiveQuestions.length === 0 ? "stack" : "exam-workspace"}
+        >
           {/* Left Content Area */}
           <div key={activeTab} className="stack panel-enter">
             {activeTab === "lesen_t1" && (
@@ -1064,12 +1138,50 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               </div>
             )}
 
-            {activeTabQuestions.length === 0 && activeTab !== "schreiben" && (
+            {activeTab === "sprechen" && (
+              <Suspense fallback={<div className="card skeleton" style={{ height: 420 }} />}>
+                <SpeakingStudio
+                  scenarios={content?.speakingScenarios ?? []}
+                  fixedScenarioId={
+                    content?.speakingScenarios.find((s) => s.examId === activeExam.id)?.id
+                  }
+                  embeddedInExam
+                  activeModel={activeModel}
+                  avatarEngine={avatarEngine}
+                  avatarPersona={avatarPersona}
+                  hasSimliKey={hasSimliKey}
+                  simliFaceId={simliFaceId}
+                  hasAnamKey={hasAnamKey}
+                  anamAvatarId={anamAvatarId}
+                  hasLiveavatarKey={hasLiveavatarKey}
+                  liveavatarAvatarId={liveavatarAvatarId}
+                  liveavatarSandbox={liveavatarSandbox}
+                  hasGeminiKey={hasGeminiKey}
+                  onOpenSettings={onOpenSettings}
+                  onSaveAvatarPrefs={onSaveAvatarPrefs}
+                  onExamSpeakingEvaluated={(ev: SpeakingEvaluation) => {
+                    setSpeakingScore(ev.totalScore);
+                    onToast(
+                      tx(
+                        `Sözlü bölüm kaydedildi: ${ev.totalScore}/75. Sınavı bitirip 300 üzerinden puanlayabilirsin.`,
+                        `Oral score saved: ${ev.totalScore}/75. Submit the exam for your full 300-point telc score.`,
+                      ),
+                      "success",
+                    );
+                  }}
+                  onToast={onToast}
+                  onRefreshDashboard={onRefreshDashboard}
+                />
+              </Suspense>
+            )}
+
+            {activeTabQuestions.length === 0 && activeTab !== "schreiben" && activeTab !== "sprechen" && (
               <div className="card">No items in this section.</div>
             )}
           </div>
 
           {/* Right Quick-Jump Antwortbogen Grid */}
+          {objectiveQuestions.length > 0 && (
           <aside className="card antwortbogen-panel stack-sm" aria-label="Antwortbogen quick navigation">
             <div className="row-between">
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-sm)", letterSpacing: "0.06em" }}>
@@ -1126,6 +1238,7 @@ export const ExamHallView: React.FC<ExamHallViewProps> = ({
               {tx("Bitir ve Puanla", "Finish & Score Exam")}
             </button>
           </aside>
+          )}
         </div>
 
         {/* Native Submit Confirmation <dialog> */}

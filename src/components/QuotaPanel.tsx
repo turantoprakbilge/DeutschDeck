@@ -139,8 +139,8 @@ dialog.dd-quota-dialog:modal {
 }
 dialog.dd-quota-dialog::backdrop {
   background: var(--backdrop-color);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -805,7 +805,7 @@ export const QuotaModal: React.FC<QuotaModalProps> = ({
                 rpm: Number(rpmLimit) || 150,
                 tpm: Number(tpmLimit) || 1_000_000,
                 rpd: Number(rpdLimit) || 10_000,
-                groundingRpd: Number(groundingRpdLimit) || 1_500,
+                groundingRpd: groundingRpdLimit !== "" && Number.isFinite(Number(groundingRpdLimit)) ? Math.max(0, Math.floor(Number(groundingRpdLimit))) : 1_500,
               },
             }
           : {}),
@@ -1195,7 +1195,7 @@ export const QuotaModal: React.FC<QuotaModalProps> = ({
                   </div>
                   <div className="field">
                     <label className="field-label" htmlFor="dd-q-grpd">Grounding</label>
-                    <input id="dd-q-grpd" type="number" min="1" className="input" value={groundingRpdLimit} onChange={(e) => setGroundingRpdLimit(e.target.value)} />
+                    <input id="dd-q-grpd" type="number" min="0" className="input" value={groundingRpdLimit} onChange={(e) => setGroundingRpdLimit(e.target.value)} />
                   </div>
                 </div>
               )}

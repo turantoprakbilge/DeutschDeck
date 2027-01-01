@@ -1,0 +1,475 @@
+/* ============================================================================
+   DeutschDeck — Instant Highlight-to-Translate Word Info Popover
+   Works in top layer above all <dialog> modals on both Desktop & Android.
+   Zero backdrop-filter for crisp 120fps Android WebView rendering.
+   ============================================================================ */
+
+.word-lookup-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 12px 13px 10px;
+  width: min(336px, calc(100vw - 24px));
+  max-height: min(400px, calc(100dvh - 110px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated, var(--bg-surface));
+  color: var(--ink);
+  box-shadow:
+    0 18px 42px -12px rgba(0, 0, 0, 0.34),
+    0 4px 12px -4px rgba(0, 0, 0, 0.16);
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  line-height: 1.42;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: wl-pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Override native popover UA defaults cleanly */
+.word-lookup-popover[popover] {
+  overflow: visible;
+}
+
+.word-lookup-popover[data-article="der"] {
+  border-top: 3px solid #2563eb;
+}
+
+.word-lookup-popover[data-article="die"] {
+  border-top: 3px solid #dc2626;
+}
+
+.word-lookup-popover[data-article="das"] {
+  border-top: 3px solid #059669;
+}
+
+.word-lookup-popover::before {
+  content: "";
+  position: absolute;
+  left: var(--wl-arrow-left, 50%);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--bg-elevated, var(--bg-surface));
+  border: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.word-lookup-popover[data-placement="below"]::before {
+  top: -6px;
+  border-right: none;
+  border-bottom: none;
+}
+
+.word-lookup-popover[data-placement="above"]::before {
+  bottom: -6px;
+  border-left: none;
+  border-top: none;
+}
+
+.word-lookup-popover[data-placement="sheet"]::before {
+  display: none;
+}
+
+@keyframes wl-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wl-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wl-pos-badge,
+.wl-article-badge,
+.wl-cefr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.wl-pos-badge {
+  background: var(--bg-recessed);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+}
+
+.wl-cefr-badge {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-ink);
+  font-family: var(--font-mono);
+}
+
+.wl-article-badge[data-article="der"] {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.wl-article-badge[data-article="die"] {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.wl-article-badge[data-article="das"] {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+:root[data-theme="moria"] .wl-article-badge[data-article="der"] {
+  background: rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+}
+
+:root[data-theme="moria"] .wl-article-badge[data-article="die"] {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+:root[data-theme="moria"] .wl-article-badge[data-article="das"] {
+  background: rgba(52, 211, 153, 0.2);
+  color: #6ee7b7;
+}
+
+.wl-loading-pill {
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+  border-color: transparent;
+}
+
+.wl-spin {
+  animation: wl-spin 0.8s linear infinite;
+}
+
+@keyframes wl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wl-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.wl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wl-icon-btn:hover {
+  background: var(--bg-recessed);
+  color: var(--ink);
+}
+
+.wl-icon-btn[data-active="true"] {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.wl-headword-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wl-lemma {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.wl-matched-form {
+  font-size: 0.72rem;
+  color: var(--ink-subtle);
+}
+
+.wl-matched-form span {
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.wl-morphology {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  margin-top: 1px;
+}
+
+.wl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.wl-translation {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.wl-section-label {
+  font-weight: 700;
+  color: var(--ink-subtle);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.wl-context {
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+  line-height: 1.38;
+}
+
+.wl-grammar-note {
+  font-size: 0.76rem;
+  line-height: 1.38;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--ink);
+  border-left: 3px solid var(--primary);
+}
+
+.wl-example {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-recessed);
+  font-size: 0.78rem;
+  line-height: 1.38;
+}
+
+.wl-example-de {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wl-example-en {
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.wl-synonyms {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.wl-error-box {
+  font-size: 0.78rem;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 8px;
+  padding: 7px 9px;
+  line-height: 1.35;
+}
+
+.wl-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 4px 0;
+}
+
+.wl-skel-line {
+  height: 11px;
+  border-radius: 6px;
+  background: var(--bg-recessed);
+  animation: wl-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.wl-skel-lg {
+  height: 14px;
+  width: 78%;
+}
+
+.wl-skel-md {
+  width: 94%;
+}
+
+.wl-skel-sm {
+  width: 58%;
+}
+
+@keyframes wl-pulse {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.wl-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.wl-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wl-source-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.wl-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-recessed);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.wl-action-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.wl-action-primary {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--primary-ink);
+}
+
+.wl-action-primary:hover {
+  border-color: var(--primary);
+}
+
+/* Android / touch friendly hit areas */
+@media (pointer: coarse) {
+  .wl-icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .wl-action-btn {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 0.75rem;
+  }
+
+  .word-lookup-popover {
+    width: min(352px, calc(100vw - 20px));
+  }
+}
+
+/* Small portrait screens: keep generous readable text & clean overflow */
+@media (max-width: 480px) {
+  .word-lookup-popover[data-placement="sheet"] {
+    width: calc(100vw - 20px);
+    max-width: 420px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-lookup-popover,
+  .wl-spin,
+  .wl-skel-line {
+    animation: none;
+  }
+}
+
+/* Enable highlighting German/study text across Android & Desktop while keeping nav chrome non-selectable */
+html[data-platform="android"] .dd-simple-main,
+html[data-platform="android"] .app-main,
+html[data-platform="android"] dialog,
+html[data-platform="android"] .option-card,
+html[data-platform="android"] .dd-ad-card,
+html[data-platform="android"] .dd-card,
+html[data-platform="android"] .dd-drill-card,
+html[data-platform="android"] .dd-topic-card,
+html[data-platform="android"] .cs-rule-card,
+html[data-platform="android"] .cs-table,
+html[data-platform="android"] .question-prompt,
+.option-card,
+.reading-text,
+.dd-ad-card,
+.question-prompt,
+.cs-rule-card,
+.cs-example,
+.cs-table {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+html[data-platform="android"] .dd-simple-topbar,
+html[data-platform="android"] .dd-bottom-nav,
+html[data-platform="android"] .dd-desktop-nav,
+html[data-platform="android"] .dd-seg-tabs,
+html[data-platform="android"] .dd-icon-btn,
+html[data-platform="android"] .dd-lang-pill,
+html[data-platform="android"] .btn-icon,
+html[data-platform="android"] .word-lookup-popover {
+  -webkit-user-select: none;
+  user-select: none;
+}

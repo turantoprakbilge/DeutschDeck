@@ -2,6 +2,8 @@ import type {
   AgyHealthStatus,
   AudioClip,
   AudioMeta,
+  AvatarEngine,
+  AvatarPersonaId,
   BaseQuestion,
   DachRegion,
   DashboardSummary,
@@ -15,6 +17,10 @@ import type {
   GeneratedSet,
   GermanNeuralVoice,
   GrammarTag,
+  MistralTtsModel,
+  MistralTtsRegion,
+  QwenTtsModel,
+  QwenTtsRegion,
   ChatAttachment,
   MentorReply,
   MistakeEntry,
@@ -33,6 +39,7 @@ import type {
   TelcExamResult,
   ThemeId,
   TtsProvider,
+  WordLookupResult,
   WritingEvaluation,
   WritingPrompt,
   WritingSubmission,
@@ -88,11 +95,17 @@ export interface AiStatusResponse extends AgyHealthStatus {
   selectedModel: string;
   edgeTtsAvailable: boolean;
   geminiTtsAvailable: boolean;
+  mistralTtsAvailable?: boolean;
+  qwenTtsAvailable?: boolean;
   fishTtsAvailable?: boolean;
   elevenlabsTtsAvailable?: boolean;
   openaiTtsAvailable?: boolean;
   customTtsAvailable?: boolean;
   activeTtsProvider?: TtsProvider;
+  simliAvailable?: boolean;
+  geminiLiveAvailable?: boolean;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
 }
 
 export interface AiTestResponse {
@@ -153,11 +166,21 @@ export interface DashboardSettings {
   hasProxyToken?: boolean;
   edgeVoiceTier?: EdgeVoiceTier;
   geminiTtsModel?: GeminiTtsModel;
+  mistralTtsModel?: MistralTtsModel;
+  mistralRegion?: MistralTtsRegion;
+  mistralMaleVoiceId?: string;
+  mistralFemaleVoiceId?: string;
+  qwenTtsModel?: QwenTtsModel;
+  qwenRegion?: QwenTtsRegion;
+  qwenMaleVoice?: string;
+  qwenFemaleVoice?: string;
   fishTtsModel?: FishTtsModel;
   fishMaleVoiceId?: string;
   fishFemaleVoiceId?: string;
   elevenlabsTtsModel?: ElevenLabsTtsModel;
   hasGeminiKey: boolean;
+  hasMistralKey?: boolean;
+  hasQwenKey?: boolean;
   hasFishKey?: boolean;
   hasElevenlabsKey?: boolean;
   hasOpenaiKey?: boolean;
@@ -166,6 +189,15 @@ export interface DashboardSettings {
   customTtsVoice?: string;
   customTtsVoiceFemale?: string;
   speechRate: string;
+  hasSimliKey?: boolean;
+  simliFaceId?: string;
+  hasAnamKey?: boolean;
+  anamAvatarId?: string;
+  hasLiveavatarKey?: boolean;
+  liveavatarAvatarId?: string;
+  liveavatarSandbox?: boolean;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
 }
 
 export interface DashboardResponse extends DashboardSummary {
@@ -187,6 +219,16 @@ export interface ProfilePatch {
   edgeVoiceTier?: EdgeVoiceTier;
   geminiApiKey?: string;
   geminiTtsModel?: GeminiTtsModel;
+  mistralApiKey?: string;
+  mistralTtsModel?: MistralTtsModel;
+  mistralRegion?: MistralTtsRegion;
+  mistralMaleVoiceId?: string;
+  mistralFemaleVoiceId?: string;
+  qwenApiKey?: string;
+  qwenTtsModel?: QwenTtsModel;
+  qwenRegion?: QwenTtsRegion;
+  qwenMaleVoice?: string;
+  qwenFemaleVoice?: string;
   fishApiKey?: string;
   fishTtsModel?: FishTtsModel;
   fishMaleVoiceId?: string;
@@ -199,6 +241,15 @@ export interface ProfilePatch {
   customTtsVoice?: string;
   customTtsVoiceFemale?: string;
   speechRate?: string;
+  simliApiKey?: string;
+  simliFaceId?: string;
+  anamApiKey?: string;
+  anamAvatarId?: string;
+  liveavatarApiKey?: string;
+  liveavatarAvatarId?: string;
+  liveavatarSandbox?: boolean;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
 }
 
 export interface DailyQuestApiItem {
@@ -320,6 +371,12 @@ const serverApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  lookupWord: (body: { word: string; context?: string }, signal?: AbortSignal) =>
+    requestJson<WordLookupResult>("/api/ai/lookup-word", {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal,
+    }),
   uploadAiAttachment: (body: {
     name: string;
     mimeType?: string;
@@ -335,6 +392,27 @@ const serverApi = {
     }),
 
   /* Content */
+  getWeakSpotDrill: (params?: {
+    tags?: GrammarTag[];
+    topicId?: string;
+    subtest?: ObjectiveSubtestId;
+    count?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.tags && params.tags.length > 0) qs.set("tags", params.tags.join(","));
+    if (params?.topicId) qs.set("topicId", params.topicId);
+    if (params?.subtest) qs.set("subtest", params.subtest);
+    if (params?.count) qs.set("count", String(params.count));
+    const qStr = qs.toString();
+    return requestJson<{
+      date: string;
+      titleDe: string;
+      titleEn: string;
+      subtest: ObjectiveSubtestId;
+      focusTags: GrammarTag[];
+      items: Array<{ question: BaseQuestion; passage?: Passage; audioClip?: AudioClip }>;
+    }>(`/api/content/weak-spot-drill${qStr ? `?${qStr}` : ""}`);
+  },
   getContentSummary: () => requestJson<ContentSummary>("/api/content/summary"),
   getExam: (id: string) => requestJson<MockExam>(`/api/content/exams/${encodeURIComponent(id)}`),
   getDrill: (id: string) => requestJson<DrillSet>(`/api/content/drills/${encodeURIComponent(id)}`),
@@ -416,6 +494,7 @@ const serverApi = {
     body?: {
       answers?: Record<string, string>;
       writingText?: string;
+      speakingScore?: number | null;
       elapsedSeconds?: number;
       remainingSeconds?: number;
       audioPlayCounts?: Record<string, number>;
@@ -452,7 +531,12 @@ const serverApi = {
   listGeneratedSets: () => requestJson<GeneratedSet[]>("/api/generated-sets"),
   getGeneratedSet: (id: string) =>
     requestJson<GeneratedSet>(`/api/generated-sets/${encodeURIComponent(id)}`),
-  generateFollowup: (body: { focusTags?: GrammarTag[]; count?: number; subtest?: ObjectiveSubtestId }) =>
+  generateFollowup: (body: {
+    focusTags?: GrammarTag[];
+    count?: number;
+    subtest?: ObjectiveSubtestId;
+    topic?: string;
+  }) =>
     requestJson<GeneratedSet>("/api/ai/generate-followup", {
       method: "POST",
       body: JSON.stringify(body),
@@ -573,6 +657,72 @@ const serverApi = {
         body: JSON.stringify(body),
       },
     ),
+  getSimliToken: (body?: { faceId?: string; personaId?: AvatarPersonaId }) =>
+    requestJson<{ session_token: string; faceId: string; warnings: string[] }>(
+      "/api/avatar/simli-token",
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
+    ),
+  getAnamToken: (body?: { avatarId?: string; personaId?: AvatarPersonaId }) =>
+    requestJson<{ sessionToken: string; avatarId: string }>(
+      "/api/avatar/anam-token",
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
+    ),
+  getLiveAvatarToken: (body?: {
+    avatarId?: string;
+    personaId?: AvatarPersonaId;
+    sandbox?: boolean;
+  }) =>
+    requestJson<{ session_token: string; avatarId: string; sandbox: boolean }>(
+      "/api/avatar/liveavatar-token",
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
+    ),
+  createLiveSpeakingSession: (body: {
+    sessionId: string;
+    part: 1 | 2 | 3;
+    personaId: AvatarPersonaId;
+  }) =>
+    requestJson<{
+      surface: "interactions" | "bidi";
+      model: string;
+      interactionId?: string;
+      authToken: string;
+      voice: string;
+      personaId: AvatarPersonaId;
+      systemInstruction: string;
+    }>("/api/speaking/live-session", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  syncSpeakingTranscript: (
+    sessionId: string,
+    body: {
+      turns: Array<{
+        id?: string;
+        part: 1 | 2 | 3;
+        speaker: "examiner" | "partner" | "candidate";
+        text: string;
+        voice?: string;
+        timestamp?: string;
+      }>;
+      currentPart?: 1 | 2 | 3;
+    },
+  ) =>
+    requestJson<SpeakingSession>(
+      `/api/speaking/sessions/${encodeURIComponent(sessionId)}/sync-transcript`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
 };
 
 const lazyStaticApi: typeof serverApi = {
@@ -583,10 +733,17 @@ const lazyStaticApi: typeof serverApi = {
   resetQuota: (opts) => loadQuotaTracker().then((q) => q.resetMobileQuotaUsageLive(opts)),
   testAi: () => loadStaticApi().then((s) => s.testAi()),
   askMentor: (body) => loadStaticApi().then((s) => s.askMentor(body)),
+  lookupWord: (body, signal) => loadStaticApi().then((s) => s.lookupWord(body, signal)),
   uploadAiAttachment: async () => {
     throw new Error("File uploads require the local DeutschDeck desktop server.");
   },
   cancelAiChat: async () => ({ ok: true, cancelled: false }),
+  getWeakSpotDrill: (params) =>
+    loadStaticApi().then((s) =>
+      s.getWeakSpotDrill(
+        params as Parameters<typeof s.getWeakSpotDrill>[0],
+      ),
+    ),
   getContentSummary: () => loadStaticApi().then((s) => s.getContentSummary()),
   getExam: (id) => loadStaticApi().then((s) => s.getExam(id)),
   getDrill: (id) => loadStaticApi().then((s) => s.getDrill(id)),
@@ -623,6 +780,156 @@ const lazyStaticApi: typeof serverApi = {
   createSpeakingSession: (body) => loadStaticApi().then((s) => s.createSpeakingSession(body)),
   speakingTurn: (body) => loadStaticApi().then((s) => s.speakingTurn(body)),
   evaluateSpeaking: (body) => loadStaticApi().then((s) => s.evaluateSpeaking(body)),
+  getSimliToken: async (body) => {
+    const simliKey =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_simli_key") || "").trim()
+        : "";
+    if (!simliKey) {
+      throw new Error(
+        "Simli API key is not configured. Add your free key (50 min/mo) in Settings -> AI Avatar.",
+      );
+    }
+    const { generateSimliSessionToken } = await import("simli-client");
+    const faceId = (
+      body?.faceId ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("deutschdeck_simli_face_id") || "" : "") ||
+      "14c60d62-6ebf-424d-b626-1f4f91c33b04"
+    ).trim();
+    const res = await generateSimliSessionToken({
+      apiKey: simliKey,
+      config: {
+        faceId,
+        handleSilence: true,
+        maxSessionLength: 900,
+        maxIdleTime: 180,
+        streaming_width: 768,
+        streaming_height: 768,
+        avatar_position_x: 0.5,
+        avatar_position_y: 1.0,
+      },
+    });
+    return {
+      session_token: res.session_token,
+      faceId,
+      warnings: res.warnings ?? [],
+    };
+  },
+  getAnamToken: async (body) => {
+    const apiKey =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_anam_key") || "").trim()
+        : "";
+    const explicitId =
+      body?.avatarId ||
+      (typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_anam_avatar_id") || "").trim()
+        : "");
+    const { requestAnamSessionToken } = await import("../../shared/avatarProviders.ts");
+    return requestAnamSessionToken({
+      apiKey,
+      personaId: body?.personaId ?? "anna",
+      avatarId: explicitId || undefined,
+    });
+  },
+  getLiveAvatarToken: async (body) => {
+    const apiKey =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_liveavatar_key") || "").trim()
+        : "";
+    const explicitId =
+      body?.avatarId ||
+      (typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_liveavatar_avatar_id") || "").trim()
+        : "");
+    const savedSandbox =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("deutschdeck_liveavatar_sandbox") === "true"
+        : false;
+    const { requestLiveAvatarSessionToken } = await import("../../shared/avatarProviders.ts");
+    return requestLiveAvatarSessionToken({
+      apiKey,
+      personaId: body?.personaId ?? "anna",
+      avatarId: explicitId || undefined,
+      sandbox: typeof body?.sandbox === "boolean" ? body.sandbox : savedSandbox,
+    });
+  },
+  createLiveSpeakingSession: async (body) => {
+    const vaultKey = getSharedVaultBundle()?.geminiApiKey?.trim() || "";
+    const localKey =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem("deutschdeck_gemini_key") || "").trim()
+        : "";
+    const apiKey = vaultKey || localKey;
+    if (!apiKey) {
+      throw new Error(
+        "Gemini API key required for live voice-to-voice mode. Connect Deck AI Vault or add your free key in Settings.",
+      );
+    }
+    const { AVATAR_PERSONAS } = await import("../../shared/constants.ts");
+    const persona = AVATAR_PERSONAS[body.personaId] ?? AVATAR_PERSONAS.anna;
+    const systemInstruction = `Du bist ${persona.name}, ${persona.roleDe} in einer echten mündlichen telc Deutsch B1 Prüfung. Sprich ausschließlich natürliches Hochdeutsch auf B1-Niveau (2–4 Sätze pro Turn) für Teil ${body.part}.`;
+    const expireTime = new Date(Date.now() + 30 * 60_000).toISOString();
+    const bidiResp = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          uses: 1,
+          expireTime,
+          bidiGenerateContentSetup: {
+            model: "models/gemini-live-1",
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: persona.geminiVoice },
+                },
+              },
+            },
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+          },
+        }),
+      },
+    );
+    if (!bidiResp.ok) {
+      const txt = await bidiResp.text().catch(() => "");
+      throw new Error(`Could not start Gemini Live (${bidiResp.status}): ${txt.slice(0, 180)}`);
+    }
+    const data = (await bidiResp.json()) as { name?: string };
+    return {
+      surface: "bidi" as const,
+      model: "gemini-live-1",
+      authToken: data.name ?? "",
+      voice: persona.geminiVoice,
+      personaId: persona.id,
+      systemInstruction,
+    };
+  },
+  syncSpeakingTranscript: async (sessionId, body) => {
+    const s = await loadStaticApi();
+    const sessions = await s.listSpeakingSessions();
+    const found = sessions.find((x) => x.id === sessionId);
+    if (!found) throw new Error("Speaking session not found.");
+    return {
+      ...found,
+      currentPart: body.currentPart ?? found.currentPart,
+      turns: body.turns.map((t) => ({
+        id: t.id || `turn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        part: t.part,
+        speaker: t.speaker,
+        text: t.text,
+        voice: t.voice as GermanNeuralVoice | undefined,
+        timestamp: t.timestamp || new Date().toISOString(),
+      })),
+    };
+  },
 };
 
 export const api = IS_STATIC_MODE ? lazyStaticApi : serverApi;
@@ -728,7 +1035,7 @@ export const aiStreamApi = {
       () => api.testAi(),
     ),
   generateFollowup: (
-    body: { focusTags?: GrammarTag[]; count?: number; subtest?: ObjectiveSubtestId },
+    body: { focusTags?: GrammarTag[]; count?: number; subtest?: ObjectiveSubtestId; topic?: string },
     cb?: StreamCallbacks,
   ) =>
     streamSsePost<GeneratedSet>(

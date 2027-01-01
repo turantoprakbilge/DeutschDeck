@@ -10,6 +10,10 @@ import {
   FileText,
   Globe,
   Loader2,
+  Maximize2,
+  Minimize2,
+  Eye,
+  EyeOff,
   Paperclip,
   RotateCcw,
   Send,
@@ -26,6 +30,15 @@ import {
   type AgentToolResult,
 } from "../../shared/agent-tools.ts";
 import type { ChatAttachment, MentorReply, MentorToolCallItem } from "../../shared/types.ts";
+import {
+  ALL_MODELS_CATALOG,
+  DEFAULT_AGY_MODEL_ID,
+  DEFAULT_API_MODEL_ID,
+  applyEffortToModelId,
+  getSupportedEffortsForModel,
+  parseModelSpec,
+  type ApiEffortLevel,
+} from "../../shared/ai-models.ts";
 import { IS_STATIC_MODE, api, formatModelShortLabel } from "../lib/api.ts";
 import {
   buildLiveAppSnapshot,
@@ -35,6 +48,7 @@ import {
   type AppAgentContext,
 } from "../lib/appAgent.ts";
 import { assetUrl } from "../lib/assets.ts";
+import { consumePendingAppAction, onAppAction } from "../lib/actionBus.ts";
 import { createStreamScheduler, type StreamScheduler } from "../lib/streamScheduler.ts";
 import { cancelDialogClose, closeDialogAnimated, isPointerOutsideDialog } from "../lib/dialogMotion.ts";
 import { useI18n } from "../lib/i18n.tsx";
@@ -47,6 +61,9 @@ interface FloatingMentorDockProps {
   contextHint?: string;
   agentContext: AppAgentContext;
   onOpenSettings?: () => void;
+  hideFab?: boolean;
+  externalOpen?: boolean;
+  onExternalOpenChange?: (open: boolean) => void;
 }
 
 interface ActionChipEntry {
@@ -91,30 +108,16 @@ interface FailedRequest {
   attachments: ChatAttachment[];
 }
 
-const DEFAULT_LOCAL_MODEL = "gemini-helium-low";
-const DEFAULT_CLOUD_MODEL = "gemini-api:gemini-4-helium-medium";
+const DEFAULT_LOCAL_MODEL = DEFAULT_AGY_MODEL_ID;
+const DEFAULT_CLOUD_MODEL = DEFAULT_API_MODEL_ID;
 const MAX_AGENT_ROUNDS = 5;
 
-const LOCAL_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
-  { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
-  { id: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
-  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini Helium (Medium) · API" },
-];
-
-const CLOUD_MODELS: Array<{ id: string; label: string }> = [
-  { id: "gemini-api:gemini-4-helium-medium", label: "Gemini 4 Helium (Medium)" },
-  { id: "gemini-api:gemini-3.8-flash", label: "Gemini 3.8 Flash" },
-];
-
-const VALID_LOCAL_MODEL_IDS = new Set(LOCAL_MODELS.map((m) => m.id));
-const VALID_CLOUD_MODEL_IDS = new Set(CLOUD_MODELS.map((m) => m.id));
+const ALL_UI_MODELS: Array<{ id: string; label: string; provider?: string; supportedEfforts?: ApiEffortLevel[] }> = ALL_MODELS_CATALOG;
 
 function sanitizeModel(value?: string | null): string {
-  if (IS_STATIC_MODE) {
-    return value && VALID_CLOUD_MODEL_IDS.has(value) ? value : DEFAULT_CLOUD_MODEL;
-  }
-  return value && VALID_LOCAL_MODEL_IDS.has(value) ? value : DEFAULT_LOCAL_MODEL;
+  const fb = IS_STATIC_MODE ? DEFAULT_CLOUD_MODEL : DEFAULT_LOCAL_MODEL;
+  if (!value) return fb;
+  return parseModelSpec(value, { fallback: fb }).id;
 }
 
 function sanitizeFileName(name: string): string {
@@ -143,10 +146,24 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   contextHint,
   agentContext,
   onOpenSettings,
+  hideFab = false,
+  externalOpen,
+  onExternalOpenChange,
 }) => {
   const { lang, isTr, tx } = useI18n();
   const { isStandard } = useThemeStyle();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = typeof externalOpen === "boolean" ? externalOpen : internalOpen;
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === "function" ? next(open) : next;
+      if (typeof externalOpen !== "boolean") {
+        setInternalOpen(resolved);
+      }
+      onExternalOpenChange?.(resolved);
+    },
+    [externalOpen, onExternalOpenChange, open],
+  );
   const [drawerMounted, setDrawerMounted] = useState(false);
   const [drawerClosing, setDrawerClosing] = useState(false);
   const drawerCloseTimerRef = useRef<number | null>(null);
@@ -155,6 +172,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [webEnabled, setWebEnabled] = useState(true);
+  const [includeViewCtx, setIncludeViewCtx] = useState(true);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const dockRef = useRef<HTMLDivElement | null>(null);
   const [selectedModel, setSelectedModel] = useState(() =>
     sanitizeModel(
       localStorage.getItem(IS_STATIC_MODE ? "deutschdeck_cloud_model" : "deutschdeck_mentor_model"),
@@ -186,7 +206,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   const agentContextRef = useRef(agentContext);
   agentContextRef.current = agentContext;
 
-  const modelChoices = IS_STATIC_MODE ? CLOUD_MODELS : LOCAL_MODELS;
+  const modelChoices = ALL_UI_MODELS;
   const effectiveModel = sanitizeModel(selectedModel || activeModel);
   const modelLabel = formatModelShortLabel(effectiveModel);
   const mentorName = isStandard
@@ -209,7 +229,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
 
   const scrollStickRef = useRef(true);
   const lastScrollTopRef = useRef(0);
-  const programmaticScrollRef = useRef(false);
+  const ignoreScrollUntilRef = useRef(0);
   const isNearBottom = useCallback(() => {
     const el = bodyRef.current;
     if (!el) return true;
@@ -221,10 +241,11 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     if (!el) return;
     scrollStickRef.current = true;
     setShowJumpToLatest(false);
-    programmaticScrollRef.current = true;
     if (smooth && typeof el.scrollTo === "function") {
+      ignoreScrollUntilRef.current = performance.now() + 450;
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     } else {
+      ignoreScrollUntilRef.current = performance.now() + 80;
       el.scrollTop = el.scrollHeight;
       lastScrollTopRef.current = el.scrollTop;
     }
@@ -245,6 +266,21 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     },
     [loading, selectedModel, webEnabled, conversationId],
   );
+
+  useEffect(() => {
+    const pending = consumePendingAppAction("mentor-ask");
+    if (pending?.prompt) {
+      setOpen(true);
+      setInput(pending.prompt);
+      window.setTimeout(() => inputRef.current?.focus(), 80);
+    }
+    return onAppAction("mentor-ask", (p) => {
+      if (!p?.prompt) return;
+      setOpen(true);
+      setInput(p.prompt);
+      window.setTimeout(() => inputRef.current?.focus(), 80);
+    });
+  }, [setOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -302,13 +338,39 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     const raf = requestAnimationFrame(() => {
       const el = bodyRef.current;
       if (!el || !scrollStickRef.current) return;
-      programmaticScrollRef.current = true;
+      ignoreScrollUntilRef.current = performance.now() + 80;
       el.scrollTop = el.scrollHeight;
       lastScrollTopRef.current = el.scrollTop;
       setShowJumpToLatest(false);
     });
     return () => cancelAnimationFrame(raf);
   }, [open, messages.length, lastMsgTextLen, lastMsgPhase, lastMsgStreaming, lastMsgActionsLen, loading, pendingConfirm]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    if (open) {
+      document.documentElement.dataset.aiDock = "open";
+    } else {
+      delete document.documentElement.dataset.aiDock;
+      setMobileExpanded(false);
+    }
+    return () => {
+      delete document.documentElement.dataset.aiDock;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!open || !el) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && el.contains(document.activeElement)) {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [open]);
 
   useEffect(() => {
     if (drawerCloseTimerRef.current !== null) {
@@ -430,12 +492,12 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
     const bodyPayload = {
       question: params.question,
       conversationId,
-      context: contextHint,
+      context: includeViewCtx ? contextHint : undefined,
       model: effectiveModel,
       webEnabled,
       attachments: params.attachments,
       lang,
-      appSnapshot: snap,
+      appSnapshot: includeViewCtx ? snap : undefined,
       history: params.history,
       geminiContents: params.geminiContents,
       toolResults: params.toolResults,
@@ -561,8 +623,8 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       const phaseLabel =
         round === 0
           ? webEnabled && !IS_STATIC_MODE
-            ? tx("Hazırlanıyor ve düşünülüyor…", "Warming & thinking…")
-            : tx("Düşünülüyor…", "Thinking…")
+            ? tx("Hazırlanıyor ve düşünüyor…", "Warming & thinking…")
+            : tx("Düşünüyor…", "Thinking…")
           : tx("Araç sonuçları değerlendiriliyor…", "Processing tool results…");
 
       updateMentorMessage(opts.mentorMsgId, (m) => ({
@@ -850,7 +912,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       text: "",
       actions: [],
       streaming: true,
-      phase: webEnabled && !IS_STATIC_MODE ? tx("Hazırlanıyor…", "Warming & thinking…") : tx("Düşünülüyor…", "Thinking…"),
+      phase: webEnabled && !IS_STATIC_MODE ? tx("Hazırlanıyor…", "Warming & thinking…") : tx("Düşünüyor…", "Thinking…"),
       model: effectiveModel,
       webEnabled,
     };
@@ -873,7 +935,9 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
       if (scrollStickRef.current && bodyRef.current) {
         requestAnimationFrame(() => {
           if (bodyRef.current && scrollStickRef.current) {
+            ignoreScrollUntilRef.current = performance.now() + 80;
             bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+            lastScrollTopRef.current = bodyRef.current.scrollTop;
           }
         });
       }
@@ -958,14 +1022,19 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
   };
 
   return (
-    <div className="floating-mentor-dock">
+    <div
+      ref={dockRef}
+      className="floating-mentor-dock"
+      data-open={drawerMounted && !drawerClosing ? "true" : "false"}
+      data-expanded={mobileExpanded ? "true" : "false"}
+    >
       {drawerMounted && (
         <section
-          className="mentor-drawer"
+          role="complementary"
+          className="mentor-drawer mentor-dock-pane"
           data-state={drawerClosing ? "closing" : "open"}
           aria-hidden={drawerClosing ? "true" : undefined}
           inert={drawerClosing || undefined}
-          style={{ width: "min(470px, 94vw)", position: "relative" }}
           aria-label={tx(`${mentorName} Uygulama İçi Ajan`, `${mentorName} In-App Agent`)}
           onDragOver={(e) => {
             if (!IS_STATIC_MODE) {
@@ -1077,6 +1146,16 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
               )}
               <button
                 type="button"
+                className="btn btn-ghost btn-icon mentor-dock-expand-btn"
+                style={{ minHeight: 30, width: 30 }}
+                onClick={() => setMobileExpanded((v) => !v)}
+                title={tx(mobileExpanded ? "Küçült" : "Genişlet", mobileExpanded ? "Compact height" : "Expand height")}
+                aria-label={tx(mobileExpanded ? "Küçült" : "Genişlet", mobileExpanded ? "Compact height" : "Expand height")}
+              >
+                {mobileExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+              <button
+                type="button"
                 className="btn btn-ghost btn-icon"
                 style={{ minHeight: 30, width: 30 }}
                 onClick={() => setOpen(false)}
@@ -1087,43 +1166,102 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             </div>
           </div>
 
+          <div className="mentor-ctxbar">
+            <button
+              type="button"
+              className={`mentor-ctx-pill ${includeViewCtx ? "is-on" : ""}`}
+              onClick={() => setIncludeViewCtx((v) => !v)}
+              title={tx("Canlı ekran bağlamını aç/kapat", "Toggle live study context")}
+            >
+              <span className="mentor-ctx-dot" aria-hidden="true" />
+              {includeViewCtx ? <Eye size={11} /> : <EyeOff size={11} />}
+              <span className="mentor-ctx-txt">
+                {includeViewCtx
+                  ? `${tx("Canlı", "Live")}: ${contextHint || agentContext?.view || tx("Çalışma Ekranı", "Study View")}`
+                  : tx("Ekran bağlamı kapalı", "Screen context off")}
+              </span>
+            </button>
+          </div>
+
           <div
             style={{
               flexShrink: 0,
               display: "flex",
               alignItems: "center",
-              gap: "0.45rem",
+              gap: "0.4rem",
               padding: "0.38rem 0.85rem",
               borderBottom: "1px solid var(--border)",
               background: "var(--surface-recessed, rgba(0,0,0,0.04))",
             }}
           >
-            <span
-              className="mono"
-              style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--ink-subtle)" }}
-            >
-              {tx("MODEL", "MODEL")}
-            </span>
-            <select
-              className="input mono"
-              aria-label={tx("AI modelini seç", "Select AI model")}
-              style={{ flex: 1, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
-              value={effectiveModel}
-              onChange={(e) => {
-                const next = sanitizeModel(e.target.value);
+            {(() => {
+              const agyList = modelChoices.filter((m) => m.provider === "agy");
+              const apiList = modelChoices.filter((m) => m.provider === "gemini-api");
+              const curSpec = parseModelSpec(effectiveModel, { fallback: IS_STATIC_MODE ? DEFAULT_CLOUD_MODEL : DEFAULT_LOCAL_MODEL });
+              const selectVal = curSpec.provider === "gemini-api"
+                ? `gemini-api:${curSpec.endpointModel}`
+                : (agyList.some((m) => m.id === curSpec.id) ? curSpec.id : DEFAULT_LOCAL_MODEL);
+              const supportedEfforts = getSupportedEffortsForModel(effectiveModel, modelChoices);
+              const saveModel = (next: string) => {
                 setSelectedModel(next);
                 localStorage.setItem(
                   IS_STATIC_MODE ? "deutschdeck_cloud_model" : "deutschdeck_mentor_model",
                   next,
                 );
-              }}
-            >
-              {modelChoices.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+              };
+              return (
+                <>
+                  <span
+                    className="mono"
+                    style={{ fontSize: "0.6875rem", fontWeight: 700, color: "var(--ink-subtle)" }}
+                  >
+                    {tx("MODEL", "MODEL")}
+                  </span>
+                  <select
+                    className="input mono"
+                    aria-label={tx("AI modelini seç", "Select AI model")}
+                    style={{ flex: 1, minWidth: 0, fontSize: "0.7rem", padding: "0.2rem 0.4rem", minHeight: 26 }}
+                    value={selectVal}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.startsWith("gemini-api:")) {
+                        const eff = curSpec.provider === "gemini-api" && curSpec.effort ? curSpec.effort : "medium";
+                        saveModel(`${val}@${eff}`);
+                      } else {
+                        saveModel(sanitizeModel(val));
+                      }
+                    }}
+                  >
+                    <optgroup label="PC Antigravity (agy)">
+                      {agyList.map((m) => (
+                        <option key={m.id} value={m.id}>{m.label}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Gemini API">
+                      {apiList.map((m) => (
+                        <option key={m.id} value={m.id}>{m.label}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  <select
+                    className="input mono"
+                    aria-label={tx("Düşünme seviyesi", "Thinking effort")}
+                    title={tx("Düşünme / efor seviyesi", "Thinking / effort level")}
+                    style={{ width: 82, flexShrink: 0, fontSize: "0.7rem", padding: "0.2rem 0.35rem", minHeight: 26 }}
+                    value={supportedEfforts.length ? (curSpec.effort || supportedEfforts[0]) : ""}
+                    disabled={!supportedEfforts.length}
+                    onChange={(e) => {
+                      const nextEff = e.target.value as ApiEffortLevel;
+                      saveModel(applyEffortToModelId(effectiveModel, nextEff, modelChoices));
+                    }}
+                  >
+                    {!supportedEfforts.length
+                      ? <option value="">—</option>
+                      : supportedEfforts.map((eff) => <option key={eff} value={eff}>{eff}</option>)}
+                  </select>
+                </>
+              );
+            })()}
           </div>
 
           <div
@@ -1134,20 +1272,18 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
             onScroll={() => {
               const el = bodyRef.current;
               if (!el) return;
-              if (programmaticScrollRef.current) {
-                programmaticScrollRef.current = false;
-                lastScrollTopRef.current = el.scrollTop;
-                return;
-              }
+              const top = el.scrollTop;
               const near = isNearBottom();
               if (near) {
                 scrollStickRef.current = true;
                 setShowJumpToLatest(false);
-              } else if (el.scrollTop < lastScrollTopRef.current - 3) {
+              } else if (performance.now() >= ignoreScrollUntilRef.current && top < lastScrollTopRef.current - 3) {
                 scrollStickRef.current = false;
                 setShowJumpToLatest(messages.length > 0);
+              } else if (!scrollStickRef.current && messages.length > 0) {
+                setShowJumpToLatest(true);
               }
-              lastScrollTopRef.current = el.scrollTop;
+              lastScrollTopRef.current = top;
             }}
           >
             {messages.length === 0 && (
@@ -1364,7 +1500,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
                     <div className="row" style={{ gap: "0.45rem", color: "var(--ink-muted)" }}>
                       <Loader2 size={15} className="spin" aria-hidden="true" />
                       <span style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
-                        {m.phase || tx(`Düşünülüyor (${modelLabel})…`, `Thinking (${modelLabel})…`)}
+                        {m.phase || tx(`Düşünüyor (${modelLabel})…`, `Thinking (${modelLabel})…`)}
                       </span>
                     </div>
                   ) : m.reply?.markdown || m.streaming || m.text ? (
@@ -1750,6 +1886,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
         )}
       </dialog>
 
+      {!hideFab && (
       <button
         type="button"
         className="mentor-fab"
@@ -1807,6 +1944,7 @@ export const FloatingMentorDock: React.FC<FloatingMentorDockProps> = ({
           </span>
         </span>
       </button>
+      )}
     </div>
   );
 };

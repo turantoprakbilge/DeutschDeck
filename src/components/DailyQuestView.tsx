@@ -602,7 +602,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                       <StreamingMarkdown text={coachStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {coachStreamPhase || tx("Düşünülüyor…", "Thinking…")}
+                        {coachStreamPhase || tx("Düşünüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>
@@ -804,7 +804,7 @@ export const DailyQuestView: React.FC<DailyQuestViewProps> = ({
                       <StreamingMarkdown text={coachStreamText} isStreaming compact />
                     ) : (
                       <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
-                        {coachStreamPhase || tx("Düşünülüyor…", "Thinking…")}
+                        {coachStreamPhase || tx("Düşünüyor…", "Thinking…")}
                       </p>
                     )}
                   </div>

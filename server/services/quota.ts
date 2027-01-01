@@ -222,6 +222,7 @@ interface LedgerData {
   };
   recentCalls: RecentCallRecord[];
   seenCallIds: string[];
+  unsyncedCalls: Array<Record<string, unknown>>;
   updatedAt: string;
 }
 
@@ -559,6 +560,7 @@ function createDefaultLedger(now = Date.now()): LedgerData {
     },
     recentCalls: [],
     seenCallIds: [],
+    unsyncedCalls: [],
     updatedAt: new Date(now).toISOString(),
   };
 }
@@ -644,7 +646,7 @@ function normalizeLedger(raw: unknown, now = Date.now()): LedgerData {
       rpm: toPosInt(rawCustom.rpm ?? rawCfg.rpmLimit, TIER_PRESETS.tier1.rpm),
       tpm: toPosInt(rawCustom.tpm ?? rawCfg.tpmLimit, TIER_PRESETS.tier1.tpm),
       rpd: toPosInt(rawCustom.rpd ?? rawCfg.rpdLimit, TIER_PRESETS.tier1.rpd),
-      groundingRpd: toPosInt(rawCustom.groundingRpd ?? rawCfg.groundingRpdLimit, TIER_PRESETS.tier1.groundingRpd),
+      groundingRpd: toNonNegInt(rawCustom.groundingRpd ?? rawCfg.groundingRpdLimit, TIER_PRESETS.tier1.groundingRpd),
     },
     ...(typeof rawCfg.updatedAt === "string" ? { updatedAt: rawCfg.updatedAt } : {}),
   };
@@ -747,6 +749,11 @@ function normalizeLedger(raw: unknown, now = Date.now()): LedgerData {
     base.seenCallIds = r.seenCallIds
       .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
       .slice(-MAX_SEEN_CALL_IDS);
+  }
+  if (Array.isArray(r.unsyncedCalls)) {
+    base.unsyncedCalls = r.unsyncedCalls
+      .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object" && String((c as Record<string, unknown>).callId || "").trim()))
+      .slice(-500);
   }
 
   base.updatedAt = typeof r.updatedAt === "string" && r.updatedAt ? r.updatedAt : base.updatedAt;
@@ -898,13 +905,13 @@ function resolveEffectiveTier(config: LedgerData["config"], observedServiceTier:
   if (tierSetting === "custom") {
     const c = config?.customLimits || TIER_PRESETS.tier1;
     return {
-      serviceTier: observedServiceTier || "custom",
+      serviceTier: "custom",
       tierSetting,
       limits: {
         rpm: toPosInt(c.rpm, TIER_PRESETS.tier1.rpm),
         tpm: toPosInt(c.tpm, TIER_PRESETS.tier1.tpm),
         rpd: toPosInt(c.rpd, TIER_PRESETS.tier1.rpd),
-        groundingRpd: toPosInt(c.groundingRpd, TIER_PRESETS.tier1.groundingRpd),
+        groundingRpd: toNonNegInt(c.groundingRpd, TIER_PRESETS.tier1.groundingRpd),
       },
     };
   }
@@ -994,12 +1001,25 @@ function pushRecordToCloudAsync(payload: Record<string, unknown>, overrideToken?
   const token = resolveDesktopVaultToken(overrideToken);
   if (!token) return;
   cloudSnapshotCache = null;
+  const sentId = String(payload.callId || "").trim();
   void fetchCloudQuotaJson("/v1/quota/record", token, {
     method: "POST",
     body: JSON.stringify(payload),
-  }).catch(() => {
-    // Non-fatal: local ledger already persisted the usage record.
-  });
+  })
+    .then(() => {
+      if (!sentId) return;
+      try {
+        const cur = readLedger(Date.now());
+        const nextUnsynced = cur.unsyncedCalls.filter((c) => String(c.callId || "") !== sentId);
+        if (nextUnsynced.length !== cur.unsyncedCalls.length) {
+          cur.unsyncedCalls = nextUnsynced;
+          writeLedgerAtomic(cur);
+        }
+      } catch {}
+    })
+    .catch(() => {
+      // Stays in unsyncedCalls for automatic retry on next sync.
+    });
 }
 
 function enrichSnapshotWithCanonicalApps(
@@ -1230,25 +1250,26 @@ export function recordGeminiUsage(input: RecordGeminiUsageInput = {}): RecentCal
   };
   ledger.recentCalls = [callRecord, ...ledger.recentCalls].slice(0, MAX_RECENT_CALLS);
 
+  const cloudPayload: Record<string, unknown> = {
+    callId,
+    ts: now,
+    app: normApp,
+    model: normModel,
+    endpoint: normEndpoint,
+    usageMetadata: rawUsage,
+    serviceTier: normServiceTier,
+    searchGrounded: isSearch,
+    mapsGrounded: isMaps,
+    status: normStatus,
+    rateLimited: isRateLimited,
+    durationMs: safeDurationMs,
+  };
+  if (!isCloudDisabled()) {
+    ledger.unsyncedCalls = [...ledger.unsyncedCalls, cloudPayload].slice(-500);
+  }
   writeLedgerAtomic(ledger);
 
-  pushRecordToCloudAsync(
-    {
-      callId,
-      ts: now,
-      app: normApp,
-      model: normModel,
-      endpoint: normEndpoint,
-      usageMetadata: rawUsage,
-      serviceTier: normServiceTier,
-      searchGrounded: isSearch,
-      mapsGrounded: isMaps,
-      status: normStatus,
-      rateLimited: isRateLimited,
-      durationMs: safeDurationMs,
-    },
-    input.vaultToken,
-  );
+  pushRecordToCloudAsync(cloudPayload, input.vaultToken);
 
   return callRecord;
 }
@@ -1433,6 +1454,22 @@ export async function getQuotaSnapshotLive(opts: {
   }
 
   try {
+    // Flush any queued desktop calls first (including calls made before vaultToken was configured)
+    while (true) {
+      const curLedger = readLedger(Date.now());
+      if (curLedger.unsyncedCalls.length === 0) break;
+      const batch = curLedger.unsyncedCalls.slice(0, 200);
+      const batchIds = new Set(batch.map((c) => String(c.callId || "").trim()).filter(Boolean));
+      await fetchCloudQuotaJson("/v1/quota/record", token, {
+        method: "POST",
+        body: JSON.stringify({ calls: batch }),
+      });
+      const after = readLedger(Date.now());
+      after.unsyncedCalls = after.unsyncedCalls.filter((c) => !batchIds.has(String(c.callId || "").trim()));
+      writeLedgerAtomic(after);
+      if (curLedger.unsyncedCalls.length <= batch.length) break;
+    }
+
     const cloud = await fetchCloudQuotaJson("/v1/quota", token, { method: "GET" });
     cloudSnapshotCache = { ts: Date.now(), data: cloud };
     return enrichSnapshotWithCanonicalApps(cloud, {
@@ -1503,7 +1540,7 @@ export function updateQuotaConfig(patch: QuotaConfigPatch = {}): Record<string, 
   if (tpm !== undefined) ledger.config.customLimits.tpm = toPosInt(tpm, ledger.config.customLimits.tpm);
   if (rpd !== undefined) ledger.config.customLimits.rpd = toPosInt(rpd, ledger.config.customLimits.rpd);
   if (groundingRpd !== undefined) {
-    ledger.config.customLimits.groundingRpd = toPosInt(groundingRpd, ledger.config.customLimits.groundingRpd);
+    ledger.config.customLimits.groundingRpd = toNonNegInt(groundingRpd, ledger.config.customLimits.groundingRpd);
   }
 
   writeLedgerAtomic(ledger);

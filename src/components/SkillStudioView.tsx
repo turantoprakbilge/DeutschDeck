@@ -8,7 +8,14 @@ import {
   Play,
 } from "lucide-react";
 import { GRAMMAR_TAG_LABELS, SUBTEST_META } from "../../shared/constants.ts";
-import type { EdgeVoiceTier, GrammarTag, ObjectiveSubtestId, TtsProvider } from "../../shared/types.ts";
+import type {
+  AvatarEngine,
+  AvatarPersonaId,
+  EdgeVoiceTier,
+  GrammarTag,
+  ObjectiveSubtestId,
+  TtsProvider,
+} from "../../shared/types.ts";
 import type { ContentSummary } from "../lib/api.ts";
 import { assetUrl } from "../lib/assets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
@@ -34,6 +41,18 @@ interface SkillStudioViewProps {
   activeModel?: string;
   ttsProvider?: TtsProvider;
   edgeVoiceTier?: EdgeVoiceTier;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
+  hasSimliKey?: boolean;
+  simliFaceId?: string;
+  hasAnamKey?: boolean;
+  anamAvatarId?: string;
+  hasLiveavatarKey?: boolean;
+  liveavatarAvatarId?: string;
+  liveavatarSandbox?: boolean;
+  hasGeminiKey?: boolean;
+  onOpenSettings?: () => void;
+  onSaveAvatarPrefs?: (patch: { avatarEngine?: AvatarEngine; avatarPersona?: AvatarPersonaId }) => void;
   onLaunchDrill: (drillId: string) => void;
   onOpenCheatSheet?: () => void;
   onToast: (msg: string, tone?: "info" | "success" | "error") => void;
@@ -61,6 +80,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
   activeModel,
   ttsProvider = "edge",
   edgeVoiceTier = "multilingual_hd",
+  avatarEngine,
+  avatarPersona,
+  hasSimliKey,
+  simliFaceId,
+  hasAnamKey,
+  anamAvatarId,
+  hasLiveavatarKey,
+  liveavatarAvatarId,
+  liveavatarSandbox,
+  hasGeminiKey,
+  onOpenSettings,
+  onSaveAvatarPrefs,
   onLaunchDrill,
   onOpenCheatSheet,
   onToast,
@@ -501,6 +532,18 @@ export const SkillStudioView: React.FC<SkillStudioViewProps> = ({
             <SpeakingStudio
               scenarios={content?.speakingScenarios ?? []}
               activeModel={activeModel}
+              avatarEngine={avatarEngine}
+              avatarPersona={avatarPersona}
+              hasSimliKey={hasSimliKey}
+              simliFaceId={simliFaceId}
+              hasAnamKey={hasAnamKey}
+              anamAvatarId={anamAvatarId}
+              hasLiveavatarKey={hasLiveavatarKey}
+              liveavatarAvatarId={liveavatarAvatarId}
+              liveavatarSandbox={liveavatarSandbox}
+              hasGeminiKey={hasGeminiKey}
+              onOpenSettings={onOpenSettings}
+              onSaveAvatarPrefs={onSaveAvatarPrefs}
               onToast={onToast}
               onRefreshDashboard={onRefreshDashboard}
             />

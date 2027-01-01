@@ -50,15 +50,59 @@ export type GrammarTag =
 
 export type ThemeId = "parchment" | "moria";
 
-export type TtsProvider = "gemini" | "fish" | "custom" | "edge" | "elevenlabs" | "openai";
+export type TtsProvider =
+  | "gemini"
+  | "mistral"
+  | "qwen"
+  | "fish"
+  | "custom"
+  | "edge"
+  | "elevenlabs"
+  | "openai";
 
 export type GeminiTtsModel = "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts";
+
+export type MistralTtsModel = "voxtral-mini-tts-3-1";
+
+export type MistralTtsRegion = "eu" | "global";
+
+export type QwenTtsModel = "qwen-audio-3.1-tts-plus";
+
+export type QwenTtsRegion = "intl" | "cn";
 
 export type FishTtsModel = "s3-pro-free" | "s3-pro" | "drama-3";
 
 export type ElevenLabsTtsModel = "eleven_v4" | "eleven_v4_turbo" | "eleven_multilingual_v2";
 
 export type EdgeVoiceTier = "natural_distinct" | "multilingual_hd" | "dach_regional";
+
+export type AvatarEngine = "gsplat" | "simli" | "anam" | "liveavatar" | "portrait" | "talkinghead3d";
+
+export type AvatarPersonaId = "anna" | "lukas" | "sara" | "mateo";
+
+export type SpeakingVoiceMode = "gemini-live" | "turn-based";
+
+export interface AvatarPersonaMeta {
+  id: AvatarPersonaId;
+  name: string;
+  roleDe: string;
+  roleEn: string;
+  roleTr: string;
+  gender: "female" | "male";
+  descriptionDe: string;
+  descriptionEn: string;
+  descriptionTr: string;
+  portraitFile: string;
+  gsplatUrl: string;
+  simliFaceId: string;
+  anamAvatarId: string;
+  liveavatarAvatarId: string;
+  geminiVoice: string;
+  edgeVoice: GermanNeuralVoice;
+  glbUrl: string;
+  glbBody: "F" | "M";
+  defaultForRole: "examiner" | "partner";
+}
 
 export type RealmId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
@@ -356,6 +400,18 @@ export interface WritingEvaluation {
   summaryEn: string;
 }
 
+export interface SpeakingPartMatrixRow {
+  part: 1 | 2 | 3;
+  candidateTurns: number;
+  candidateWords: number;
+  ausdrucksfaehigkeit: WritingGradeLetter;
+  aufgabenbewaeltigung: WritingGradeLetter;
+  formaleRichtigkeit: WritingGradeLetter;
+  ausspracheHinweis: WritingGradeLetter;
+  score: number;
+  maxScore: number;
+}
+
 export interface SpeakingEvaluation {
   part1Score: number;
   part1Max: 15;
@@ -372,6 +428,7 @@ export interface SpeakingEvaluation {
     formaleRichtigkeit: { score: number; feedbackDe: string };
     ausspracheHinweis: { score: number; feedbackDe: string };
   };
+  partMatrix?: SpeakingPartMatrixRow[];
   corrections: Array<{
     original: string;
     improved: string;
@@ -771,6 +828,7 @@ export interface DashboardSummary {
   dailyQuests: DailyQuestItem[];
   latestResult: TelcExamResult | null;
   readiness?: ReadinessReport;
+  topicCoverage?: import("./topicPlanner.ts").TopicCoverageReport;
 }
 
 export interface ChatAttachment {
@@ -818,11 +876,34 @@ export interface AgyHealthStatus {
   ttsAvailable: boolean;
   edgeTtsAvailable: boolean;
   geminiTtsAvailable: boolean;
+  mistralTtsAvailable?: boolean;
+  qwenTtsAvailable?: boolean;
   fishTtsAvailable?: boolean;
   elevenlabsTtsAvailable?: boolean;
   openaiTtsAvailable?: boolean;
   customTtsAvailable?: boolean;
   activeTtsProvider?: TtsProvider;
+  simliAvailable?: boolean;
+  geminiLiveAvailable?: boolean;
+  avatarEngine?: AvatarEngine;
+  avatarPersona?: AvatarPersonaId;
   error?: string;
   checkedAt: string;
+}
+
+export interface WordLookupResult {
+  word: string;
+  lemma: string;
+  translationEn: string;
+  partOfSpeech: string;
+  article?: "der" | "die" | "das" | "";
+  plural?: string;
+  verbForms?: string;
+  grammarNote?: string;
+  contextMeaning?: string;
+  exampleDe?: string;
+  exampleEn?: string;
+  cefrLevel?: string;
+  synonymsDe?: string[];
+  source: "ai" | "wiktionary" | "cache";
 }

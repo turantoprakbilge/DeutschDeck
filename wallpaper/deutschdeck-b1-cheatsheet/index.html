@@ -149,8 +149,8 @@
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: var(--radius);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
     }
 
     .brand {
@@ -308,8 +308,8 @@
       border-radius: var(--radius);
       background: var(--panel);
       border: 1px solid var(--line);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
       overflow: hidden;
       transition: transform 0.22s var(--ease), border-color 0.22s var(--ease), box-shadow 0.22s var(--ease);
       min-height: 0;
@@ -339,7 +339,7 @@
 
     .p-card.is-spotlight::before {
       opacity: 1;
-      animation: pulseBar 2.8s ease-in-out infinite;
+      animation: none;
     }
 
     @keyframes pulseBar {
@@ -474,7 +474,7 @@
       border-radius: 20px;
       background: var(--panel);
       border: 1px solid var(--line-strong);
-      backdrop-filter: blur(22px);
+      backdrop-filter: none;
       display: flex;
       flex-direction: column;
       gap: 0.9rem;
@@ -508,7 +508,7 @@
       inset: 0;
       z-index: 20;
       background: rgba(0, 0, 0, 0.56);
-      backdrop-filter: blur(10px);
+      backdrop-filter: none;
       display: none;
       align-items: center;
       justify-content: center;
@@ -587,8 +587,8 @@
       border-radius: var(--radius);
       background: var(--panel);
       border: 1px solid var(--line-strong);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
     }
 
     .quizbar.is-hidden { display: none; }
@@ -1131,17 +1131,34 @@
       resize();
 
       let lastTime = performance.now();
+      let cachedC1 = "255,112,67";
+      let cachedC2 = "245,158,11";
+      let colorTick = 0;
+      let rafId = 0;
+      function scheduleTick() {
+        if (!rafId && !document.hidden && (!document.hasFocus || document.hasFocus())) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
       function tick(now) {
+        rafId = 0;
+        if (document.hidden || (document.hasFocus && !document.hasFocus())) return;
         const dt = Math.min(0.1, (now - lastTime) / 1000);
+        if (dt < 0.032) {
+          scheduleTick();
+          return;
+        }
         lastTime = now;
 
-        if (!document.hidden && ctx) {
+        if (ctx) {
           ctx.clearRect(0, 0, w, h);
           const intensity = Math.max(0, Math.min(1, state.ambientIntensity / 100));
           if (intensity > 0.02) {
-            const styles = getComputedStyle(document.documentElement);
-            const c1 = styles.getPropertyValue("--particle").trim() || "255,112,67";
-            const c2 = styles.getPropertyValue("--particle-alt").trim() || "245,158,11";
+            if (colorTick++ % 60 === 0) {
+              const styles = getComputedStyle(document.documentElement);
+              cachedC1 = styles.getPropertyValue("--particle").trim() || "255,112,67";
+              cachedC2 = styles.getPropertyValue("--particle-alt").trim() || "245,158,11";
+            }
             const count = Math.floor(particles.length * intensity);
             for (let i = 0; i < count; i++) {
               const p = particles[i];
@@ -1161,7 +1178,7 @@
 
               ctx.beginPath();
               ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-              ctx.fillStyle = `rgba(${p.alt ? c2 : c1}, ${(p.alpha * intensity).toFixed(3)})`;
+              ctx.fillStyle = `rgba(${p.alt ? cachedC2 : cachedC1}, ${(p.alpha * intensity).toFixed(3)})`;
               ctx.fill();
             }
           }
@@ -1180,8 +1197,10 @@
             }
           }
         }
-        requestAnimationFrame(tick);
+        scheduleTick();
       }
+      document.addEventListener("visibilitychange", () => { lastTime = performance.now(); scheduleTick(); });
+      window.addEventListener("focus", () => { lastTime = performance.now(); scheduleTick(); });
 
       applyVisualPrefs();
       updateClock();
@@ -1189,7 +1208,7 @@
       updateSpotlightHighlight();
       renderQuiz();
       setInterval(updateClock, 15000);
-      requestAnimationFrame(tick);
+      scheduleTick();
     })();
   </script>
 </body>

@@ -4,13 +4,13 @@ const STORAGE_KEY = "deutschdeck-visuals-enabled";
 const CHANGE_EVENT = "deutschdeck-visuals-change";
 
 export function readStudyVisualsEnabled(): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === "false" || raw === "0") return false;
-    return true;
+    if (raw === "true" || raw === "1") return true;
+    return false;
   } catch {
-    return true;
+    return false;
   }
 }
 

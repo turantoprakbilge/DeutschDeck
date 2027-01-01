@@ -20,6 +20,8 @@ import com.getcapacitor.BridgeActivity;
 import java.util.regex.Pattern;
 
 public class MainActivity extends BridgeActivity {
+    private volatile String lastPushedInsetKey = "";
+    private volatile int lastPushedInsetWvId = 0;
     private static final Pattern HEX_COLOR_RE = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final String UI_PREFS = "deck_ui_prefs";
     private static final String KEY_IS_DARK = "isDark";
@@ -60,7 +62,9 @@ public class MainActivity extends BridgeActivity {
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
                 webView.addJavascriptInterface(new DeckUpdateBridge(), "DeckUpdateBridge");
-                webView.addJavascriptInterface(new DeckSecureVault(this), "DeckSecureVault");
+                DeckSecureVault deckVault = new DeckSecureVault(this, webView);
+                webView.addJavascriptInterface(deckVault, "DeckSecureVault");
+                webView.postDelayed(() -> deckVault.syncFromPeersAsync(false), 1800);
                 dispatchOAuthDeepLink(getIntent());
                 installWindowInsetsBridge();
                 // Re-apply after Capacitor SystemBars.initSystemBars() posts its default theme sync
@@ -131,6 +135,11 @@ public class MainActivity extends BridgeActivity {
     private void injectSafeAreaCss(int topDp, int bottomDp, int leftDp, int rightDp) {
         if (this.bridge == null || this.bridge.getWebView() == null) return;
         final WebView targetWv = this.bridge.getWebView();
+        final String key = topDp + "," + bottomDp + "," + leftDp + "," + rightDp;
+        final int wvId = System.identityHashCode(targetWv);
+        if (wvId == lastPushedInsetWvId && key.equals(lastPushedInsetKey)) return;
+        lastPushedInsetWvId = wvId;
+        lastPushedInsetKey = key;
         final String js = "(function(){var s=document.documentElement.style;"
                 + "s.setProperty('--safe-top','" + topDp + "px');"
                 + "s.setProperty('--safe-bottom','" + bottomDp + "px');"

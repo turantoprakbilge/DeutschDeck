@@ -809,7 +809,8 @@ namespace DeckWebViewSupport
                 string userDataDir = Path.Combine(_appDataDir, "WebView2Data");
                 Directory.CreateDirectory(userDataDir);
 
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir, null);
+                var envOpts = new CoreWebView2EnvironmentOptions("--enable-gpu-rasterization --ignore-gpu-blocklist --enable-accelerated-2d-canvas");
+                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOpts);
                 if (this.IsDisposed || _webView == null || _webView.IsDisposed) return;
 
                 await _webView.EnsureCoreWebView2Async(env);

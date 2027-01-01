@@ -1,5 +1,6 @@
 /**
- * Central Deck AI Vault client (Cloudflare Worker + Android Signature-Shared Vault).
+ * Central Deck AI Vault & Multi-User Google Account client
+ * (Cloudflare Worker + Android Signature-Shared Vault).
  * Zero API keys are ever bundled into source code, APKs, or Web OTA archives.
  */
 export const DECK_VAULT_URL = "https://deck-ai-vault.turantoprakbilge.workers.dev";
@@ -15,15 +16,50 @@ const SESSION_ID_RE = /^[0-9a-f]{48}$/i;
 export const VAULT_CHANGED_EVENT = "deck-ai-vault-changed";
 export const OAUTH_DEEPLINK_EVENT = "deck-oauth-deeplink";
 
+export interface DeckUserInfo {
+  sub: string;
+  email: string;
+  name: string;
+  picture: string;
+  isOwner: boolean;
+}
+
 export interface DeckSharedBundle {
   geminiApiKey: string;
   aiProxyUrl: string;
   aiProxyToken: string;
   vaultToken: string;
+  accountToken: string;
+  role: "owner" | "user" | "";
+  isOwner: boolean;
   keyVersion: number;
   updatedAtMs: number;
   sourceApp: string;
   email: string;
+  name: string;
+  picture: string;
+  googleSub: string;
+  user: DeckUserInfo | null;
+  driveBackupReady: boolean;
+}
+
+export interface DeckVaultStatus {
+  unlocked: boolean;
+  signedIn: boolean;
+  isOwner: boolean;
+  role: "owner" | "user" | "";
+  email: string;
+  name: string;
+  picture: string;
+  googleSub: string;
+  user: DeckUserInfo | null;
+  driveBackupReady: boolean;
+  hasVaultToken: boolean;
+  hasAccountToken: boolean;
+  keyVersion: number;
+  updatedAtMs: number;
+  sourceApp: string;
+  isAndroidShared: boolean;
 }
 
 export interface DeckVaultHealth {
@@ -55,6 +91,14 @@ let lastResumeSyncMs = 0;
 let lifecycleBound = false;
 let registeredAppSlug = "deutschdeck";
 let lastAppliedFingerprint = "";
+let __deckCachedBundleRaw: string | null = null;
+let __deckCachedBundleAt = 0;
+const __DECK_CACHE_TTL_MS = 3000;
+function __invalidateDeckCache(): void { __deckCachedBundleRaw = null; __deckCachedBundleAt = 0; }
+if (typeof window !== 'undefined') {
+  window.addEventListener('deck-peer-vault-synced', __invalidateDeckCache);
+}
+
 let registeredOnApplied: ((b: DeckSharedBundle) => void) | null = null;
 let pendingResumePromise: Promise<DeckSharedBundle | null> | null = null;
 
@@ -78,34 +122,99 @@ function dispatchVaultChanged(bundle: DeckSharedBundle | null): void {
   } catch {}
 }
 
+function bundleHasIdentityOrSecret(b: DeckSharedBundle | null): boolean {
+  return Boolean(b && (b.geminiApiKey || b.vaultToken || b.accountToken));
+}
+
 function bundleFingerprint(b: DeckSharedBundle | null): string {
   if (!b) return "";
-  return `${b.keyVersion || 0}|${b.updatedAtMs || 0}|${b.aiProxyUrl || ""}|${b.geminiApiKey ? b.geminiApiKey.slice(-6) : ""}`;
+  return [
+    b.keyVersion || 0,
+    b.updatedAtMs || 0,
+    b.aiProxyUrl || "",
+    b.geminiApiKey ? b.geminiApiKey.slice(-6) : "",
+    b.accountToken ? b.accountToken.slice(-6) : "",
+    b.googleSub || "",
+    b.role || "",
+    b.driveBackupReady ? "1" : "0",
+  ].join("|");
+}
+
+function normalizeBundle(o: Partial<DeckSharedBundle> | null | undefined, appSlug = ""): DeckSharedBundle | null {
+  if (!o || typeof o !== "object") return null;
+  const geminiApiKey = String(o.geminiApiKey || "").trim();
+  const aiProxyToken = String(o.aiProxyToken || "").trim();
+  let aiProxyUrl = String(o.aiProxyUrl || "").trim();
+  const vaultToken = String(o.vaultToken || "").trim();
+  const accountToken = String(o.accountToken || "").trim();
+  if (!geminiApiKey && !vaultToken && !accountToken) return null;
+  if (aiProxyUrl && isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken) {
+    aiProxyUrl = "";
+  }
+
+  const rawUser = o.user && typeof o.user === "object" ? o.user : null;
+  const email = String(o.email || rawUser?.email || "").trim();
+  const name = String(o.name || rawUser?.name || "").trim();
+  const picture = String(o.picture || rawUser?.picture || "").trim();
+  const googleSub = String(o.googleSub || rawUser?.sub || "").trim();
+
+  const rawRole = String(o.role || "").trim().toLowerCase();
+  const explicitOwner = typeof o.isOwner === "boolean"
+    ? o.isOwner
+    : typeof rawUser?.isOwner === "boolean"
+      ? rawUser.isOwner
+      : null;
+
+  let isOwner = false;
+  let role: "owner" | "user" | "" = "";
+  if (rawRole === "owner" || explicitOwner === true) {
+    isOwner = true;
+    role = "owner";
+  } else if (rawRole === "user" || explicitOwner === false) {
+    isOwner = false;
+    role = "user";
+  } else if (vaultToken || geminiApiKey) {
+    // Legacy passcode/owner vault bundle without explicit role fields
+    isOwner = true;
+    role = "owner";
+  } else if (accountToken) {
+    isOwner = false;
+    role = "user";
+  }
+
+  const user: DeckUserInfo | null = (googleSub || email || name || picture)
+    ? { sub: googleSub, email, name, picture, isOwner }
+    : null;
+
+  const keyVersionRaw = Number(o.keyVersion);
+  const keyVersion = Number.isFinite(keyVersionRaw) && keyVersionRaw > 0
+    ? keyVersionRaw
+    : (isOwner && (geminiApiKey || vaultToken) ? 1 : 0);
+
+  return {
+    geminiApiKey,
+    aiProxyUrl,
+    aiProxyToken,
+    vaultToken,
+    accountToken,
+    role,
+    isOwner,
+    keyVersion,
+    updatedAtMs: Number(o.updatedAtMs || Date.now()),
+    sourceApp: String(o.sourceApp || appSlug || ""),
+    email,
+    name,
+    picture,
+    googleSub,
+    user,
+    driveBackupReady: Boolean(o.driveBackupReady),
+  };
 }
 
 function parseBundle(raw?: string | null): DeckSharedBundle | null {
   if (!raw || typeof raw !== "string") return null;
   try {
-    const o = JSON.parse(raw) as Partial<DeckSharedBundle>;
-    if (!o || typeof o !== "object") return null;
-    const geminiApiKey = String(o.geminiApiKey || "").trim();
-    const aiProxyToken = String(o.aiProxyToken || "").trim();
-    let aiProxyUrl = String(o.aiProxyUrl || "").trim();
-    const vaultToken = String(o.vaultToken || "").trim();
-    if (!geminiApiKey && !vaultToken) return null;
-    if (aiProxyUrl && isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken) {
-      aiProxyUrl = "";
-    }
-    return {
-      geminiApiKey,
-      aiProxyUrl,
-      aiProxyToken,
-      vaultToken,
-      keyVersion: Number(o.keyVersion || 1),
-      updatedAtMs: Number(o.updatedAtMs || Date.now()),
-      sourceApp: String(o.sourceApp || ""),
-      email: String(o.email || ""),
-    };
+    return normalizeBundle(JSON.parse(raw) as Partial<DeckSharedBundle>);
   } catch {
     return null;
   }
@@ -114,7 +223,12 @@ function parseBundle(raw?: string | null): DeckSharedBundle | null {
 export function getSharedVaultBundle(): DeckSharedBundle | null {
   if (hasAndroidSharedVault()) {
     try {
-      const parsed = parseBundle(getNativeVault()!.getSharedBundle!());
+      const now = Date.now();
+      if (__deckCachedBundleRaw === null || now - __deckCachedBundleAt > __DECK_CACHE_TTL_MS) {
+        __deckCachedBundleRaw = String(getNativeVault()!.getSharedBundle!() || '');
+        __deckCachedBundleAt = now;
+      }
+      const parsed = parseBundle(__deckCachedBundleRaw);
       if (parsed) return parsed;
     } catch {}
   }
@@ -126,25 +240,13 @@ export function getSharedVaultBundle(): DeckSharedBundle | null {
 }
 
 export function saveSharedVaultBundle(bundle: Partial<DeckSharedBundle>, appSlug = ""): DeckSharedBundle {
-  let aiProxyUrl = String(bundle?.aiProxyUrl || "").trim();
-  const aiProxyToken = String(bundle?.aiProxyToken || "").trim();
-  if (aiProxyUrl && isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken) {
-    aiProxyUrl = "";
+  const normalized = normalizeBundle(bundle, appSlug);
+  if (!normalized) {
+    throw new Error("Geçersiz oturum paketi.");
   }
-  const normalized: DeckSharedBundle = {
-    geminiApiKey: String(bundle?.geminiApiKey || "").trim(),
-    aiProxyUrl,
-    aiProxyToken,
-    vaultToken: String(bundle?.vaultToken || "").trim(),
-    keyVersion: Number(bundle?.keyVersion || 1),
-    updatedAtMs: Number(bundle?.updatedAtMs || Date.now()),
-    sourceApp: String(bundle?.sourceApp || appSlug || ""),
-    email: String(bundle?.email || ""),
-  };
   const raw = JSON.stringify(normalized);
   if (hasAndroidSharedVault()) {
     try { getNativeVault()!.setSharedBundle!(raw); } catch {}
-    try { getNativeVault()!.pushToPeers?.(raw); } catch {}
   }
   try {
     if (hasAndroidSharedVault()) {
@@ -153,11 +255,19 @@ export function saveSharedVaultBundle(bundle: Partial<DeckSharedBundle>, appSlug
         updatedAtMs: normalized.updatedAtMs,
         sourceApp: normalized.sourceApp,
         email: normalized.email,
+        name: normalized.name,
+        picture: normalized.picture,
+        googleSub: normalized.googleSub,
+        role: normalized.role,
+        isOwner: normalized.isOwner,
+        user: normalized.user,
+        driveBackupReady: normalized.driveBackupReady,
       }));
     } else {
       localStorage.setItem(LOCAL_BUNDLE_KEY, raw);
     }
   } catch {}
+  __invalidateDeckCache();
   lastAppliedFingerprint = bundleFingerprint(normalized);
   dispatchVaultChanged(normalized);
   return normalized;
@@ -203,6 +313,7 @@ export function clearSharedVaultBundle(): void {
     try { getNativeVault()!.clearSharedBundle!(); } catch {}
   }
   try { localStorage.removeItem(LOCAL_BUNDLE_KEY); } catch {}
+  __invalidateDeckCache();
   lastAppliedFingerprint = "";
   dispatchVaultChanged(null);
 }
@@ -211,20 +322,35 @@ export function getSharedGeminiKey(): string {
   return getSharedVaultBundle()?.geminiApiKey || "";
 }
 
+export function getSharedAccountToken(): string {
+  return getSharedVaultBundle()?.accountToken || "";
+}
+
 export function getSharedGatewayConfig(): { aiProxyUrl: string; aiProxyToken: string } {
   const b = getSharedVaultBundle();
   return { aiProxyUrl: b?.aiProxyUrl || "", aiProxyToken: b?.aiProxyToken || "" };
 }
 
-export function getDeckVaultStatus() {
+export function getDeckVaultStatus(): DeckVaultStatus {
   const b = getSharedVaultBundle();
+  const isOwner = Boolean(b?.isOwner);
+  const role: "owner" | "user" | "" = b?.role || (isOwner ? "owner" : b?.accountToken ? "user" : "");
   return {
     unlocked: Boolean(b?.geminiApiKey),
+    signedIn: Boolean(b?.accountToken || b?.vaultToken),
+    isOwner,
+    role,
+    email: b?.email || "",
+    name: b?.name || "",
+    picture: b?.picture || "",
+    googleSub: b?.googleSub || "",
+    user: b?.user || null,
+    driveBackupReady: Boolean(b?.driveBackupReady),
     hasVaultToken: Boolean(b?.vaultToken),
+    hasAccountToken: Boolean(b?.accountToken),
     keyVersion: b?.keyVersion || 0,
     updatedAtMs: b?.updatedAtMs || 0,
     sourceApp: b?.sourceApp || "",
-    email: b?.email || "",
     isAndroidShared: hasAndroidSharedVault(),
   };
 }
@@ -257,10 +383,16 @@ export async function unlockDeckAiWithPasscode(passcode: string, appSlug = "deut
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.error || `Kilit açılamadı (HTTP ${resp.status})`);
   }
-  return saveSharedVaultBundle({ ...data, updatedAtMs: Date.now(), sourceApp: appSlug }, appSlug);
+  return saveSharedVaultBundle({
+    ...data,
+    role: data.role || "owner",
+    isOwner: data.isOwner ?? true,
+    updatedAtMs: Date.now(),
+    sourceApp: appSlug,
+  }, appSlug);
 }
 
-function openExternalAuthUrl(url: string): boolean {
+export function openExternalAuthUrl(url: string): boolean {
   try {
     if ((window as unknown as { DeckUpdateBridge?: { openExternalUrl?: (u: string) => boolean } }).DeckUpdateBridge?.openExternalUrl?.(url)) {
       return true;
@@ -286,7 +418,15 @@ async function pollGoogleSessionOnce(
   }
   if (pollRes.status === 200 && pollData?.status === "verified" && pollData?.ok) {
     clearPendingGoogle();
-    const saved = saveSharedVaultBundle({ ...pollData, updatedAtMs: Date.now(), sourceApp: appSlug }, appSlug);
+    const saved = saveSharedVaultBundle({
+      ...pollData,
+      role: pollData.role || (pollData.isOwner || pollData.vaultToken || pollData.geminiApiKey ? "owner" : "user"),
+      isOwner: typeof pollData.isOwner === "boolean"
+        ? pollData.isOwner
+        : Boolean(pollData.role === "owner" || pollData.vaultToken || pollData.geminiApiKey),
+      updatedAtMs: Date.now(),
+      sourceApp: appSlug,
+    }, appSlug);
     return { state: "verified", bundle: saved };
   }
   clearPendingGoogle();
@@ -354,7 +494,7 @@ export async function unlockDeckAiWithGoogle(
   const startRes = await fetch(`${DECK_VAULT_URL}/v1/auth/google/start`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ app: appSlug }),
+    body: JSON.stringify({ app: appSlug, mode: "user" }),
   });
   const startData = (await startRes.json().catch(() => ({}))) as { ok?: boolean; sessionId?: string; authUrl?: string; error?: string };
   if (!startRes.ok || !startData?.ok || !startData?.authUrl || !startData?.sessionId) {
@@ -423,8 +563,8 @@ function registerGlobalOAuthCallback(): void {
     } catch {}
     if (!activeGooglePoll) {
       resumePendingGoogleAuth(registeredAppSlug, clean).then((bundle) => {
-        if (bundle?.geminiApiKey && registeredOnApplied) {
-          registeredOnApplied(bundle);
+        if (bundleHasIdentityOrSecret(bundle) && registeredOnApplied) {
+          registeredOnApplied(bundle!);
         }
       }).catch(() => {});
     }
@@ -440,8 +580,8 @@ async function runSyncPass(
 ): Promise<DeckSharedBundle | null> {
   try {
     const resumed = await resumePendingGoogleAuth(appSlug);
-    if (resumed?.geminiApiKey) {
-      onApplied?.(resumed);
+    if (bundleHasIdentityOrSecret(resumed)) {
+      onApplied?.(resumed!);
       return resumed;
     }
 
@@ -455,13 +595,13 @@ async function runSyncPass(
     }
 
     const fp = bundleFingerprint(applied);
-    if (applied?.geminiApiKey && fp && fp !== lastAppliedFingerprint) {
+    if (bundleHasIdentityOrSecret(applied) && fp && fp !== lastAppliedFingerprint) {
       lastAppliedFingerprint = fp;
       dispatchVaultChanged(applied);
-      onApplied?.(applied);
-    } else if (applied?.geminiApiKey && !lastAppliedFingerprint) {
+      onApplied?.(applied!);
+    } else if (bundleHasIdentityOrSecret(applied) && !lastAppliedFingerprint) {
       lastAppliedFingerprint = fp;
-      onApplied?.(applied);
+      onApplied?.(applied!);
     }
 
     if (applied?.vaultToken) {
@@ -474,8 +614,8 @@ async function runSyncPass(
       );
       if (needsCloudSync) {
         const synced = await syncDeckAiVaultNow(appSlug).catch(() => null);
-        if (synced?.geminiApiKey) {
-          onApplied?.(synced);
+        if (bundleHasIdentityOrSecret(synced)) {
+          onApplied?.(synced!);
           return synced;
         }
       }
@@ -510,14 +650,14 @@ export async function bootstrapDeckAiVault(
       if (!activeGooglePoll) {
         const sid = (ev as CustomEvent<{ sessionId?: string }>)?.detail?.sessionId || "";
         resumePendingGoogleAuth(registeredAppSlug, sid).then((b) => {
-          if (b?.geminiApiKey) registeredOnApplied?.(b);
+          if (bundleHasIdentityOrSecret(b)) registeredOnApplied?.(b!);
         }).catch(() => {});
       }
     });
     window.addEventListener(VAULT_CHANGED_EVENT, (ev: Event) => {
       const b = (ev as CustomEvent<DeckSharedBundle | null>)?.detail;
-      if (b?.geminiApiKey && registeredOnApplied) {
-        registeredOnApplied(b);
+      if (bundleHasIdentityOrSecret(b) && registeredOnApplied) {
+        registeredOnApplied(b!);
       }
     });
     try {

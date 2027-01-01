@@ -5,9 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Server } from "node:http";
 
-import {
-  AGENT_TOOLS,
-  buildAppActionCatalogPrompt,
+import { AGENT_TOOLS, VALID_CHEAT_TOPICS, buildAppActionCatalogPrompt,
   buildAppSnapshotPrompt,
   isConfirmTool,
   parseAppActionBlocks,
@@ -27,6 +25,7 @@ import {
 } from "../src/lib/actionBus.ts";
 import { executeAgentTool, type AppAgentContext } from "../src/lib/appAgent.ts";
 import type { ContentSummary, DashboardResponse } from "../src/lib/api.ts";
+import { CHEAT_TOPICS } from "../src/data/cheatSheet/index.ts";
 import { NEUTRAL_MODULES, type ThemeStyle } from "../src/lib/themeStyle.tsx";
 
 // ---------------------------------------------------------------------------
@@ -111,7 +110,9 @@ function makeFakeGeneratedSet(subtest: GeneratedSet["subtest"], topic: string): 
     titleDe: `KI-Übung: ${topic}`,
     titleEn: `AI Practice: ${topic}`,
     subtest,
-    source: "mock",
+    realmId: 3,
+    difficulty: "b1_exam",
+    source: "agy",
     grammarFocus: ["konnektoren"],
     createdAt: new Date().toISOString(),
     block: {
@@ -128,6 +129,7 @@ function makeFakeGeneratedSet(subtest: GeneratedSet["subtest"], topic: string): 
         {
           id: "q_gen_1",
           subtest: "sprachbausteine_t1",
+          realmId: 3,
           number: 1,
           prompt: "Lücke 1",
           options: [
@@ -140,6 +142,7 @@ function makeFakeGeneratedSet(subtest: GeneratedSet["subtest"], topic: string): 
           explanationEn: "Verb at the end → obwohl.",
           evidenceQuote: "es regnet",
           grammarTags: ["konnektoren"],
+          topicTags: ["alltag"],
         },
       ],
     },
@@ -248,6 +251,9 @@ describe("In-App Agent Registry, Schemas & Security", () => {
     assert.equal(isConfirmTool("reset_progress"), true);
     assert.equal(isConfirmTool("navigate_view"), false);
     assert.equal(isConfirmTool("update_profile_settings"), false);
+    // Ensure VALID_CHEAT_TOPICS matches actual CHEAT_TOPICS 1:1 (prevents drift!)
+    const realTopicIds = CHEAT_TOPICS.map((t) => t.id).sort();
+    assert.deepEqual([...VALID_CHEAT_TOPICS].sort(), realTopicIds);
   });
 
   it("converts all 22 tools cleanly to Gemini functionDeclarations schemas", () => {
@@ -456,7 +462,7 @@ describe("Desktop Server E2E (all 22 agent tools + ephemeral SQLite DB)", () => 
       // 2. set_studio_filters
       assert.equal((await run("set_studio_filters", { tab: "hoeren", subFilter: "hoeren_t1", regionFilter: "AT" })).ok, true);
       // 3. open_cheatsheet_topic
-      assert.equal((await run("open_cheatsheet_topic", { topicId: "wechselpraep", tab: "practice", practiceKind: "mc" })).ok, true);
+      assert.equal((await run("open_cheatsheet_topic", { topicId: "praepositionen", tab: "practice", practiceKind: "mc" })).ok, true);
       // 4. open_ambient_screendeck
       assert.equal((await run("open_ambient_screendeck", { action: "open" })).ok, true);
       // 5. open_settings
@@ -547,7 +553,7 @@ describe("Desktop Server E2E (all 22 agent tools + ephemeral SQLite DB)", () => 
       assert.equal(executedTools.size, AGENT_TOOLS.length);
       assert.ok(events.includes("navigate:studio:hoeren"));
       assert.ok(events.includes("studio-filters:hoeren:AT"));
-      assert.ok(events.includes("cheatsheet:wechselpraep:practice"));
+      assert.ok(events.includes("cheatsheet:praepositionen:practice"));
       assert.ok(events.includes("ambient:true"));
       assert.ok(events.includes("settings:appearance"));
       assert.ok(events.includes("daily:true"));

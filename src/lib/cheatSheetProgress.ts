@@ -1,4 +1,5 @@
 import type { CheatTopicId, ExplainLang } from "../data/cheatSheet/types.ts";
+import { scheduleCloudSync } from "./deckAccountSync.ts";
 
 export interface CheatSheetTopicStat {
   attempted: number;
@@ -77,6 +78,7 @@ export function saveCheatSheetProgress(progress: CheatSheetProgress): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    scheduleCloudSync("deutschdeck");
   } catch {
     // Ignore storage quota errors
   }

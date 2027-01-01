@@ -34,18 +34,18 @@ export type AgentCheatTopicId =
   | "konnektoren"
   | "doppelkonnektoren"
   | "nebensaetze"
-  | "infinitiv"
-  | "verbkonjugation"
-  | "starke_verben"
-  | "tempus"
-  | "verben_praep"
-  | "kasus_ndekl"
-  | "wortbildung"
-  | "adjektivdekl"
-  | "wechselpraep"
+  | "infinitivsaetze"
+  | "indirekte_fragen"
+  | "relativsaetze"
+  | "deklination"
+  | "adjektivdeklination"
   | "praepositionen"
+  | "verben_praep"
+  | "verben_konjugation"
+  | "tempus"
+  | "konjunktiv_ii"
   | "passiv"
-  | "konjunktiv2"
+  | "wortbildung"
   | "redemittel";
 
 export type AgentToolParamType = "string" | "number" | "boolean" | "array";
@@ -153,18 +153,18 @@ export const VALID_CHEAT_TOPICS: readonly AgentCheatTopicId[] = [
   "konnektoren",
   "doppelkonnektoren",
   "nebensaetze",
-  "infinitiv",
-  "verbkonjugation",
-  "starke_verben",
-  "tempus",
-  "verben_praep",
-  "kasus_ndekl",
-  "wortbildung",
-  "adjektivdekl",
-  "wechselpraep",
+  "infinitivsaetze",
+  "indirekte_fragen",
+  "relativsaetze",
+  "deklination",
+  "adjektivdeklination",
   "praepositionen",
+  "verben_praep",
+  "verben_konjugation",
+  "tempus",
+  "konjunktiv_ii",
   "passiv",
-  "konjunktiv2",
+  "wortbildung",
   "redemittel",
 ] as const;
 
@@ -262,7 +262,7 @@ export const AGENT_TOOLS: readonly AgentToolDefinition[] = [
         topicId: {
           type: "string",
           enum: VALID_CHEAT_TOPICS,
-          description: "Cheat sheet topic ID (e.g. konnektoren, wechselpraep, passiv, konjunktiv2).",
+          description: "Cheat sheet topic ID (e.g. konnektoren, praepositionen, passiv, konjunktiv_ii).",
         },
         tab: {
           type: "string",
@@ -695,7 +695,7 @@ export const AGENT_TOOLS: readonly AgentToolDefinition[] = [
         },
         ttsProvider: {
           type: "string",
-          enum: ["gemini", "fish", "custom", "edge", "elevenlabs", "openai"],
+          enum: ["gemini", "mistral", "qwen", "fish", "custom", "edge", "elevenlabs", "openai"],
           description: "Preferred German TTS provider.",
         },
       },
@@ -854,7 +854,7 @@ export function scrubAgentSecrets(input: string): string {
   return String(input || "")
     .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]")
     .replace(/sk-[0-9A-Za-z\-_]{16,}/g, "[REDACTED_KEY]")
-    .replace(/(["']?(?:geminiApiKey|fishApiKey|elevenlabsApiKey|openaiApiKey|aiProxyToken|vaultToken|apiKey|authorization|x-goog-api-key|x-deck-vault-token)["']?\s*[:=]\s*["']?)([^"',\s}\]]+)/gi, "$1[REDACTED]");
+    .replace(/(["']?(?:geminiApiKey|mistralApiKey|qwenApiKey|dashscopeApiKey|openrouterApiKey|fishApiKey|elevenlabsApiKey|openaiApiKey|aiProxyToken|vaultToken|apiKey|authorization|x-goog-api-key|x-deck-vault-token)["']?\s*[:=]\s*["']?)([^"',\s}\]]+)/gi, "$1[REDACTED]");
 }
 
 export function buildAppSnapshotPrompt(snapshot?: Partial<AppStateSnapshot> | null): string {

@@ -262,20 +262,12 @@ html[data-platform="ios"] .dd-ambient-btn {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 
-  /* Full-screen fluid mentor drawer on mobile */
+  /* Mentor drawer height & sheet positioning live in modern.css (supports data-expanded toggle) */
   .mentor-drawer {
-    position: fixed !important;
-    inset: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    border-radius: 0 !important;
-    border: none !important;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     z-index: 130;
-    padding-top: var(--inset-top);
     padding-left: var(--inset-left);
     padding-right: var(--inset-right);
   }
@@ -663,5 +655,48 @@ dialog::backdrop {
 @media (max-width: 390px) {
   .brand-wordmark {
     display: none;
+  }
+}
+
+/* DECK_MOBILE_PERF_V1 */
+button,
+a,
+[role="tab"],
+[role="button"],
+summary,
+select,
+input,
+textarea,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  /* Eliminate costly per-frame GPU backdrop blur readbacks on Android WebView */
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Prevent scroll-chaining lag inside sheets, drawers, and modals */
+  dialog,
+  [role="dialog"],
+  .drawer,
+  .sheet,
+  .modal,
+  .mobile-agent-sheet-body,
+  .mobile-modal-sheet {
+    overscroll-behavior: contain;
+  }
+
+  /* Ensure fast tap feedback without double-tap zoom delay */
+  html,
+  body {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 }

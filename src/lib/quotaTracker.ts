@@ -626,7 +626,7 @@ function hydrateLedger(raw: unknown, nowMs = Date.now()): LocalLedger {
       rpm: positiveInt(cl.rpm ?? cfg.rpmLimit, TIER_PRESETS.tier1.rpm),
       tpm: positiveInt(cl.tpm ?? cfg.tpmLimit, TIER_PRESETS.tier1.tpm),
       rpd: positiveInt(cl.rpd ?? cfg.rpdLimit, TIER_PRESETS.tier1.rpd),
-      groundingRpd: positiveInt(cl.groundingRpd ?? cfg.groundingRpdLimit, TIER_PRESETS.tier1.groundingRpd),
+      groundingRpd: nonNegInt(cl.groundingRpd ?? cfg.groundingRpdLimit, TIER_PRESETS.tier1.groundingRpd),
     },
   };
   base.observedServiceTier = normalizeServiceTier(r.observedServiceTier) || "unknown";
@@ -886,7 +886,7 @@ function buildLocalSnapshot(ledger: LocalLedger, nowMs = Date.now()): QuotaSnaps
       rpm: positiveInt(customLimits.rpm, TIER_PRESETS.tier1.rpm),
       tpm: positiveInt(customLimits.tpm, TIER_PRESETS.tier1.tpm),
       rpd: positiveInt(customLimits.rpd, TIER_PRESETS.tier1.rpd),
-      groundingRpd: positiveInt(customLimits.groundingRpd, TIER_PRESETS.tier1.groundingRpd),
+      groundingRpd: nonNegInt(customLimits.groundingRpd, TIER_PRESETS.tier1.groundingRpd),
     };
   } else if (tierSetting === "free") {
     effectiveTier = "free";
@@ -1377,7 +1377,7 @@ export async function updateMobileQuotaConfigLive(patch: QuotaConfigPatch = {}):
     ledger.config.customLimits.rpd = positiveInt(cl.rpd ?? p.rpdLimit, ledger.config.customLimits.rpd);
   }
   if ((cl.groundingRpd ?? p.groundingRpdLimit) !== undefined) {
-    ledger.config.customLimits.groundingRpd = positiveInt(
+    ledger.config.customLimits.groundingRpd = nonNegInt(
       cl.groundingRpd ?? p.groundingRpdLimit,
       ledger.config.customLimits.groundingRpd,
     );

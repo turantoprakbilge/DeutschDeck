@@ -11,6 +11,10 @@ import type {
   FishTtsModel,
   GeminiTtsModel,
   GermanNeuralVoice,
+  MistralTtsModel,
+  MistralTtsRegion,
+  QwenTtsModel,
+  QwenTtsRegion,
   TtsProvider,
 } from "../../shared/types.ts";
 import type { AppSettings } from "../db.ts";
@@ -34,6 +38,16 @@ export interface TtsSynthesisOptions {
   edgeVoiceTier?: EdgeVoiceTier;
   geminiApiKey?: string;
   geminiTtsModel?: GeminiTtsModel;
+  mistralApiKey?: string;
+  mistralTtsModel?: MistralTtsModel;
+  mistralRegion?: MistralTtsRegion;
+  mistralMaleVoiceId?: string;
+  mistralFemaleVoiceId?: string;
+  qwenApiKey?: string;
+  qwenTtsModel?: QwenTtsModel;
+  qwenRegion?: QwenTtsRegion;
+  qwenMaleVoice?: string;
+  qwenFemaleVoice?: string;
   fishApiKey?: string;
   fishTtsModel?: FishTtsModel;
   fishMaleVoiceId?: string;
@@ -267,6 +281,31 @@ const OPENAI_FEMALE_POOL = ["coral", "nova", "sage"];
 const OPENAI_INSTRUCTIONS_DE =
   "Sprich natürliches, authentisches Hochdeutsch auf B1-Niveau mit realistischer Betonung wie in einem echten deutschen Radio- oder Alltagsgespräch.";
 
+// Verified Mistral Voxtral documented preset defaults:
+// - voice_481 = Heidi (German, Female)
+// - en_paul_neutral = Paul (fallback when catalog lookup for a German male preset is unavailable)
+const MISTRAL_FEMALE_VOICE_DEFAULT = "voice_481";
+const MISTRAL_MALE_VOICE_FALLBACK = "en_paul_neutral";
+const MISTRAL_VOICE_CACHE_TTL_MS = 10 * 60 * 1000;
+const mistralMaleVoiceCache = new Map<string, { voiceId: string; ts: number }>();
+
+const QWEN_MALE_VOICE_DEFAULT = "xunanchuan_v4";
+const QWEN_FEMALE_VOICE_DEFAULT = "longanhuan_v4";
+
+export function clearMistralVoiceCache(): void {
+  mistralMaleVoiceCache.clear();
+}
+
+export function resolveMistralBaseUrl(region: MistralTtsRegion = "eu"): string {
+  return region === "global" ? "https://api.mistral.ai" : "https://api.eu.mistral.ai";
+}
+
+export function resolveQwenSpeechUrl(region: QwenTtsRegion = "intl"): string {
+  return region === "cn"
+    ? "https://dashscope.aliyuncs.com/compatible-mode/v1/audio/speech"
+    : "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/audio/speech";
+}
+
 function ensureCacheDir(): string {
   const dir = getAudioCacheDir();
   fs.mkdirSync(dir, { recursive: true });
@@ -285,6 +324,8 @@ export function resolveTtsOptionsFromEnv(
   overrideProvider?: TtsProvider,
 ): TtsSynthesisOptions {
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || undefined;
+  const mistralApiKey = process.env.MISTRAL_API_KEY?.trim() || undefined;
+  const qwenApiKey = process.env.DASHSCOPE_API_KEY?.trim() || process.env.QWEN_API_KEY?.trim() || undefined;
   const fishApiKey = process.env.FISH_API_KEY?.trim() || undefined;
   const elevenlabsApiKey = process.env.ELEVENLABS_API_KEY?.trim() || undefined;
   const openaiApiKey = process.env.OPENAI_API_KEY?.trim() || undefined;
@@ -293,20 +334,28 @@ export function resolveTtsOptionsFromEnv(
     overrideProvider ??
     (geminiApiKey
       ? "gemini"
-      : fishApiKey
-        ? "fish"
-        : customTtsUrl
-          ? "custom"
-          : elevenlabsApiKey
-            ? "elevenlabs"
-            : openaiApiKey
-              ? "openai"
-              : "edge");
+      : mistralApiKey
+        ? "mistral"
+        : elevenlabsApiKey
+          ? "elevenlabs"
+          : qwenApiKey
+            ? "qwen"
+            : fishApiKey
+              ? "fish"
+              : customTtsUrl
+                ? "custom"
+                : openaiApiKey
+                  ? "openai"
+                  : "edge");
 
   const geminiTtsModel: GeminiTtsModel =
     process.env.GEMINI_TTS_MODEL?.trim() === "gemini-3.8-flash-lite-tts"
       ? "gemini-3.8-flash-lite-tts"
       : "gemini-3.8-flash-tts";
+  const mistralRegion: MistralTtsRegion =
+    process.env.MISTRAL_TTS_REGION?.trim() === "global" ? "global" : "eu";
+  const qwenRegion: QwenTtsRegion =
+    process.env.QWEN_TTS_REGION?.trim() === "cn" ? "cn" : "intl";
   const rawFishModel = process.env.FISH_TTS_MODEL?.trim();
   const fishTtsModel: FishTtsModel =
     rawFishModel === "s3-pro" || rawFishModel === "drama-3" ? rawFishModel : "s3-pro-free";
@@ -321,6 +370,16 @@ export function resolveTtsOptionsFromEnv(
     edgeVoiceTier: "natural_distinct",
     geminiApiKey,
     geminiTtsModel,
+    mistralApiKey,
+    mistralTtsModel: "voxtral-mini-tts-3-1",
+    mistralRegion,
+    mistralMaleVoiceId: process.env.MISTRAL_MALE_VOICE_ID?.trim() || undefined,
+    mistralFemaleVoiceId: process.env.MISTRAL_FEMALE_VOICE_ID?.trim() || undefined,
+    qwenApiKey,
+    qwenTtsModel: "qwen-audio-3.1-tts-plus",
+    qwenRegion,
+    qwenMaleVoice: process.env.QWEN_MALE_VOICE?.trim() || QWEN_MALE_VOICE_DEFAULT,
+    qwenFemaleVoice: process.env.QWEN_FEMALE_VOICE?.trim() || QWEN_FEMALE_VOICE_DEFAULT,
     fishApiKey,
     fishTtsModel,
     fishMaleVoiceId: process.env.FISH_MALE_VOICE_ID?.trim() || undefined,
@@ -345,6 +404,30 @@ export function resolveTtsOptionsFromSettings(
     edgeVoiceTier: settings.edgeVoiceTier,
     geminiApiKey: settings.geminiApiKey || process.env.GEMINI_API_KEY?.trim() || undefined,
     geminiTtsModel: settings.geminiTtsModel || "gemini-3.8-flash-tts",
+    mistralApiKey: settings.mistralApiKey || process.env.MISTRAL_API_KEY?.trim() || undefined,
+    mistralTtsModel: settings.mistralTtsModel || "voxtral-mini-tts-3-1",
+    mistralRegion: settings.mistralRegion || "eu",
+    mistralMaleVoiceId:
+      settings.mistralMaleVoiceId.trim() || process.env.MISTRAL_MALE_VOICE_ID?.trim() || undefined,
+    mistralFemaleVoiceId:
+      settings.mistralFemaleVoiceId.trim() ||
+      process.env.MISTRAL_FEMALE_VOICE_ID?.trim() ||
+      undefined,
+    qwenApiKey:
+      settings.qwenApiKey ||
+      process.env.DASHSCOPE_API_KEY?.trim() ||
+      process.env.QWEN_API_KEY?.trim() ||
+      undefined,
+    qwenTtsModel: settings.qwenTtsModel || "qwen-audio-3.1-tts-plus",
+    qwenRegion: settings.qwenRegion || "intl",
+    qwenMaleVoice:
+      settings.qwenMaleVoice.trim() ||
+      process.env.QWEN_MALE_VOICE?.trim() ||
+      QWEN_MALE_VOICE_DEFAULT,
+    qwenFemaleVoice:
+      settings.qwenFemaleVoice.trim() ||
+      process.env.QWEN_FEMALE_VOICE?.trim() ||
+      QWEN_FEMALE_VOICE_DEFAULT,
     fishApiKey: settings.fishApiKey || process.env.FISH_API_KEY?.trim() || undefined,
     fishTtsModel: settings.fishTtsModel || "s3-pro-free",
     fishMaleVoiceId: settings.fishMaleVoiceId.trim() || undefined,
@@ -1408,14 +1491,302 @@ async function synthesizeCustomClip(
   };
 }
 
+async function resolveMistralMaleVoiceId(
+  apiKey: string,
+  baseUrl: string,
+  explicitVoiceId?: string,
+): Promise<string> {
+  if (explicitVoiceId?.trim()) return explicitVoiceId.trim();
+  const cached = mistralMaleVoiceCache.get(baseUrl);
+  if (cached && Date.now() - cached.ts < MISTRAL_VOICE_CACHE_TTL_MS) {
+    return cached.voiceId;
+  }
+  try {
+    const res = await fetch(`${baseUrl}/v1/audio/voices`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        data?: Array<{
+          id?: string;
+          voice_id?: string;
+          slug?: string;
+          name?: string;
+          gender?: string;
+          languages?: string[];
+          language?: string;
+        }>;
+      };
+      const items = Array.isArray(json.data)
+        ? json.data
+        : Array.isArray(json)
+          ? (json as unknown as NonNullable<typeof json.data>)
+          : [];
+      const pick = (v: (typeof items)[number]) => v.id || v.voice_id || v.slug || "";
+      const isDe = (v: (typeof items)[number]) => {
+        const langs = [
+          ...(Array.isArray(v.languages) ? v.languages : []),
+          v.language || "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return /\b(de|de-de|de_de|german|deutsch)\b/.test(langs);
+      };
+      const isMale = (v: (typeof items)[number]) =>
+        (v.gender || "").toLowerCase() === "male" ||
+        /\bmale\b/i.test(v.name || "");
+      const deMale = items.find((v) => isDe(v) && isMale(v) && pick(v) && pick(v) !== MISTRAL_FEMALE_VOICE_DEFAULT);
+      const anyMale = items.find((v) => isMale(v) && pick(v));
+      const chosen = pick(deMale ?? anyMale ?? {}) || MISTRAL_MALE_VOICE_FALLBACK;
+      mistralMaleVoiceCache.set(baseUrl, { voiceId: chosen, ts: Date.now() });
+      return chosen;
+    }
+  } catch {
+    // Fall through to documented fallback preset
+  }
+  return MISTRAL_MALE_VOICE_FALLBACK;
+}
+
+async function decodeSpeechResponseToMp3(res: globalThis.Response, label: string): Promise<Buffer> {
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  if (ct.includes("application/json")) {
+    const json = (await res.json()) as {
+      audio_data?: string;
+      audio_base64?: string;
+      audio?: string;
+      output?: { audio?: { data?: string; url?: string } };
+    };
+    const b64 =
+      json.audio_data ||
+      json.audio_base64 ||
+      json.audio ||
+      json.output?.audio?.data;
+    if (typeof b64 === "string" && b64.length > 0) {
+      return stripId3v2(Buffer.from(b64, "base64"));
+    }
+    const audioUrl = json.output?.audio?.url;
+    if (typeof audioUrl === "string" && /^https?:\/\//i.test(audioUrl)) {
+      const dl = await fetch(audioUrl);
+      if (!dl.ok) {
+        throw new Error(`${label} audio download failed (${dl.status})`);
+      }
+      return stripId3v2(Buffer.from(await dl.arrayBuffer()));
+    }
+    throw new Error(`${label} JSON response contained no audio payload.`);
+  }
+  return stripId3v2(Buffer.from(await res.arrayBuffer()));
+}
+
+export async function synthesizeMistralSegment(
+  text: string,
+  options: {
+    apiKey: string;
+    model?: MistralTtsModel;
+    region?: MistralTtsRegion;
+    maleVoiceId?: string;
+    femaleVoiceId?: string;
+    isMale?: boolean;
+    language?: string;
+  },
+): Promise<Buffer> {
+  const baseUrl = resolveMistralBaseUrl(options.region ?? "eu");
+  const voiceId = options.isMale
+    ? await resolveMistralMaleVoiceId(options.apiKey, baseUrl, options.maleVoiceId)
+    : options.femaleVoiceId?.trim() || MISTRAL_FEMALE_VOICE_DEFAULT;
+
+  const res = await fetch(`${baseUrl}/v1/audio/speech`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${options.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: options.model ?? "voxtral-mini-tts-3-1",
+      input: text,
+      voice_id: voiceId,
+      response_format: "mp3",
+      language: options.language ?? "de",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Mistral Voxtral TTS failed (${res.status}): ${await res.text()}`);
+  }
+  return decodeSpeechResponseToMp3(res, "Mistral Voxtral TTS");
+}
+
+async function synthesizeMistralClip(
+  clip: AudioClip,
+  options: {
+    apiKey: string;
+    model: MistralTtsModel;
+    region: MistralTtsRegion;
+    maleVoiceId?: string;
+    femaleVoiceId?: string;
+  },
+): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) =>
+      synthesizeMistralSegment(seg.text, {
+        apiKey: options.apiKey,
+        model: options.model,
+        region: options.region,
+        maleVoiceId: options.maleVoiceId,
+        femaleVoiceId: options.femaleVoiceId,
+        isMale: isMaleVoice(seg.voice),
+        language: "de",
+      }),
+  );
+
+  const parts: Buffer[] = [];
+  const segmentTimings: SegmentTiming[] = [];
+  let cursorSec = 0;
+  for (let i = 0; i < clip.segments.length; i += 1) {
+    const seg = clip.segments[i];
+    const segAudio = segAudios[i];
+    const segDuration = getMp3DurationSeconds(segAudio);
+    const startSec = Math.round(cursorSec * 100) / 100;
+    cursorSec += segDuration;
+    const endSec = Math.round(cursorSec * 100) / 100;
+    parts.push(segAudio);
+    segmentTimings.push({
+      speaker: seg.speaker,
+      voice: seg.voice,
+      startSec,
+      endSec,
+      text: seg.text,
+    });
+
+    const isLast = i === clip.segments.length - 1;
+    const pauseMs = seg.pauseAfterMs ?? (isLast ? 0 : 420);
+    if (pauseMs > 0) {
+      const silence = makeSilentMp3Frames44k128(pauseMs);
+      if (silence.length > 0) {
+        parts.push(silence);
+        cursorSec += getMp3DurationSeconds(silence);
+      }
+    }
+  }
+
+  const mp3Buffer = Buffer.concat(parts);
+  return {
+    mp3Buffer,
+    durationSeconds: Math.round(cursorSec * 100) / 100,
+    segmentTimings,
+  };
+}
+
+export async function synthesizeQwenSegment(
+  text: string,
+  options: {
+    apiKey: string;
+    model?: QwenTtsModel;
+    region?: QwenTtsRegion;
+    voice: string;
+    rate?: string;
+    instructions?: string;
+  },
+): Promise<Buffer> {
+  const endpoint = resolveQwenSpeechUrl(options.region ?? "intl");
+  const speed = rateToSpeedFloat(options.rate);
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${options.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: options.model ?? "qwen-audio-3.1-tts-plus",
+      input: text,
+      voice: options.voice,
+      response_format: "mp3",
+      speed,
+      instructions: options.instructions ?? OPENAI_INSTRUCTIONS_DE,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Qwen TTS failed (${res.status}): ${await res.text()}`);
+  }
+  return decodeSpeechResponseToMp3(res, "Qwen TTS");
+}
+
+async function synthesizeQwenClip(
+  clip: AudioClip,
+  options: {
+    apiKey: string;
+    model: QwenTtsModel;
+    region: QwenTtsRegion;
+    maleVoice: string;
+    femaleVoice: string;
+    rate?: string;
+  },
+): Promise<{ mp3Buffer: Buffer; durationSeconds: number; segmentTimings: SegmentTiming[] }> {
+  const segAudios = await mapWithConcurrency(
+    clip.segments,
+    SEGMENT_SYNTHESIS_CONCURRENCY,
+    async (seg) => {
+      const voice = isMaleVoice(seg.voice) ? options.maleVoice : options.femaleVoice;
+      return synthesizeQwenSegment(seg.text, {
+        apiKey: options.apiKey,
+        model: options.model,
+        region: options.region,
+        voice,
+        rate: seg.rate ?? options.rate,
+        instructions: OPENAI_INSTRUCTIONS_DE,
+      });
+    },
+  );
+
+  const parts: Buffer[] = [];
+  const segmentTimings: SegmentTiming[] = [];
+  let cursorSec = 0;
+  for (let i = 0; i < clip.segments.length; i += 1) {
+    const seg = clip.segments[i];
+    const segAudio = segAudios[i];
+    const segDuration = getMp3DurationSeconds(segAudio);
+    const startSec = Math.round(cursorSec * 100) / 100;
+    cursorSec += segDuration;
+    const endSec = Math.round(cursorSec * 100) / 100;
+    parts.push(segAudio);
+    segmentTimings.push({
+      speaker: seg.speaker,
+      voice: seg.voice,
+      startSec,
+      endSec,
+      text: seg.text,
+    });
+
+    const isLast = i === clip.segments.length - 1;
+    const pauseMs = seg.pauseAfterMs ?? (isLast ? 0 : 420);
+    if (pauseMs > 0) {
+      const silence = makeSilentMp3Frames44k128(pauseMs);
+      if (silence.length > 0) {
+        parts.push(silence);
+        cursorSec += getMp3DurationSeconds(silence);
+      }
+    }
+  }
+
+  const mp3Buffer = Buffer.concat(parts);
+  return {
+    mp3Buffer,
+    durationSeconds: Math.round(cursorSec * 100) / 100,
+    segmentTimings,
+  };
+}
+
 export function resolveEffectiveProvider(options?: TtsSynthesisOptions): TtsProvider {
   const requested = options?.provider ?? "gemini";
   if (requested === "gemini") {
     if (options?.geminiApiKey) return "gemini";
+    if (options?.mistralApiKey) return "mistral";
     if (options?.fishApiKey) return "fish";
     if (options?.customTtsUrl?.trim()) return "custom";
     return "edge";
   }
+  if (requested === "mistral" && options?.mistralApiKey) return "mistral";
+  if (requested === "qwen" && options?.qwenApiKey) return "qwen";
   if (requested === "fish" && options?.fishApiKey) return "fish";
   if (requested === "elevenlabs" && options?.elevenlabsApiKey) return "elevenlabs";
   if (requested === "openai" && options?.openaiApiKey) return "openai";
@@ -1438,6 +1809,14 @@ export function buildClipCacheKey(
         provider,
         edgeVoiceTier: provider === "edge" ? edgeVoiceTier : undefined,
         geminiTtsModel: provider === "gemini" ? options?.geminiTtsModel ?? "gemini-3.8-flash-tts" : undefined,
+        mistralTtsModel: provider === "mistral" ? options?.mistralTtsModel ?? "voxtral-mini-tts-3-1" : undefined,
+        mistralRegion: provider === "mistral" ? options?.mistralRegion ?? "eu" : undefined,
+        mistralMaleVoiceId: provider === "mistral" ? options?.mistralMaleVoiceId ?? "" : undefined,
+        mistralFemaleVoiceId: provider === "mistral" ? options?.mistralFemaleVoiceId ?? "" : undefined,
+        qwenTtsModel: provider === "qwen" ? options?.qwenTtsModel ?? "qwen-audio-3.1-tts-plus" : undefined,
+        qwenRegion: provider === "qwen" ? options?.qwenRegion ?? "intl" : undefined,
+        qwenMaleVoice: provider === "qwen" ? options?.qwenMaleVoice ?? QWEN_MALE_VOICE_DEFAULT : undefined,
+        qwenFemaleVoice: provider === "qwen" ? options?.qwenFemaleVoice ?? QWEN_FEMALE_VOICE_DEFAULT : undefined,
         fishTtsModel: provider === "fish" ? options?.fishTtsModel ?? "s3-pro-free" : undefined,
         fishMaleVoiceId: provider === "fish" ? options?.fishMaleVoiceId ?? "" : undefined,
         fishFemaleVoiceId: provider === "fish" ? options?.fishFemaleVoiceId ?? "" : undefined,
@@ -1552,6 +1931,75 @@ async function synthesizeClipInternal(
     } catch (err) {
       console.warn(
         `[TTS] Gemini TTS failed for ${clip.id}, falling back to Edge Neural 96k HD:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  } else if (requestedProvider === "mistral" && options?.mistralApiKey) {
+    try {
+      const { mp3Buffer, durationSeconds, segmentTimings } = await synthesizeMistralClip(clip, {
+        apiKey: options.mistralApiKey,
+        model: options.mistralTtsModel ?? "voxtral-mini-tts-3-1",
+        region: options.mistralRegion ?? "eu",
+        maleVoiceId: options.mistralMaleVoiceId,
+        femaleVoiceId: options.mistralFemaleVoiceId,
+      });
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+
+      const meta: AudioMetaWithTimings = {
+        clipId: clip.id,
+        provider: "mistral",
+        format: "mp3",
+        durationSeconds,
+        byteSize: mp3Buffer.length,
+        cacheKey,
+        url: `/api/audio/${encodeURIComponent(clip.id)}`,
+        voiceIds,
+        region: clip.region,
+        createdAt: new Date().toISOString(),
+        segmentTimings,
+      };
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
+      return meta;
+    } catch (err) {
+      console.warn(
+        `[TTS] Mistral Voxtral TTS failed for ${clip.id}, falling back to Edge Neural 96k HD:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  } else if (requestedProvider === "qwen" && options?.qwenApiKey) {
+    try {
+      const { mp3Buffer, durationSeconds, segmentTimings } = await synthesizeQwenClip(clip, {
+        apiKey: options.qwenApiKey,
+        model: options.qwenTtsModel ?? "qwen-audio-3.1-tts-plus",
+        region: options.qwenRegion ?? "intl",
+        maleVoice: options.qwenMaleVoice?.trim() || QWEN_MALE_VOICE_DEFAULT,
+        femaleVoice: options.qwenFemaleVoice?.trim() || QWEN_FEMALE_VOICE_DEFAULT,
+        rate: options.rate,
+      });
+      await removeOtherAudioFormatAsync(stem, ".mp3");
+      await writeFileAtomic(path.join(cacheDir, `${stem}.mp3`), mp3Buffer);
+
+      const meta: AudioMetaWithTimings = {
+        clipId: clip.id,
+        provider: "qwen",
+        format: "mp3",
+        durationSeconds,
+        byteSize: mp3Buffer.length,
+        cacheKey,
+        url: `/api/audio/${encodeURIComponent(clip.id)}`,
+        voiceIds,
+        region: clip.region,
+        createdAt: new Date().toISOString(),
+        segmentTimings,
+      };
+      await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), "utf8");
+      audioCacheVersion += 1;
+      return meta;
+    } catch (err) {
+      console.warn(
+        `[TTS] Qwen TTS failed for ${clip.id}, falling back to Edge Neural 96k HD:`,
         err instanceof Error ? err.message : String(err),
       );
     }
@@ -1771,6 +2219,14 @@ export function synthesizeAdHocText(
     effectiveProvider,
     edgeVoiceTier,
     options?.geminiTtsModel ?? "",
+    options?.mistralTtsModel ?? "",
+    options?.mistralRegion ?? "",
+    options?.mistralMaleVoiceId ?? "",
+    options?.mistralFemaleVoiceId ?? "",
+    options?.qwenTtsModel ?? "",
+    options?.qwenRegion ?? "",
+    options?.qwenMaleVoice ?? "",
+    options?.qwenFemaleVoice ?? "",
     options?.fishTtsModel ?? "",
     options?.fishMaleVoiceId ?? "",
     options?.fishFemaleVoiceId ?? "",
@@ -1814,6 +2270,18 @@ async function synthesizeAdHocTextInternal(
           provider,
           edgeVoiceTier: provider === "edge" ? edgeVoiceTier : undefined,
           geminiTtsModel: provider === "gemini" ? options?.geminiTtsModel ?? "gemini-3.8-flash-tts" : undefined,
+          mistralTtsModel: provider === "mistral" ? options?.mistralTtsModel ?? "voxtral-mini-tts-3-1" : undefined,
+          mistralRegion: provider === "mistral" ? options?.mistralRegion ?? "eu" : undefined,
+          mistralVoiceId:
+            provider === "mistral"
+              ? (isMaleVoice(voice) ? options?.mistralMaleVoiceId : options?.mistralFemaleVoiceId) ?? ""
+              : undefined,
+          qwenTtsModel: provider === "qwen" ? options?.qwenTtsModel ?? "qwen-audio-3.1-tts-plus" : undefined,
+          qwenRegion: provider === "qwen" ? options?.qwenRegion ?? "intl" : undefined,
+          qwenVoice:
+            provider === "qwen"
+              ? (isMaleVoice(voice) ? options?.qwenMaleVoice : options?.qwenFemaleVoice) ?? ""
+              : undefined,
           fishTtsModel: provider === "fish" ? options?.fishTtsModel ?? "s3-pro-free" : undefined,
           fishVoiceId:
             provider === "fish"
@@ -1849,6 +2317,50 @@ async function synthesizeAdHocTextInternal(
     } catch (err) {
       console.warn(
         "[TTS] Ad-hoc Gemini TTS failed, falling back to Edge Neural 96k HD:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  } else if (effectiveProvider === "mistral" && options?.mistralApiKey) {
+    const filePath = path.join(cacheDir, `adhoc_${makeHash("mistral")}.mp3`);
+    if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/mpeg" };
+    try {
+      const mp3 = await synthesizeMistralSegment(text, {
+        apiKey: options.mistralApiKey,
+        model: options.mistralTtsModel ?? "voxtral-mini-tts-3-1",
+        region: options.mistralRegion ?? "eu",
+        maleVoiceId: options.mistralMaleVoiceId,
+        femaleVoiceId: options.mistralFemaleVoiceId,
+        isMale: isMaleVoice(voice),
+        language: "de",
+      });
+      await writeFileAtomic(filePath, mp3);
+      return { filePath, mimeType: "audio/mpeg" };
+    } catch (err) {
+      console.warn(
+        "[TTS] Ad-hoc Mistral Voxtral TTS failed, falling back to Edge Neural 96k HD:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  } else if (effectiveProvider === "qwen" && options?.qwenApiKey) {
+    const filePath = path.join(cacheDir, `adhoc_${makeHash("qwen")}.mp3`);
+    if (fs.existsSync(filePath)) return { filePath, mimeType: "audio/mpeg" };
+    try {
+      const qwenVoice = isMaleVoice(voice)
+        ? options.qwenMaleVoice?.trim() || QWEN_MALE_VOICE_DEFAULT
+        : options.qwenFemaleVoice?.trim() || QWEN_FEMALE_VOICE_DEFAULT;
+      const mp3 = await synthesizeQwenSegment(text, {
+        apiKey: options.qwenApiKey,
+        model: options.qwenTtsModel ?? "qwen-audio-3.1-tts-plus",
+        region: options.qwenRegion ?? "intl",
+        voice: qwenVoice,
+        rate: rate ?? options?.rate,
+        instructions: OPENAI_INSTRUCTIONS_DE,
+      });
+      await writeFileAtomic(filePath, mp3);
+      return { filePath, mimeType: "audio/mpeg" };
+    } catch (err) {
+      console.warn(
+        "[TTS] Ad-hoc Qwen TTS failed, falling back to Edge Neural 96k HD:",
         err instanceof Error ? err.message : String(err),
       );
     }

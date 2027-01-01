@@ -1,14 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  BookMarked,
   BookOpen,
   CheckCircle2,
   Compass,
-  Flame,
-  HelpCircle,
-  Map,
-  Monitor,
   Moon,
   ScrollText,
   Settings,
@@ -16,11 +11,17 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import type { GeneratedSet, SectionBlock, ThemeId } from "../shared/types.ts";
+import type { TelcB1TopicId } from "../shared/topicPlanner.ts";
+import type {
+  GeneratedSet,
+  GrammarTag,
+  ObjectiveSubtestId,
+  SectionBlock,
+  ThemeId,
+} from "../shared/types.ts";
 import {
   IS_STATIC_MODE,
   api,
-  formatModelShortLabel,
   type AiStatusResponse,
   type ContentSummary,
   type DashboardResponse,
@@ -32,64 +33,31 @@ import { LanguageTogglePill, useI18n } from "./lib/i18n.tsx";
 import { onAppAction } from "./lib/actionBus.ts";
 import type { AppAgentContext } from "./lib/appAgent.ts";
 import { useThemeStyle } from "./lib/themeStyle.tsx";
-import {
-  AMBIENT_CHANGE_EVENT,
-  loadAmbientConfig,
-  type AmbientConfig,
-} from "./lib/ambientConfig.ts";
 import { computeDaysUntil } from "./lib/cheatSheetProgress.ts";
 import { VAULT_CHANGED_EVENT, bootstrapDeckAiVault } from "./lib/deckAiVault.ts";
-import { QUOTA_CHANGED_EVENT } from "./lib/quotaTracker.ts";
-import { QuotaBadge, QuotaModal } from "./components/QuotaPanel.tsx";
-import { BeaconFlame } from "./components/Icons.tsx";
-import { ThemeAtmosphere } from "./components/ThemeAtmosphere.tsx";
-import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
-import { JourneyView } from "./components/JourneyView.tsx";
 import {
-  useDeutschGuide,
-  DeutschAppearanceMenu,
-  DeutschSmartHint,
-  DeutschWelcomeTour,
-  DeutschQuickGuide,
-} from "./components/DeckGuide.tsx";
-
-const DEUTSCH_HINTS: Record<string, { title: string; text: string }> = {
-  map: { title: "Study Overview", text: "Track your readiness score, daily streak, and jump straight into your next recommended module." },
-  daily: { title: "Daily Practice", text: "Complete a short focused session each day to keep momentum toward your telc B1 exam date." },
-  exams: { title: "Mock Exam Hall", text: "Simulate real 300-point timed telc Deutsch B1 exams with instant grading and feedback." },
-  studio: { title: "Skill Studio", text: "Drill Reading, Listening, Grammar, Writing, or Speaking individually with AI coaching." },
-  cheatsheet: { title: "Grammar Cheat Sheet", text: "Review high-yield B1 rules, Redemittel templates, and interactive mini-labs offline." },
-  mistakes: { title: "Mistake Ledger", text: "Every missed question lands here for spaced-repetition review so you don't repeat it." },
-};
-
-const DEUTSCH_SECTIONS = [
-  { name: "Overview", desc: "Readiness score, streak, and 8-module study roadmap" },
-  { name: "Daily", desc: "Guided bite-sized daily practice session" },
-  { name: "Mock Exams", desc: "Full 300-point timed telc Deutsch B1 simulations" },
-  { name: "Practice", desc: "Focused Lesen, Hören, Schreiben & Sprechen drills" },
-  { name: "Cheat Sheet", desc: "Quick grammar reference, Redemittel & interactive labs" },
-  { name: "Mistakes", desc: "Spaced-repetition ledger for your weakest topics" },
-];
-import type { StudioTab } from "./components/SkillStudioView.tsx";
+  initAccountAutoSync,
+  isSensitiveSyncKey,
+  scheduleCloudSync,
+} from "./lib/deckAccountSync.ts";
+import { QUOTA_CHANGED_EVENT } from "./lib/quotaTracker.ts";
+import { loadAmbientConfig, AMBIENT_CHANGE_EVENT, type AmbientConfig } from "./lib/ambientConfig.ts";
+import { BeaconFlame } from "./components/Icons.tsx";
+import { FloatingMentorDock } from "./components/FloatingMentorDock.tsx";
+import { TodayView } from "./components/TodayView.tsx";
+import { WordLookupPopover } from "./components/WordLookupPopover.tsx";
+import type { PracticeTab } from "./components/PracticeView.tsx";
+import type { ReviewTab } from "./components/ReviewView.tsx";
 import type { RunnerQuestionItem } from "./components/PracticeRunnerModal.tsx";
 
-const DailyQuestView = lazy(() =>
-  import("./components/DailyQuestView.tsx").then((m) => ({ default: m.DailyQuestView })),
+const PracticeView = lazy(() =>
+  import("./components/PracticeView.tsx").then((m) => ({ default: m.PracticeView })),
 );
 const ExamHallView = lazy(() =>
   import("./components/ExamHallView.tsx").then((m) => ({ default: m.ExamHallView })),
 );
-const SkillStudioView = lazy(() =>
-  import("./components/SkillStudioView.tsx").then((m) => ({ default: m.SkillStudioView })),
-);
-const MistakeLedgerView = lazy(() =>
-  import("./components/MistakeLedgerView.tsx").then((m) => ({ default: m.MistakeLedgerView })),
-);
-const CheatSheetView = lazy(() =>
-  import("./components/cheatSheet/CheatSheetView.tsx").then((m) => ({ default: m.CheatSheetView })),
-);
-const ScreenDeckOverlay = lazy(() =>
-  import("./components/cheatSheet/ScreenDeckOverlay.tsx").then((m) => ({ default: m.ScreenDeckOverlay })),
+const ReviewView = lazy(() =>
+  import("./components/ReviewView.tsx").then((m) => ({ default: m.ReviewView })),
 );
 const SettingsDialog = lazy(() =>
   import("./components/SettingsDialog.tsx").then((m) => ({ default: m.SettingsDialog })),
@@ -97,15 +65,21 @@ const SettingsDialog = lazy(() =>
 const PracticeRunnerModal = lazy(() =>
   import("./components/PracticeRunnerModal.tsx").then((m) => ({ default: m.PracticeRunnerModal })),
 );
+const ScreenDeckOverlay = lazy(() =>
+  import("./components/cheatSheet/ScreenDeckOverlay.tsx").then((m) => ({ default: m.ScreenDeckOverlay })),
+);
+const QuotaModal = lazy(() =>
+  import("./components/QuotaPanel.tsx").then((m) => ({ default: m.QuotaModal })),
+);
 
 const ViewLoadingFallback: React.FC = () => (
-  <div className="stack">
-    <div className="card skeleton" style={{ height: 180 }} />
-    <div className="card skeleton" style={{ height: 240 }} />
+  <div className="dd-stack">
+    <div className="dd-card skeleton" style={{ height: 150 }} />
+    <div className="dd-card skeleton" style={{ height: 220 }} />
   </div>
 );
 
-type ViewId = "map" | "daily" | "exams" | "studio" | "cheatsheet" | "mistakes";
+type ViewId = "today" | "practice" | "exams" | "review";
 
 interface ToastItem {
   id: number;
@@ -114,56 +88,120 @@ interface ToastItem {
   leaving?: boolean;
 }
 
-function getInitialView(): ViewId {
-  const hash = window.location.hash.replace("#", "").trim().toLowerCase();
-  if (hash === "daily" || hash === "exams" || hash === "studio" || hash === "cheatsheet" || hash === "mistakes") {
-    return hash;
+const AUTO_PREPARE_STORAGE_KEY = "deutschdeck-auto-prepare-ai";
+
+const DEUTSCHDECK_SYNC_KEYS: readonly string[] = [
+  "deutschdeck-static-state-v1",
+  "deutschdeck-cheatsheet-v1",
+  "deutschdeck_lang",
+  "deutschdeck-design",
+  "deutschdeck-theme",
+  "deutschdeck-theme-style",
+  "deutschdeck-visuals-enabled",
+  "deutschdeck-auto-prepare-ai",
+  "deutschdeck-ambient-v1",
+  "deutschdeck_avatar_engine",
+  "deutschdeck_avatar_persona",
+  "deutschdeck_simli_face_id",
+  "deutschdeck_anam_avatar_id",
+  "deutschdeck_liveavatar_avatar_id",
+  "deutschdeck_liveavatar_sandbox",
+  "deutschdeck_cloud_model",
+  "deutschdeck_mentor_model",
+];
+
+const STATIC_LOCAL_SECRET_FIELDS = [
+  "aiProxyToken",
+  "geminiApiKey",
+  "fishApiKey",
+  "elevenlabsApiKey",
+  "openaiApiKey",
+  "simliApiKey",
+  "anamApiKey",
+  "liveavatarApiKey",
+] as const;
+
+function mergeStaticStatePreservingSecrets(incomingRaw: string): string {
+  try {
+    const incoming = JSON.parse(incomingRaw) as Record<string, any>;
+    if (!incoming || typeof incoming !== "object") return incomingRaw;
+    const localRaw = window.localStorage.getItem("deutschdeck-static-state-v1");
+    if (!localRaw) return incomingRaw;
+    const local = JSON.parse(localRaw) as Record<string, any>;
+    if (!local?.settings || typeof local.settings !== "object") return incomingRaw;
+    const mergedSettings: Record<string, any> = {
+      ...(incoming.settings && typeof incoming.settings === "object" ? incoming.settings : {}),
+    };
+    for (const field of STATIC_LOCAL_SECRET_FIELDS) {
+      if (local.settings[field]) {
+        mergedSettings[field] = local.settings[field];
+      }
+    }
+    incoming.settings = mergedSettings;
+    return JSON.stringify(incoming);
+  } catch {
+    return incomingRaw;
   }
-  return "map";
+}
+
+function parseLocationHash(): {
+  view: ViewId;
+  practiceTab?: PracticeTab;
+  reviewTab?: ReviewTab;
+  openDailySession?: boolean;
+} {
+  const hash = window.location.hash.replace("#", "").trim().toLowerCase();
+  if (hash === "daily") return { view: "today", openDailySession: true };
+  if (hash === "exams") return { view: "exams" };
+  if (hash === "studio" || hash === "practice") return { view: "practice" };
+  if (hash === "topics") return { view: "practice", practiceTab: "topics" };
+  if (hash === "cheatsheet" || hash === "guide") return { view: "review", reviewTab: "guide" };
+  if (hash === "mistakes" || hash === "review") return { view: "review", reviewTab: "mistakes" };
+  return { view: "today" };
+}
+
+function mapLegacyViewToSimple(v: string): {
+  view: ViewId;
+  reviewTab?: ReviewTab;
+  openDailySession?: boolean;
+} {
+  if (v === "daily") return { view: "today", openDailySession: true };
+  if (v === "exams") return { view: "exams" };
+  if (v === "studio" || v === "practice") return { view: "practice" };
+  if (v === "cheatsheet") return { view: "review", reviewTab: "guide" };
+  if (v === "mistakes" || v === "review") return { view: "review", reviewTab: "mistakes" };
+  return { view: "today" };
+}
+
+function readAutoPreparePref(): boolean {
+  try {
+    const raw = window.localStorage.getItem(AUTO_PREPARE_STORAGE_KEY);
+    if (raw === "false" || raw === "0") return false;
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 export const App: React.FC = () => {
   const { lang, setLang, tx } = useI18n();
-  const { isStandard, themeStyle, setThemeStyle, toggleThemeStyle } = useThemeStyle();
+  const { themeStyle, setThemeStyle } = useThemeStyle();
 
-  const hints = useMemo<Record<string, { title: string; text: string }>>(
-    () =>
-      lang === "tr"
-        ? {
-            map: { title: "Genel Bakış", text: "Hazırlık puanını, günlük serini takip et ve önerilen sonraki modüle tek dokunuşla geç." },
-            daily: { title: "Günlük Pratik", text: "telc B1 sınavına kadar ritmini korumak için her gün kısa ve odaklı bir oturum tamamla." },
-            exams: { title: "Deneme Sınavları", text: "Anlık puanlama ve geri bildirimle gerçek 300 puanlık süreli telc Deutsch B1 sınavları çöz." },
-            studio: { title: "Pratik Stüdyosu", text: "Okuma, Dinleme, Dilbilgisi, Yazma veya Konuşma bölümlerini AI desteğiyle tek tek çalış." },
-            cheatsheet: { title: "Gramer Özeti", text: "Önemli B1 kurallarını, Redemittel kalıplarını ve etkileşimli alıştırmaları çevrimdışı incele." },
-            mistakes: { title: "Hata Defteri", text: "Yanlış yaptığın her soru, tekrar etmemen için aralıklı tekrar listesine eklenir." },
-          }
-        : DEUTSCH_HINTS,
-    [lang],
-  );
+  const initialRoute = useMemo(() => parseLocationHash(), []);
+  const [view, setView] = useState<ViewId>(initialRoute.view);
+  const [practiceTab, setPracticeTab] = useState<PracticeTab>(initialRoute.practiceTab ?? "lesen");
+  const [reviewTab, setReviewTab] = useState<ReviewTab>(initialRoute.reviewTab ?? "mistakes");
+  const [dailySessionOpen, setDailySessionOpen] = useState(Boolean(initialRoute.openDailySession));
 
-  const sections = useMemo(
-    () =>
-      lang === "tr"
-        ? [
-            { name: "Genel Bakış", desc: "Hazırlık puanı, seri ve 8 modüllü çalışma planı" },
-            { name: "Günlük", desc: "Günlük odaklı kısa tekrar ve pratik oturumu" },
-            { name: "Denemeler", desc: "Tam 300 puanlık süreli telc Deutsch B1 simülasyonları" },
-            { name: "Pratik", desc: "Lesen, Hören, Schreiben ve Sprechen alıştırmaları" },
-            { name: "Gramer Özeti", desc: "Hızlı dilbilgisi rehberi, Redemittel ve etkileşimli laboratuvarlar" },
-            { name: "Hatalar", desc: "Zayıf konuların için aralıklı tekrar defteri" },
-          ]
-        : DEUTSCH_SECTIONS,
-    [lang],
-  );
-  const [view, setView] = useState<ViewId>(getInitialView);
-  const guide = useDeutschGuide({ activeView: view, themeStyle, setThemeStyle });
-  const [studioTab, setStudioTab] = useState<StudioTab>("lesen");
   const [theme, setTheme] = useState<ThemeId>(() => {
     const stored =
       window.localStorage.getItem("deutschdeck-theme") ??
       window.localStorage.getItem("mellon-theme");
     return stored === "moria" ? "moria" : "parchment";
   });
+
+  const [autoPrepareAi, setAutoPrepareAi] = useState<boolean>(readAutoPreparePref);
+  const [mentorOpen, setMentorOpen] = useState(false);
 
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [content, setContent] = useState<ContentSummary | null>(null);
@@ -177,15 +215,33 @@ export const App: React.FC = () => {
   const [settingsEverOpened, setSettingsEverOpened] = useState(false);
   const [runnerEverOpened, setRunnerEverOpened] = useState(false);
   const [ambientConfig, setAmbientConfig] = useState<AmbientConfig>(loadAmbientConfig);
-  const [ambientOpen, setAmbientOpen] = useState(() =>
-    typeof window !== "undefined" && window.location.hash.replace("#", "").trim().toLowerCase() === "ambient",
-  );
-  const [ambientAuto, setAmbientAuto] = useState(false);
-  const [ambientEverOpened, setAmbientEverOpened] = useState(ambientOpen);
+  const [ambientOpen, setAmbientOpen] = useState(false);
+  const [ambientEverOpened, setAmbientEverOpened] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastTimersRef = useRef<Set<number>>(new Set());
-  const idleTimerRef = useRef<number | null>(null);
-  const navRef = useRef<HTMLElement | null>(null);
+
+  const [runnerState, setRunnerState] = useState<{
+    open: boolean;
+    title: string;
+    subtitle?: string;
+    items: RunnerQuestionItem[];
+    block?: SectionBlock;
+    mode: "drill" | "review" | "generated";
+  }>({
+    open: false,
+    title: "",
+    items: [],
+    mode: "drill",
+  });
+
+  const handleToggleAutoPrepareAi = useCallback((next: boolean) => {
+    setAutoPrepareAi(next);
+    try {
+      window.localStorage.setItem(AUTO_PREPARE_STORAGE_KEY, next ? "true" : "false");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const refreshQuota = useCallback(async (force = false) => {
     setQuotaLoading(true);
@@ -193,7 +249,7 @@ export const App: React.FC = () => {
       const snap = await api.getQuota({ refresh: force });
       setQuota(snap);
     } catch {
-      // Keep previous snapshot on transient failure
+      // keep previous snapshot
     } finally {
       setQuotaLoading(false);
     }
@@ -213,16 +269,11 @@ export const App: React.FC = () => {
     bootstrapDeckAiVault("deutschdeck").catch(() => {});
     void refreshQuota(false);
 
-    const onVaultChanged = () => {
-      void refreshQuota(true);
-    };
+    const onVaultChanged = () => void refreshQuota(true);
     const onQuotaChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<{ snapshot?: QuotaSnapshot; source?: string }>)?.detail;
-      if (detail?.snapshot) {
-        setQuota(detail.snapshot);
-      } else if (detail?.source !== "cloud") {
-        void refreshQuota(false);
-      }
+      if (detail?.snapshot) setQuota(detail.snapshot);
+      else if (detail?.source !== "cloud") void refreshQuota(false);
     };
     window.addEventListener(VAULT_CHANGED_EVENT, onVaultChanged);
     window.addEventListener(QUOTA_CHANGED_EVENT, onQuotaChanged);
@@ -233,44 +284,6 @@ export const App: React.FC = () => {
   }, [refreshQuota]);
 
   useEffect(() => {
-    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!active || typeof active.scrollIntoView !== "function") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    active.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-      block: "nearest",
-      inline: "center",
-    });
-  }, [view]);
-
-  // Shared Practice Runner Modal State
-  const [runnerState, setRunnerState] = useState<{
-    open: boolean;
-    title: string;
-    subtitle?: string;
-    items: RunnerQuestionItem[];
-    block?: SectionBlock;
-    mode: "drill" | "review" | "generated";
-  }>({
-    open: false,
-    title: "",
-    items: [],
-    mode: "drill",
-  });
-
-  const openSettings = useCallback(() => {
-    setSettingsEverOpened(true);
-    setSettingsOpen(true);
-  }, []);
-
-  const openAmbient = useCallback((isAuto = false) => {
-    setAmbientEverOpened(true);
-    setAmbientAuto(isAuto);
-    setAmbientOpen(true);
-  }, []);
-
-  // Sync Ambient / OLED config changes from SettingsDialog
-  useEffect(() => {
     const onCfg = (e: Event) => {
       const ce = e as CustomEvent<AmbientConfig>;
       if (ce.detail) setAmbientConfig(ce.detail);
@@ -280,55 +293,19 @@ export const App: React.FC = () => {
     return () => window.removeEventListener(AMBIENT_CHANGE_EVENT, onCfg);
   }, []);
 
-  // Global idle detector -> automatically launches OLED-safe B1 Screen-Deck inside DeutschDeck
-  useEffect(() => {
-    if (!ambientConfig.idleEnabled || ambientOpen) return;
-    if (ambientConfig.skipDuringExam && view === "exams") return;
+  const openSettings = useCallback(() => {
+    setSettingsEverOpened(true);
+    setSettingsOpen(true);
+  }, []);
 
-    const ms = Math.max(1, ambientConfig.idleMinutes) * 60_000;
-    const arm = () => {
-      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
-      idleTimerRef.current = window.setTimeout(() => {
-        if (!document.hidden) openAmbient(true);
-      }, ms);
-    };
-
-    arm();
-    const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"];
-    for (const ev of events) window.addEventListener(ev, arm, { passive: true });
-    return () => {
-      if (idleTimerRef.current !== null) {
-        window.clearTimeout(idleTimerRef.current);
-        idleTimerRef.current = null;
-      }
-      for (const ev of events) window.removeEventListener(ev, arm);
-    };
-  }, [ambientConfig, ambientOpen, view, openAmbient]);
-
-  // Ctrl+Shift+A shortcut & #ambient hash trigger
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        openAmbient(false);
-      }
-    };
-    const onHashAmbient = () => {
-      if (window.location.hash.replace("#", "").trim().toLowerCase() === "ambient") {
-        openAmbient(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("hashchange", onHashAmbient);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("hashchange", onHashAmbient);
-    };
-  }, [openAmbient]);
+  const openAmbient = useCallback(() => {
+    setAmbientEverOpened(true);
+    setAmbientOpen(true);
+  }, []);
 
   const addToast = useCallback((message: string, tone: "info" | "success" | "error" = "info") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
     const leaveTimer = window.setTimeout(() => {
       toastTimersRef.current.delete(leaveTimer);
       setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
@@ -337,7 +314,7 @@ export const App: React.FC = () => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 200);
       toastTimersRef.current.add(removeTimer);
-    }, 4000);
+    }, 3500);
     toastTimersRef.current.add(leaveTimer);
   }, []);
 
@@ -355,16 +332,7 @@ export const App: React.FC = () => {
     window.localStorage.setItem("deutschdeck-theme", next);
     const tc = document.querySelector('meta[name="theme-color"]');
     if (tc) {
-      const style = document.documentElement.dataset.style || "standard";
-      const design = document.documentElement.dataset.design || "modern";
-      tc.setAttribute(
-        "content",
-        style === "lotr"
-          ? (next === "moria" ? "#0D090A" : "#F3F7F2")
-          : design === "classic"
-            ? (next === "moria" ? "#0f0f0e" : "#f2eee4")
-            : (next === "moria" ? "#0a0e14" : "#f5f8fa"),
-      );
+      tc.setAttribute("content", next === "moria" ? "#0f1419" : "#f6f7f9");
     }
   }, []);
 
@@ -396,7 +364,7 @@ export const App: React.FC = () => {
       setLoadError(
         err instanceof Error
           ? err.message
-          : "Cannot reach the DeutschDeck local server (expected at http://127.0.0.1:3847).",
+          : "Cannot reach the DeutschDeck local server.",
       );
     } finally {
       setLoading(false);
@@ -412,23 +380,111 @@ export const App: React.FC = () => {
   }, [refreshAiStatus]);
 
   useEffect(() => {
-    fetchAll();
+    if (loading) return;
+    const allowed = new Set(DEUTSCHDECK_SYNC_KEYS);
+    const cleanup = initAccountAutoSync({
+      appSlug: "deutschdeck",
+      collect: () => {
+        const storage: Record<string, string> = {};
+        for (const key of DEUTSCHDECK_SYNC_KEYS) {
+          if (isSensitiveSyncKey(key)) continue;
+          try {
+            const val = window.localStorage.getItem(key);
+            if (val !== null) storage[key] = val;
+          } catch {}
+        }
+        return { storage, version: 1 };
+      },
+      apply: async (data) => {
+        if (!data || typeof data !== "object") return;
+        const container = data as { storage?: Record<string, unknown> };
+        const entries =
+          container.storage && typeof container.storage === "object"
+            ? container.storage
+            : (data as Record<string, unknown>);
+        let staticTouched = false;
+        for (const [key, rawVal] of Object.entries(entries)) {
+          if (!allowed.has(key) || isSensitiveSyncKey(key)) continue;
+          if (rawVal === null || rawVal === undefined) continue;
+          const strVal = typeof rawVal === "string" ? rawVal : JSON.stringify(rawVal);
+          try {
+            if (key === "deutschdeck-static-state-v1") {
+              window.localStorage.setItem(key, mergeStaticStatePreservingSecrets(strVal));
+              staticTouched = true;
+            } else {
+              window.localStorage.setItem(key, strVal);
+            }
+          } catch {}
+        }
+        if (staticTouched && IS_STATIC_MODE) {
+          try {
+            const mod = await import("./lib/staticAdapter.ts");
+            mod.reloadStaticStateFromStorage();
+          } catch {}
+        }
+        const nextTheme =
+          window.localStorage.getItem("deutschdeck-theme") ??
+          window.localStorage.getItem("mellon-theme");
+        if (nextTheme === "moria" || nextTheme === "parchment") applyTheme(nextTheme);
+        const nextLang = window.localStorage.getItem("deutschdeck_lang");
+        if (nextLang === "tr" || nextLang === "en") setLang(nextLang);
+        setAutoPrepareAi(readAutoPreparePref());
+        refreshDashboard();
+      },
+    });
+    return cleanup;
+  }, [loading, applyTheme, setLang, refreshDashboard]);
+
+  const prefsReadyRef = useRef(false);
+  useEffect(() => {
+    if (loading) return;
+    if (!prefsReadyRef.current) {
+      prefsReadyRef.current = true;
+      return;
+    }
+    scheduleCloudSync("deutschdeck");
+  }, [loading, theme, themeStyle, lang, autoPrepareAi]);
+
+  useEffect(() => {
+    void fetchAll();
   }, [fetchAll]);
 
   useEffect(() => {
-    const onHash = () => setView(getInitialView());
+    const onHash = () => {
+      const parsed = parseLocationHash();
+      setView(parsed.view);
+      if (parsed.practiceTab) setPracticeTab(parsed.practiceTab);
+      if (parsed.reviewTab) setReviewTab(parsed.reviewTab);
+      if (parsed.openDailySession) setDailySessionOpen(true);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const navigate = useCallback((next: ViewId, opts?: { studioTab?: string }) => {
-    setView(next);
-    window.location.hash = next;
-    if (opts?.studioTab) {
-      setStudioTab(opts.studioTab as StudioTab);
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+  const navigate = useCallback(
+    (
+      next: ViewId,
+      opts?: { practiceTab?: PracticeTab; reviewTab?: ReviewTab; openDailySession?: boolean },
+    ) => {
+      setView(next);
+      setDailySessionOpen(Boolean(opts?.openDailySession));
+      if (opts?.practiceTab) setPracticeTab(opts.practiceTab);
+      if (opts?.reviewTab) setReviewTab(opts.reviewTab);
+      const hashTarget =
+        next === "today"
+          ? opts?.openDailySession
+            ? "daily"
+            : "today"
+          : next === "review"
+            ? opts?.reviewTab === "guide"
+              ? "cheatsheet"
+              : "mistakes"
+            : next;
+      window.location.hash = hashTarget;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [],
+  );
 
   const toggleTheme = async () => {
     const next: ThemeId = theme === "parchment" ? "moria" : "parchment";
@@ -436,92 +492,207 @@ export const App: React.FC = () => {
     try {
       await api.patchProfile({ theme: next });
     } catch {
-      // Theme still persisted locally
+      // persisted locally
     }
   };
 
-  const handleLaunchDrill = useCallback(async (drillId: string) => {
+  const handleLaunchDrill = useCallback(
+    async (drillId: string) => {
+      try {
+        const [{ blockToRunnerItems }, drill] = await Promise.all([
+          import("./components/PracticeRunnerModal.tsx"),
+          api.getDrill(drillId),
+        ]);
+        setRunnerEverOpened(true);
+        setRunnerState({
+          open: true,
+          title: drill.title,
+          subtitle: drill.subtest.replace("_", " "),
+          items: blockToRunnerItems(drill.block),
+          block: drill.block,
+          mode: "drill",
+        });
+      } catch (err) {
+        addToast(
+          err instanceof Error
+            ? err.message
+            : tx("Alıştırma yüklenemedi", "Could not load drill"),
+          "error",
+        );
+      }
+    },
+    [addToast, tx],
+  );
+
+  const handleStartGeneratedSet = useCallback(
+    async (set: GeneratedSet) => {
+      try {
+        const { blockToRunnerItems } = await import("./components/PracticeRunnerModal.tsx");
+        setRunnerEverOpened(true);
+        setRunnerState({
+          open: true,
+          title: set.titleDe,
+          subtitle: set.titleEn,
+          items: blockToRunnerItems(set.block),
+          block: set.block,
+          mode: "generated",
+        });
+      } catch (err) {
+        addToast(
+          err instanceof Error
+            ? err.message
+            : tx("Oluşturulan set açılamadı", "Could not open generated set"),
+          "error",
+        );
+      }
+    },
+    [addToast, tx],
+  );
+
+  const handleLaunchWeakSpotBank = useCallback(
+    async (opts?: {
+      tags?: GrammarTag[];
+      topicId?: TelcB1TopicId;
+      subtest?: ObjectiveSubtestId;
+      label?: string;
+    }) => {
+      try {
+        const res = await api.getWeakSpotDrill({
+          tags: opts?.tags,
+          topicId: opts?.topicId,
+          subtest: opts?.subtest,
+          count: 6,
+        });
+        if (!res.items.length) {
+          addToast(tx("Uygun soru bulunamadı.", "No matching questions found."), "info");
+          return;
+        }
+        setRunnerEverOpened(true);
+        setRunnerState({
+          open: true,
+          title: opts?.label || res.titleDe,
+          subtitle: tx(
+            `${res.items.length} hedefli telc B1 sorusu`,
+            `${res.items.length} targeted telc B1 questions`,
+          ),
+          items: res.items,
+          mode: "drill",
+        });
+      } catch (err) {
+        addToast(
+          err instanceof Error
+            ? err.message
+            : tx("Zayıf nokta testi açılamadı.", "Could not load weak-spot drill."),
+          "error",
+        );
+      }
+    },
+    [addToast, tx],
+  );
+
+  const handleReviewDueMistakes = useCallback(async () => {
     try {
-      const [{ blockToRunnerItems }, drill] = await Promise.all([
-        import("./components/PracticeRunnerModal.tsx"),
-        api.getDrill(drillId),
-      ]);
+      const list = await api.listMistakes({ status: "" });
+      const candidates = list.filter((m) => m.status !== "mastered").slice(0, 8);
+      if (candidates.length === 0) {
+        addToast(tx("Bekleyen hata yok!", "No due mistakes to review!"), "info");
+        return;
+      }
+      const items: RunnerQuestionItem[] = [];
+      for (const m of candidates) {
+        try {
+          const res = await api.getQuestion(m.questionId);
+          items.push({
+            question: res.question,
+            passage: res.passage,
+            audioClip: res.audioClip,
+          });
+        } catch {
+          // skip missing
+        }
+      }
+      if (items.length === 0) {
+        addToast(tx("Tekrar soruları yüklenemedi.", "Could not resolve review questions."), "error");
+        return;
+      }
       setRunnerEverOpened(true);
       setRunnerState({
         open: true,
-        title: drill.title,
-        subtitle: drill.subtest.replace("_", " "),
-        items: blockToRunnerItems(drill.block),
-        block: drill.block,
-        mode: "drill",
+        title: tx("Hata Tekrarı", "Mistake Review"),
+        subtitle: tx(
+          `${items.length} aralıklı tekrar sorusu`,
+          `${items.length} spaced-repetition items`,
+        ),
+        items,
+        mode: "review",
       });
     } catch (err) {
       addToast(
         err instanceof Error
           ? err.message
-          : tx("Alıştırma yüklenemedi", "Could not load drill"),
+          : tx("Tekrar oturumu açılamadı.", "Could not start review session."),
         "error",
       );
     }
   }, [addToast, tx]);
 
-  const handleStartGeneratedSet = useCallback(async (set: GeneratedSet) => {
-    try {
-      const { blockToRunnerItems } = await import("./components/PracticeRunnerModal.tsx");
+  const handleStartReviewItems = useCallback(
+    (title: string, items: RunnerQuestionItem[]) => {
       setRunnerEverOpened(true);
       setRunnerState({
         open: true,
-        title: set.titleDe,
-        subtitle: set.titleEn,
-        items: blockToRunnerItems(set.block),
-        block: set.block,
-        mode: "generated",
+        title,
+        subtitle: tx(
+          `${items.length} aralıklı tekrar sorusu`,
+          `${items.length} spaced-repetition items`,
+        ),
+        items,
+        mode: "review",
       });
-    } catch (err) {
-      addToast(
-        err instanceof Error
-          ? err.message
-          : tx("Oluşturulan set açılamadı", "Could not open generated set"),
-        "error",
-      );
-    }
-  }, [addToast, tx]);
+    },
+    [tx],
+  );
 
-  // Subscribe to In-App Agent actionBus events
   useEffect(() => {
     const offs = [
-      onAppAction("navigate", (p) => navigate(p.view, p.studioTab ? { studioTab: p.studioTab } : undefined)),
+      onAppAction("navigate", (p) => {
+        const mapped = mapLegacyViewToSimple(p.view);
+        navigate(mapped.view, {
+          practiceTab: p.studioTab as PracticeTab | undefined,
+          reviewTab: mapped.reviewTab,
+          openDailySession: mapped.openDailySession,
+        });
+      }),
       onAppAction("settings-open", () => openSettings()),
       onAppAction("ambient-toggle", (p) => {
-        if (p.open) openAmbient(false);
+        if (p.open) openAmbient();
         else setAmbientOpen(false);
       }),
       onAppAction("refresh-dashboard", () => refreshDashboard()),
-      onAppAction("launch-drill", (p) => {
-        void handleLaunchDrill(p.drillId);
-      }),
+      onAppAction("launch-drill", (p) => void handleLaunchDrill(p.drillId)),
+      onAppAction("mentor-ask", () => setMentorOpen(true)),
     ];
     return () => {
       for (const off of offs) off();
     };
   }, [navigate, openSettings, openAmbient, refreshDashboard, handleLaunchDrill]);
 
-  const handleStartReviewItems = useCallback((title: string, items: RunnerQuestionItem[]) => {
-    setRunnerEverOpened(true);
-    setRunnerState({
-      open: true,
-      title,
-      subtitle: tx(`${items.length} aralıklı tekrar sorusu`, `${items.length} spaced-repetition items`),
-      items,
-      mode: "review",
-    });
-  }, [tx]);
-
   const agentContext = useMemo<AppAgentContext>(
     () => ({
       lang,
-      view,
-      studioTab,
+      view:
+        view === "today"
+          ? dailySessionOpen
+            ? "daily"
+            : "map"
+          : view === "practice"
+            ? "studio"
+            : view === "review"
+              ? reviewTab === "guide"
+                ? "cheatsheet"
+                : "mistakes"
+              : "exams",
+      studioTab: practiceTab === "topics" ? "lesen" : practiceTab,
       theme,
       themeStyle,
       dashboard,
@@ -529,7 +700,15 @@ export const App: React.FC = () => {
       setLang,
       applyTheme,
       setThemeStyle,
-      applyDesignPreset: guide.applyPreset,
+      applyDesignPreset: (preset) => {
+        if (preset === "lotr") {
+          setThemeStyle("lotr");
+          document.documentElement.dataset.design = "classic";
+        } else {
+          setThemeStyle("standard");
+          document.documentElement.dataset.design = preset;
+        }
+      },
       refreshDashboard,
       onStartGeneratedSet: handleStartGeneratedSet,
       onLaunchDrill: handleLaunchDrill,
@@ -537,7 +716,9 @@ export const App: React.FC = () => {
     [
       lang,
       view,
-      studioTab,
+      dailySessionOpen,
+      reviewTab,
+      practiceTab,
       theme,
       themeStyle,
       dashboard,
@@ -545,304 +726,226 @@ export const App: React.FC = () => {
       setLang,
       applyTheme,
       setThemeStyle,
-      guide.applyPreset,
       refreshDashboard,
       handleStartGeneratedSet,
       handleLaunchDrill,
     ],
   );
 
-  const navItems: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = isStandard
-    ? [
-        { id: "map", label: tx("Genel Bakış", "Overview"), icon: <Map size={15} aria-hidden="true" /> },
-        { id: "daily", label: tx("Günlük", "Daily"), icon: <Compass size={15} aria-hidden="true" /> },
-        { id: "exams", label: tx("Denemeler", "Mock Exams"), icon: <ScrollText size={15} aria-hidden="true" /> },
-        { id: "studio", label: tx("Pratik", "Practice"), icon: <BookOpen size={15} aria-hidden="true" /> },
-        { id: "cheatsheet", label: tx("Gramer Özeti", "Cheat Sheet"), icon: <BookMarked size={15} aria-hidden="true" /> },
-        { id: "mistakes", label: tx("Hatalar", "Mistakes"), icon: <ShieldAlert size={15} aria-hidden="true" /> },
-      ]
-    : [
-        { id: "map", label: "Die Karte", icon: <Map size={16} aria-hidden="true" /> },
-        { id: "daily", label: "Tagesmarsch", icon: <Compass size={16} aria-hidden="true" /> },
-        { id: "exams", label: "Prüfungshalle", icon: <ScrollText size={16} aria-hidden="true" /> },
-        { id: "studio", label: "Übungskammern", icon: <BookOpen size={16} aria-hidden="true" /> },
-        { id: "cheatsheet", label: "Grammatik-Kodex", icon: <BookMarked size={16} aria-hidden="true" /> },
-        { id: "mistakes", label: "Fehlerbuch", icon: <ShieldAlert size={16} aria-hidden="true" /> },
-      ];
+  const navItems: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
+    { id: "today", label: tx("Bugün", "Today"), icon: <Compass size={18} aria-hidden="true" /> },
+    { id: "practice", label: tx("Pratik", "Practice"), icon: <BookOpen size={18} aria-hidden="true" /> },
+    { id: "exams", label: tx("Sınav", "Exams"), icon: <ScrollText size={18} aria-hidden="true" /> },
+    { id: "review", label: tx("Tekrar", "Review"), icon: <ShieldAlert size={18} aria-hidden="true" /> },
+  ];
 
   const activeModel =
     aiStatus?.selectedModel ||
     dashboard?.settings?.agyModel ||
     (IS_STATIC_MODE ? "gemini-api:gemini-4-helium-medium" : "gemini-helium-low");
-  const modelShort = formatModelShortLabel(activeModel);
-  const aiPillLabel =
-    IS_STATIC_MODE && aiStatus && !aiStatus.available
-      ? tx("AI Kurulum", "Setup AI")
-      : modelShort;
   const activeTtsProvider = dashboard?.profile.ttsProvider ?? "gemini";
   const activeEdgeTier = dashboard?.settings?.edgeVoiceTier ?? "natural_distinct";
+  const activeAvatarEngine = dashboard?.settings?.avatarEngine ?? "gsplat";
+  const activeAvatarPersona = dashboard?.settings?.avatarPersona ?? "anna";
+  const hasSimliKey = Boolean(
+    dashboard?.settings?.hasSimliKey ||
+      (IS_STATIC_MODE && typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_simli_key")),
+  );
+  const hasAnamKey = Boolean(
+    dashboard?.settings?.hasAnamKey ||
+      (IS_STATIC_MODE && typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_anam_key")),
+  );
+  const hasLiveavatarKey = Boolean(
+    dashboard?.settings?.hasLiveavatarKey ||
+      (IS_STATIC_MODE && typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_liveavatar_key")),
+  );
+  const liveavatarSandbox = Boolean(
+    dashboard?.settings?.liveavatarSandbox ||
+      (IS_STATIC_MODE && typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_liveavatar_sandbox") === "true"),
+  );
+  const hasGeminiKey = Boolean(
+    dashboard?.settings?.hasGeminiKey ||
+      (IS_STATIC_MODE && typeof window !== "undefined" && window.localStorage.getItem("deutschdeck_gemini_key")),
+  );
+
+  const handleSaveAvatarPrefs = useCallback(
+    (patch: {
+      avatarEngine?: "gsplat" | "simli" | "anam" | "liveavatar" | "portrait" | "talkinghead3d";
+      avatarPersona?: "anna" | "lukas" | "sara" | "mateo";
+    }) => {
+      void api
+        .patchProfile(patch)
+        .then(() => refreshDashboard())
+        .catch(() => {});
+    },
+    [refreshDashboard],
+  );
 
   return (
     <div className="app-shell">
-      <ThemeAtmosphere theme={theme} />
       <a href="#main-content" className="skip-link">
         {tx("Ana içeriğe geç", "Skip to main content")}
       </a>
 
-      {/* Compact Sticky Header */}
-      <div className="app-topbar-shell">
-        <header className="app-header">
-          <div className="app-header-inner">
-            <button
-              type="button"
-              className="brand-button"
-              onClick={() => navigate("map")}
-              aria-label={tx("DeutschDeck Ana Sayfa", "DeutschDeck Home")}
-            >
-              <img
-                src={assetUrl("logo.svg")}
-                alt=""
-                aria-hidden="true"
-                className="brand-logo-badge"
-                width={38}
-                height={38}
-                decoding="async"
-              />
-              <span className="brand-wordmark">
-                <span className="brand-title">DeutschDeck</span>
-                <span className="brand-sub">
-                  {isStandard
-                    ? "telc Deutsch B1"
-                    : tx("Hikâye Modu", "Storybook Mode")}
-                </span>
+      {/* Clean Minimal Top Bar */}
+      <header className="dd-simple-topbar">
+        <div className="dd-simple-topbar-inner">
+          <button
+            type="button"
+            className="dd-brand"
+            onClick={() => navigate("today")}
+            aria-label="DeutschDeck Home"
+          >
+            <img src={assetUrl("logo.svg")} alt="" aria-hidden="true" width={30} height={30} />
+            <span>
+              <span className="dd-brand-name">DeutschDeck</span>
+              <span className="dd-brand-sub">telc Deutsch B1</span>
+            </span>
+          </button>
+
+          <nav className="dd-desktop-nav" aria-label={tx("Ana gezinme", "Primary navigation")}>
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="dd-nav-btn"
+                aria-current={view === item.id ? "page" : undefined}
+                onClick={() => navigate(item.id)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="dd-topbar-actions">
+            {dashboard && (
+              <span
+                className="dd-streak-chip"
+                title={tx("Günlük seri", "Daily streak")}
+              >
+                <BeaconFlame size={14} active={dashboard.streakDays > 0} />
+                <span>{dashboard.streakDays}</span>
               </span>
-            </button>
+            )}
 
-            <div className="header-actions">
-              <button
-                type="button"
-                className="ai-status-pill"
-                onClick={openSettings}
-                title={
-                  IS_STATIC_MODE
-                    ? tx(
-                        `Bulut AI Motoru: ${activeModel} (${aiStatus?.available ? "Bağlı" : "Ayarlar'dan kur"}). Yapılandırmak için tıkla.`,
-                        `Cloud AI Engine: ${activeModel} (${aiStatus?.available ? "Connected" : "Setup AI in Settings"}). Click to configure.`,
-                      )
-                    : tx(
-                        `Yerel agy AI Motoru: ${activeModel} (${aiStatus?.available ? "Bağlı" : "Kontrol ediliyor / Çevrimdışı"}). Yapılandırmak için tıkla.`,
-                        `Local agy AI Engine: ${activeModel} (${aiStatus?.available ? "Connected" : "Checking / Offline"}). Click to configure.`,
-                      )
-                }
-              >
-                <span
-                  className="ai-dot"
-                  data-online={aiStatus ? (aiStatus.available ? "true" : "false") : undefined}
-                  aria-hidden="true"
-                />
-                <span className="ai-status-pill-label">{aiPillLabel}</span>
-              </button>
+            <LanguageTogglePill compact />
 
-              <QuotaBadge
-                quota={quota}
-                onClick={() => {
-                  setQuotaOpen(true);
-                  void refreshQuota(true);
-                }}
-              />
-
-              {dashboard && (
-                <span
-                  className="streak-pill"
-                  title={isStandard ? tx("Günlük Seri", "Daily Streak") : tx("Günlük İşaret Ateşi Serisi", "Daily Beacon Streak")}
-                >
-                  <span className={!isStandard && dashboard.streakDays > 0 ? "anim-beacon" : undefined} style={{ display: "inline-flex" }}>
-                    <BeaconFlame size={15} active={dashboard.streakDays > 0} />
-                  </span>
-                  <span>{dashboard.streakDays}</span>
-                </span>
-              )}
-
-              <LanguageTogglePill compact />
-
-              <button
-                type="button"
-                className="style-toggle-pill"
-                onClick={toggleThemeStyle}
-                aria-pressed={isStandard}
-                title={
-                  isStandard
-                    ? tx(
-                        "LOTR teması kapalı (Stüdyo görünümü aktif). Hikâye modunu açmak için tıkla.",
-                        "LOTR theme disabled (Studio active). Click to re-enable LOTR storybook theme.",
-                      )
-                    : tx(
-                        "LOTR temasını kapatıp temiz Stüdyo tasarımına geçmek için tıkla.",
-                        "Click to disable LOTR theme and use the Broadsheet & Carbon design language.",
-                      )
-                }
-              >
-                {isStandard ? tx("STÜDYO", "STUDIO") : "LOTR"}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                onClick={toggleTheme}
-                aria-label={
-                  isStandard
-                    ? theme === "parchment"
-                      ? tx("Koyu Tema'ya geç", "Switch to Carbon (Dark)")
-                      : tx("Açık Tema'ya geç", "Switch to Paper (Light)")
-                    : theme === "parchment"
-                      ? tx("Mordor Koyu Tema'ya geç", "Switch to Mordor (Dark)")
-                      : tx("Rivendell Açık Tema'ya geç", "Switch to Rivendell (Light)")
-                }
-                title={
-                  isStandard
-                    ? theme === "parchment"
-                      ? tx("Koyu Tema'ya geç", "Switch to Carbon (Dark)")
-                      : tx("Açık Tema'ya geç", "Switch to Paper (Light)")
-                    : theme === "parchment"
-                      ? tx("Mordor Koyu Tema'ya geç", "Switch to Mordor (Dark)")
-                      : tx("Rivendell Açık Tema'ya geç", "Switch to Rivendell (Light)")
-                }
-                style={{
-                  color: isStandard
-                    ? "var(--ink)"
-                    : theme === "parchment"
-                      ? "#C53E39"
-                      : "#FFCA64",
-                }}
-              >
-                {isStandard
-                  ? theme === "parchment"
-                    ? <Moon size={17} />
-                    : <Sun size={17} />
-                  : theme === "parchment"
-                    ? <Flame size={18} />
-                    : <Sparkles size={18} />}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon dd-help-btn"
-                onClick={() => guide.setGuideOpen(true)}
-                aria-label={tx("Hızlı Kılavuz ve Kısayollar", "Quick Guide and Shortcuts")}
-                title={tx("Hızlı Kılavuz ve Kısayollar", "Quick Guide & Shortcuts")}
-              >
-                <HelpCircle size={17} />
-              </button>
-
-              <DeutschAppearanceMenu
-                activePreset={guide.activePreset}
-                applyPreset={guide.applyPreset}
-                theme={theme}
-                onSelectTheme={applyTheme}
-                hintsEnabled={guide.hintsEnabled}
-                setHintsEnabled={guide.setHintsEnabled}
-                onOpenGuide={() => guide.setGuideOpen(true)}
-              />
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon dd-ambient-btn"
-                onClick={() => openAmbient(false)}
-                aria-label={tx("OLED Ambient Ekran-Deck'i aç", "Open OLED Ambient Screen-Deck")}
-                title={tx(
-                  `Ambient / OLED Ekran Koruyucu (Oto: ${ambientConfig.idleEnabled ? `${ambientConfig.idleMinutes} dk` : "Kapalı"} · Ctrl+Shift+A)`,
-                  `Ambient / OLED Screen-Deck (Auto: ${ambientConfig.idleEnabled ? `${ambientConfig.idleMinutes}m` : "Off"} · Ctrl+Shift+A)`,
-                )}
-              >
-                <Monitor size={17} />
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                onClick={openSettings}
-                aria-label={tx("Ayarları aç", "Open Settings")}
-                title={isStandard ? tx("Ayarlar ve Ses Stüdyosu", "Settings & Voice Studio") : tx("Ayarlar ve Ses Atölyesi", "Settings & Voice Forge")}
-              >
-                <Settings size={18} />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <nav ref={navRef} className="primary-nav" aria-label={tx("Ana gezinme", "Primary navigation")}>
-          {navItems.map((item) => (
             <button
-              key={item.id}
               type="button"
-              className="nav-tab"
-              aria-current={view === item.id ? "page" : undefined}
-              onClick={() => navigate(item.id)}
+              className="dd-icon-btn"
+              data-active={mentorOpen ? "true" : undefined}
+              onClick={() => setMentorOpen((v) => !v)}
+              aria-label={tx("AI Tutor'u aç", "Open AI Tutor")}
+              title={tx("AI Tutor", "AI Tutor")}
             >
-              {item.icon}
-              <span>{item.label}</span>
+              <Sparkles size={17} />
             </button>
-          ))}
-        </nav>
-      </div>
+
+            <button
+              type="button"
+              className="dd-icon-btn"
+              onClick={toggleTheme}
+              aria-label={
+                theme === "parchment"
+                  ? tx("Koyu tema", "Dark mode")
+                  : tx("Açık tema", "Light mode")
+              }
+              title={
+                theme === "parchment"
+                  ? tx("Koyu tema", "Dark mode")
+                  : tx("Açık tema", "Light mode")
+              }
+            >
+              {theme === "parchment" ? <Moon size={17} /> : <Sun size={17} />}
+            </button>
+
+            <button
+              type="button"
+              className="dd-icon-btn"
+              onClick={openSettings}
+              aria-label={tx("Ayarlar", "Settings")}
+              title={tx("Ayarlar", "Settings")}
+            >
+              <Settings size={17} />
+            </button>
+          </div>
+        </div>
+      </header>
 
       {/* Main Content */}
-      <main id="main-content" className="app-main">
+      <main id="main-content" className="dd-simple-main">
         {loading ? (
-          <div className="stack">
-            <div className="hero-grid">
-              <div className="card skeleton" style={{ height: 270 }} />
-              <div className="card skeleton" style={{ height: 270 }} />
-            </div>
-            <div className="card skeleton" style={{ height: 300 }} />
+          <div className="dd-stack">
+            <div className="dd-card skeleton" style={{ height: 140 }} />
+            <div className="dd-card skeleton" style={{ height: 180 }} />
+            <div className="dd-card skeleton" style={{ height: 120 }} />
           </div>
         ) : loadError || !dashboard ? (
-          <section className="card stack" style={{ maxWidth: 640, margin: "var(--space-10) auto" }}>
-            <div className="row" style={{ color: "var(--danger)" }}>
-              <AlertCircle size={22} aria-hidden="true" />
-              <h1 className="card-title">{tx("DeutschDeck Sunucusuna Ulaşılamıyor", "DeutschDeck Server Unreachable")}</h1>
+          <section className="dd-card dd-stack-sm" style={{ maxWidth: 520, margin: "40px auto" }}>
+            <div className="dd-row" style={{ color: "var(--danger)" }}>
+              <AlertCircle size={20} aria-hidden="true" />
+              <strong style={{ fontSize: "1rem" }}>
+                {tx("DeutschDeck Sunucusuna Ulaşılamıyor", "DeutschDeck Unreachable")}
+              </strong>
             </div>
-            <p style={{ color: "var(--ink-muted)" }}>{loadError}</p>
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-subtle)" }}>
-              {tx(
-                "Yerel Express sunucusunun 3847 portunda çalıştığından emin ol (",
-                "Make sure the local Express server is running on port 3847 (",
-              )}
-              <code>npm run dev</code>).
-            </p>
+            <p className="dd-muted" style={{ fontSize: "0.9rem", margin: 0 }}>{loadError}</p>
             <div>
-              <button type="button" className="btn btn-primary" onClick={fetchAll}>
-                {tx("Yeniden Bağlan", "Retry Connection")}
+              <button type="button" className="btn btn-primary" onClick={() => void fetchAll()}>
+                {tx("Tekrar Dene", "Retry")}
               </button>
             </div>
           </section>
         ) : (
           <div key={view} className="view-enter">
-            {view === "map" && (
-              <JourneyView
+            {view === "today" && (
+              <TodayView
                 dashboard={dashboard}
-                content={content}
-                theme={theme}
+                aiOnline={aiStatus?.available ?? null}
+                activeModel={activeModel}
+                ttsProvider={activeTtsProvider}
+                edgeVoiceTier={activeEdgeTier}
+                autoPrepareAi={autoPrepareAi}
+                onToggleAutoPrepareAi={handleToggleAutoPrepareAi}
+                sessionOpen={dailySessionOpen}
+                onSessionOpenChange={setDailySessionOpen}
                 onNavigate={navigate}
-                onLaunchDrill={handleLaunchDrill}
+                onLaunchWeakSpotBank={handleLaunchWeakSpotBank}
+                onStartGeneratedSet={handleStartGeneratedSet}
+                onReviewDueMistakes={() => void handleReviewDueMistakes()}
+                onOpenSettings={openSettings}
+                onRefreshDashboard={refreshDashboard}
+                onToast={addToast}
               />
             )}
 
-            {view === "daily" && (
+            {view === "practice" && (
               <Suspense fallback={<ViewLoadingFallback />}>
-                <DailyQuestView
+                <PracticeView
+                  dashboard={dashboard}
+                  content={content}
+                  initialTab={practiceTab}
                   activeModel={activeModel}
+                  aiOnline={aiStatus?.available ?? null}
                   ttsProvider={activeTtsProvider}
                   edgeVoiceTier={activeEdgeTier}
-                  onExit={() => {
-                    refreshDashboard();
-                    navigate("map");
-                  }}
-                  onForgeFollowup={() => {
-                    refreshDashboard();
-                    navigate("mistakes");
-                  }}
+                  avatarEngine={activeAvatarEngine}
+                  avatarPersona={activeAvatarPersona}
+                  hasSimliKey={hasSimliKey}
+                  simliFaceId={dashboard?.settings?.simliFaceId}
+                  hasAnamKey={hasAnamKey}
+                  anamAvatarId={dashboard?.settings?.anamAvatarId}
+                  hasLiveavatarKey={hasLiveavatarKey}
+                  liveavatarAvatarId={dashboard?.settings?.liveavatarAvatarId}
+                  liveavatarSandbox={liveavatarSandbox}
+                  hasGeminiKey={hasGeminiKey}
+                  onOpenSettings={openSettings}
+                  onSaveAvatarPrefs={handleSaveAvatarPrefs}
+                  onLaunchDrill={handleLaunchDrill}
+                  onLaunchWeakSpotBank={handleLaunchWeakSpotBank}
+                  onStartGeneratedSet={handleStartGeneratedSet}
                   onToast={addToast}
+                  onRefreshDashboard={refreshDashboard}
                 />
               </Suspense>
             )}
@@ -854,47 +957,37 @@ export const App: React.FC = () => {
                   theme={theme}
                   ttsProvider={activeTtsProvider}
                   edgeVoiceTier={activeEdgeTier}
-                  onForgeFollowup={() => navigate("mistakes")}
-                  onToast={addToast}
-                  onRefreshDashboard={refreshDashboard}
-                />
-              </Suspense>
-            )}
-
-            {view === "studio" && (
-              <Suspense fallback={<ViewLoadingFallback />}>
-                <SkillStudioView
-                  content={content}
-                  initialTab={studioTab}
                   activeModel={activeModel}
-                  ttsProvider={activeTtsProvider}
-                  edgeVoiceTier={activeEdgeTier}
-                  onLaunchDrill={handleLaunchDrill}
-                  onOpenCheatSheet={() => navigate("cheatsheet")}
+                  avatarEngine={activeAvatarEngine}
+                  avatarPersona={activeAvatarPersona}
+                  hasSimliKey={hasSimliKey}
+                  simliFaceId={dashboard?.settings?.simliFaceId}
+                  hasAnamKey={hasAnamKey}
+                  anamAvatarId={dashboard?.settings?.anamAvatarId}
+                  hasLiveavatarKey={hasLiveavatarKey}
+                  liveavatarAvatarId={dashboard?.settings?.liveavatarAvatarId}
+                  liveavatarSandbox={liveavatarSandbox}
+                  hasGeminiKey={hasGeminiKey}
+                  onOpenSettings={openSettings}
+                  onSaveAvatarPrefs={handleSaveAvatarPrefs}
+                  onForgeFollowup={() => navigate("review", { reviewTab: "mistakes" })}
                   onToast={addToast}
                   onRefreshDashboard={refreshDashboard}
                 />
               </Suspense>
             )}
 
-            {view === "cheatsheet" && (
+            {view === "review" && (
               <Suspense fallback={<ViewLoadingFallback />}>
-                <CheatSheetView
-                  examDate={dashboard.profile.examDate}
-                  weakGrammarTags={dashboard.weakestGrammarTags.map((w) => w.tag)}
-                  onOpenStudioGrammar={() => navigate("studio", { studioTab: "sprachbausteine" })}
-                  onToast={addToast}
-                />
-              </Suspense>
-            )}
-
-            {view === "mistakes" && (
-              <Suspense fallback={<ViewLoadingFallback />}>
-                <MistakeLedgerView
+                <ReviewView
                   dashboard={dashboard}
                   activeModel={activeModel}
+                  initialTab={reviewTab}
                   onStartGeneratedSet={handleStartGeneratedSet}
                   onStartReviewItems={handleStartReviewItems}
+                  onOpenGrammarPractice={() =>
+                    navigate("practice", { practiceTab: "sprachbausteine" })
+                  }
                   onToast={addToast}
                   onRefreshDashboard={refreshDashboard}
                 />
@@ -904,40 +997,40 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      <footer className="app-footer">
-        {isStandard
-          ? IS_STATIC_MODE
-            ? tx(
-                `DeutschDeck · Stüdyo Sürümü · telc Deutsch B1 · Bulut AI (${aiStatus?.available ? modelShort : "Kurulum"})`,
-                `DeutschDeck · Broadsheet & Carbon Edition · telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`,
-              )
-            : tx(
-                `DeutschDeck · Stüdyo Sürümü · agy destekli yerel telc Deutsch B1 Stüdyosu (${modelShort})`,
-                `DeutschDeck · Broadsheet & Carbon Edition · Local telc Deutsch B1 Studio powered by agy (${modelShort})`,
-              )
-          : IS_STATIC_MODE
-            ? tx(
-                `DeutschDeck · Rivendell ve Mordor · Statik telc Deutsch B1 Stüdyosu · Bulut AI (${aiStatus?.available ? modelShort : "Kurulum"})`,
-                `DeutschDeck · Rivendell · Elfen & Mordor · Schatten & Feuer · Static telc Deutsch B1 Studio · Cloud AI (${aiStatus?.available ? modelShort : "Setup AI"})`,
-              )
-            : tx(
-                `DeutschDeck · Rivendell ve Mordor · agy destekli yerel telc Deutsch B1 Stüdyosu (${modelShort})`,
-                `DeutschDeck · Rivendell · Elfen & Mordor · Schatten & Feuer · Local-first telc Deutsch B1 Studio powered by agy (${modelShort})`,
-              )}
-      </footer>
+      {/* Mobile / Android Fixed Bottom Tab Bar */}
+      <nav className="dd-bottom-nav" aria-label={tx("Alt gezinme", "Mobile navigation")}>
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="dd-bottom-tab"
+            aria-current={view === item.id ? "page" : undefined}
+            onClick={() => navigate(item.id)}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
 
-      {/* Floating In-App Agent Dock */}
+      {/* On-Demand AI Tutor Drawer (no distracting floating bubble!) */}
       {dashboard && (
         <FloatingMentorDock
           activeModel={activeModel}
           aiOnline={aiStatus?.available ?? null}
-          contextHint={`Current view: ${view}${view === "studio" ? ` (${studioTab})` : ""}`}
+          contextHint={`Current view: ${view}${view === "practice" ? ` (${practiceTab})` : ""}`}
           agentContext={agentContext}
           onOpenSettings={openSettings}
+          hideFab
+          externalOpen={mentorOpen}
+          onExternalOpenChange={setMentorOpen}
         />
       )}
 
-      {/* Settings Native <dialog> (lazy-mounted on first open) */}
+      {/* Global Highlight-to-Translate Word Info Popover (Desktop & Android) */}
+      <WordLookupPopover />
+
+      {/* Simplified Settings Dialog */}
       {dashboard && (settingsOpen || settingsEverOpened) && (
         <Suspense fallback={null}>
           <SettingsDialog
@@ -956,25 +1049,30 @@ export const App: React.FC = () => {
             onRefreshDashboard={refreshDashboard}
             onOpenAmbient={() => {
               setSettingsOpen(false);
-              openAmbient(false);
+              openAmbient();
             }}
             onToast={addToast}
+            autoPrepareAi={autoPrepareAi}
+            onToggleAutoPrepareAi={handleToggleAutoPrepareAi}
           />
         </Suspense>
       )}
 
-      {/* Live 8-App Cloud-Synced Gemini API Quota & Credits Dialog */}
-      <QuotaModal
-        open={quotaOpen}
-        quota={quota}
-        loading={quotaLoading}
-        onClose={() => setQuotaOpen(false)}
-        onRefresh={() => refreshQuota(true)}
-        onUpdateConfig={handleUpdateQuotaConfig}
-        onReset={handleResetQuota}
-      />
+      {quotaOpen && (
+        <Suspense fallback={null}>
+          <QuotaModal
+            open={quotaOpen}
+            quota={quota}
+            loading={quotaLoading}
+            onClose={() => setQuotaOpen(false)}
+            onRefresh={() => refreshQuota(true)}
+            onUpdateConfig={handleUpdateQuotaConfig}
+            onReset={handleResetQuota}
+          />
+        </Suspense>
+      )}
 
-      {/* Shared Practice / Review / Generated Set Runner (lazy-mounted on first open) */}
+      {/* Shared Practice / Review / Generated Set Runner */}
       {(runnerState.open || runnerEverOpened) && (
         <Suspense fallback={null}>
           <PracticeRunnerModal
@@ -995,7 +1093,7 @@ export const App: React.FC = () => {
         </Suspense>
       )}
 
-      {/* Integrated OLED-Safe Ambient Screen-Deck / Screensaver */}
+      {/* Optional Ambient Screen-Deck (manual trigger from Settings -> Advanced only) */}
       {(ambientOpen || ambientEverOpened) && (
         <Suspense fallback={null}>
           <ScreenDeckOverlay
@@ -1003,44 +1101,13 @@ export const App: React.FC = () => {
             lang={lang}
             daysLeft={computeDaysUntil(dashboard?.profile.examDate, 30)}
             ambientConfig={ambientConfig}
-            autoTriggered={ambientAuto}
-            onClose={() => {
-              setAmbientOpen(false);
-              setAmbientAuto(false);
-              if (window.location.hash.replace("#", "").trim().toLowerCase() === "ambient") {
-                window.location.hash = view;
-              }
-            }}
+            autoTriggered={false}
+            onClose={() => setAmbientOpen(false)}
           />
         </Suspense>
       )}
 
-      {/* Floating Auto-Dismissing Hints, Welcome Tour & Quick Guide */}
-      <DeutschSmartHint
-        hintId={guide.activeHint}
-        hint={guide.activeHint ? hints[guide.activeHint] : null}
-        onDismiss={guide.dismissHint}
-      />
-      <DeutschWelcomeTour
-        open={guide.tourOpen}
-        activePreset={guide.activePreset}
-        applyPreset={guide.applyPreset}
-        theme={theme}
-        onSelectTheme={applyTheme}
-        onFinish={guide.finishTour}
-        sections={sections}
-      />
-      <DeutschQuickGuide
-        open={guide.guideOpen}
-        sections={sections}
-        onClose={() => guide.setGuideOpen(false)}
-        onReplayTour={guide.replayTour}
-        onResetHints={guide.resetHints}
-        hintsEnabled={guide.hintsEnabled}
-        setHintsEnabled={guide.setHintsEnabled}
-      />
-
-      {/* Accessible Live-Region Toasts */}
+      {/* Live-Region Toasts */}
       <div className="toast-container" role="status" aria-live="polite" aria-atomic="true">
         {toasts.map((t) => (
           <div key={t.id} className="toast" data-tone={t.tone} data-leaving={t.leaving ? "true" : undefined}>
@@ -1053,4 +1120,5 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
 export default App;

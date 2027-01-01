@@ -13,17 +13,28 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { GERMAN_VOICES, TTS_PROVIDER_META, TTS_PROVIDER_ORDER } from "../../shared/constants.ts";
+import {
+  AVATAR_ENGINE_META,
+  AVATAR_ENGINE_ORDER,
+  AVATAR_PERSONA_LIST,
+  GERMAN_VOICES,
+  TTS_PROVIDER_META,
+  TTS_PROVIDER_ORDER,
+} from "../../shared/constants.ts";
 import { cancelDialogClose, closeDialogAnimated } from "../lib/dialogMotion.ts";
 import DeckVaultCard from "./DeckVaultCard.tsx";
 import DeckOtaCard from "./DeckOtaCard.tsx";
 import { QuotaSettingsSummary } from "./QuotaPanel.tsx";
 import { VAULT_CHANGED_EVENT, isTailnetProxyUrl } from "../lib/deckAiVault.ts";
 import type {
+  AvatarEngine,
+  AvatarPersonaId,
   EdgeVoiceTier,
   ElevenLabsTtsModel,
   FishTtsModel,
   GeminiTtsModel,
+  MistralTtsRegion,
+  QwenTtsRegion,
   ThemeId,
   TtsProvider,
 } from "../../shared/types.ts";
@@ -45,6 +56,7 @@ import {
   type AmbientConfig,
 } from "../lib/ambientConfig.ts";
 import { useStudyVisualsEnabled } from "../lib/visualPrefs.ts";
+import { readWordLookupEnabled, setWordLookupEnabled } from "../lib/wordLookup.ts";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -58,6 +70,8 @@ interface SettingsDialogProps {
   onRefreshDashboard: () => void;
   onOpenAmbient?: () => void;
   onToast: (msg: string, tone?: "info" | "success" | "error") => void;
+  autoPrepareAi?: boolean;
+  onToggleAutoPrepareAi?: (next: boolean) => void;
 }
 
 const PROVIDER_ORDER = TTS_PROVIDER_ORDER;
@@ -88,10 +102,13 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onRefreshDashboard,
   onOpenAmbient,
   onToast,
+  autoPrepareAi = true,
+  onToggleAutoPrepareAi,
 }) => {
   const { themeStyle, isStandard, setThemeStyle } = useThemeStyle();
   const { tx } = useI18n();
   const [studyVisualsEnabled, setStudyVisualsEnabled] = useStudyVisualsEnabled();
+  const [wordLookupEnabled, setWordLookupEnabledState] = useState<boolean>(readWordLookupEnabled);
   const [ambientCfg, setAmbientCfg] = useState<AmbientConfig>(loadAmbientConfig);
   const updateAmbient = (patch: Partial<AmbientConfig>) => {
     setAmbientCfg((prev) => {
@@ -139,6 +156,26 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const [geminiTtsModel, setGeminiTtsModel] = useState<GeminiTtsModel>(
     dashboard.settings?.geminiTtsModel ?? "gemini-3.8-flash-tts",
   );
+  const [mistralKey, setMistralKey] = useState("");
+  const [mistralRegion, setMistralRegion] = useState<MistralTtsRegion>(
+    dashboard.settings?.mistralRegion ?? "eu",
+  );
+  const [mistralMaleVoiceId, setMistralMaleVoiceId] = useState(
+    dashboard.settings?.mistralMaleVoiceId ?? "",
+  );
+  const [mistralFemaleVoiceId, setMistralFemaleVoiceId] = useState(
+    dashboard.settings?.mistralFemaleVoiceId ?? "",
+  );
+  const [qwenKey, setQwenKey] = useState("");
+  const [qwenRegion, setQwenRegion] = useState<QwenTtsRegion>(
+    dashboard.settings?.qwenRegion ?? "intl",
+  );
+  const [qwenMaleVoice, setQwenMaleVoice] = useState(
+    dashboard.settings?.qwenMaleVoice ?? "xunanchuan_v4",
+  );
+  const [qwenFemaleVoice, setQwenFemaleVoice] = useState(
+    dashboard.settings?.qwenFemaleVoice ?? "longanhuan_v4",
+  );
   const [fishKey, setFishKey] = useState("");
   const [fishTtsModel, setFishTtsModel] = useState<FishTtsModel>(
     dashboard.settings?.fishTtsModel ?? "s3-pro-free",
@@ -164,6 +201,27 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const [customTtsVoiceFemale, setCustomTtsVoiceFemale] = useState(
     dashboard.settings?.customTtsVoiceFemale ?? "df_eva",
   );
+  const [avatarEngine, setAvatarEngine] = useState<AvatarEngine>(
+    dashboard.settings?.avatarEngine ?? "gsplat",
+  );
+  const [avatarPersona, setAvatarPersona] = useState<AvatarPersonaId>(
+    dashboard.settings?.avatarPersona ?? "anna",
+  );
+  const [simliKey, setSimliKey] = useState("");
+  const [simliFaceId, setSimliFaceId] = useState(
+    dashboard.settings?.simliFaceId ?? "",
+  );
+  const [anamKey, setAnamKey] = useState("");
+  const [anamAvatarId, setAnamAvatarId] = useState(
+    dashboard.settings?.anamAvatarId ?? "",
+  );
+  const [liveavatarKey, setLiveavatarKey] = useState("");
+  const [liveavatarAvatarId, setLiveavatarAvatarId] = useState(
+    dashboard.settings?.liveavatarAvatarId ?? "",
+  );
+  const [liveavatarSandbox, setLiveavatarSandbox] = useState(
+    Boolean(dashboard.settings?.liveavatarSandbox),
+  );
 
   const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
   const [testingAi, setTestingAi] = useState(false);
@@ -185,6 +243,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setTtsProvider(dashboard.profile.ttsProvider);
       setEdgeVoiceTier(dashboard.settings?.edgeVoiceTier ?? "natural_distinct");
       setGeminiTtsModel(dashboard.settings?.geminiTtsModel ?? "gemini-3.8-flash-tts");
+      setMistralRegion(dashboard.settings?.mistralRegion ?? "eu");
+      setMistralMaleVoiceId(dashboard.settings?.mistralMaleVoiceId ?? "");
+      setMistralFemaleVoiceId(dashboard.settings?.mistralFemaleVoiceId ?? "");
+      setQwenRegion(dashboard.settings?.qwenRegion ?? "intl");
+      setQwenMaleVoice(dashboard.settings?.qwenMaleVoice ?? "xunanchuan_v4");
+      setQwenFemaleVoice(dashboard.settings?.qwenFemaleVoice ?? "longanhuan_v4");
       setFishTtsModel(dashboard.settings?.fishTtsModel ?? "s3-pro-free");
       setFishMaleVoiceId(dashboard.settings?.fishMaleVoiceId ?? "");
       setFishFemaleVoiceId(dashboard.settings?.fishFemaleVoiceId ?? "");
@@ -197,6 +261,15 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       setCustomTtsModel(dashboard.settings?.customTtsModel ?? "kokoro");
       setCustomTtsVoice(dashboard.settings?.customTtsVoice ?? "dm_bernd");
       setCustomTtsVoiceFemale(dashboard.settings?.customTtsVoiceFemale ?? "df_eva");
+      setAvatarEngine(dashboard.settings?.avatarEngine ?? "gsplat");
+      setAvatarPersona(dashboard.settings?.avatarPersona ?? "anna");
+      setSimliFaceId(dashboard.settings?.simliFaceId ?? "");
+      setSimliKey("");
+      setAnamAvatarId(dashboard.settings?.anamAvatarId ?? "");
+      setAnamKey("");
+      setLiveavatarAvatarId(dashboard.settings?.liveavatarAvatarId ?? "");
+      setLiveavatarKey("");
+      setLiveavatarSandbox(Boolean(dashboard.settings?.liveavatarSandbox));
       setConfirmReset(false);
       cancelDialogClose(dialog);
       if (!dialog.open) dialog.showModal();
@@ -238,6 +311,14 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         ttsProvider,
         edgeVoiceTier,
         geminiTtsModel,
+        mistralTtsModel: "voxtral-mini-tts-3-1",
+        mistralRegion,
+        mistralMaleVoiceId: mistralMaleVoiceId.trim(),
+        mistralFemaleVoiceId: mistralFemaleVoiceId.trim(),
+        qwenTtsModel: "qwen-audio-3.1-tts-plus",
+        qwenRegion,
+        qwenMaleVoice: qwenMaleVoice.trim() || "xunanchuan_v4",
+        qwenFemaleVoice: qwenFemaleVoice.trim() || "longanhuan_v4",
         fishTtsModel,
         fishMaleVoiceId: fishMaleVoiceId.trim(),
         fishFemaleVoiceId: fishFemaleVoiceId.trim(),
@@ -247,6 +328,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         ...(IS_STATIC_MODE ? { aiProxyUrl: aiProxyUrl.trim() } : {}),
         ...(aiProxyToken.trim() ? { aiProxyToken: aiProxyToken.trim() } : {}),
         ...(geminiKey.trim() ? { geminiApiKey: geminiKey.trim() } : {}),
+        ...(mistralKey.trim() ? { mistralApiKey: mistralKey.trim() } : {}),
+        ...(qwenKey.trim() ? { qwenApiKey: qwenKey.trim() } : {}),
         ...(fishKey.trim() ? { fishApiKey: fishKey.trim() } : {}),
         ...(elevenlabsKey.trim() ? { elevenlabsApiKey: elevenlabsKey.trim() } : {}),
         ...(openaiKey.trim() ? { openaiApiKey: openaiKey.trim() } : {}),
@@ -254,12 +337,37 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         customTtsModel: customTtsModel.trim(),
         customTtsVoice: customTtsVoice.trim(),
         customTtsVoiceFemale: customTtsVoiceFemale.trim(),
+        avatarEngine,
+        avatarPersona,
+        simliFaceId: simliFaceId.trim(),
+        ...(simliKey.trim() ? { simliApiKey: simliKey.trim() } : {}),
+        anamAvatarId: anamAvatarId.trim(),
+        ...(anamKey.trim() ? { anamApiKey: anamKey.trim() } : {}),
+        liveavatarAvatarId: liveavatarAvatarId.trim(),
+        liveavatarSandbox,
+        ...(liveavatarKey.trim() ? { liveavatarApiKey: liveavatarKey.trim() } : {}),
       });
+      if (IS_STATIC_MODE && typeof window !== "undefined") {
+        window.localStorage.setItem("deutschdeck_avatar_engine", avatarEngine);
+        window.localStorage.setItem("deutschdeck_avatar_persona", avatarPersona);
+        window.localStorage.setItem("deutschdeck_simli_face_id", simliFaceId.trim());
+        if (simliKey.trim()) window.localStorage.setItem("deutschdeck_simli_key", simliKey.trim());
+        window.localStorage.setItem("deutschdeck_anam_avatar_id", anamAvatarId.trim());
+        if (anamKey.trim()) window.localStorage.setItem("deutschdeck_anam_key", anamKey.trim());
+        window.localStorage.setItem("deutschdeck_liveavatar_avatar_id", liveavatarAvatarId.trim());
+        window.localStorage.setItem("deutschdeck_liveavatar_sandbox", liveavatarSandbox ? "true" : "false");
+        if (liveavatarKey.trim()) window.localStorage.setItem("deutschdeck_liveavatar_key", liveavatarKey.trim());
+      }
       onThemeChange(theme);
       setGeminiKey("");
+      setMistralKey("");
+      setQwenKey("");
       setFishKey("");
       setElevenlabsKey("");
       setOpenaiKey("");
+      setSimliKey("");
+      setAnamKey("");
+      setLiveavatarKey("");
       onRefreshDashboard();
       onToast(
         isStandard
@@ -496,17 +604,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
           )}
           <div>
-            <p className="card-kicker" style={{ marginBottom: 0 }}>
-              {isStandard ? tx("Stüdyo Tercihleri", "Studio Preferences") : "Meister Gandors Einstellungen"}
-            </p>
             <h1 id="settings-title" className="card-title" style={{ fontSize: "var(--text-lg)" }}>
-              {isStandard
-                ? IS_STATIC_MODE
-                  ? tx("Ayarlar, Bulut AI ve Ses Stüdyosu", "Settings, Cloud AI & Voice Studio")
-                  : tx("Ayarlar, Yerel agy ve Ses Stüdyosu", "Settings, Local agy & Voice Studio")
-                : IS_STATIC_MODE
-                  ? tx("Ayarlar, Bulut AI ve Ses Atölyesi", "Settings, Cloud AI & Voice Forge")
-                  : tx("Ayarlar, Yerel agy ve Ses Atölyesi", "Settings, Local agy & Voice Forge")}
+              {tx("Ayarlar", "Settings")}
             </h1>
           </div>
         </div>
@@ -516,6 +615,109 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       </div>
 
       <div className="dialog-body">
+        {/* Core Daily Study Plan — front and center */}
+        <section className="card-recessed stack-sm">
+          <h2 style={{ fontSize: "var(--text-sm)", fontWeight: 800 }}>
+            {tx("Günlük Çalışma Planı", "Daily Study Plan")}
+          </h2>
+          <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+            <div className="field">
+              <label className="field-label" htmlFor="set-name-top">{tx("Ad", "Name")}</label>
+              <input
+                id="set-name-top"
+                type="text"
+                className="input"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="set-exam-date-top">{tx("Sınav Tarihi", "Exam Date")}</label>
+              <input
+                id="set-exam-date-top"
+                type="date"
+                className="input"
+                value={examDate}
+                onChange={(e) => setExamDate(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="set-daily-goal-top">{tx("Günlük Hedef", "Daily Goal")}</label>
+              <select
+                id="set-daily-goal-top"
+                className="select"
+                value={dailyGoal}
+                onChange={(e) => setDailyGoal(Number(e.target.value))}
+              >
+                <option value={5}>{tx("5 dk (6 soru)", "5 min (6 items)")}</option>
+                <option value={10}>{tx("10 dk (10 soru)", "10 min (10 items)")}</option>
+                <option value={15}>{tx("15 dk (14 soru)", "15 min (14 items)")}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="set-theme-top">{tx("Tema", "Theme")}</label>
+              <select
+                id="set-theme-top"
+                className="select"
+                value={theme}
+                onChange={(e) => {
+                  const next = e.target.value as ThemeId;
+                  setTheme(next);
+                  onThemeChange(next);
+                }}
+              >
+                <option value="parchment">{tx("Açık", "Light")}</option>
+                <option value="moria">{tx("Koyu", "Dark")}</option>
+              </select>
+            </div>
+          </div>
+
+          {onToggleAutoPrepareAi && (
+            <label className="dd-setting-toggle" style={{ cursor: "pointer", padding: "0.5rem 0 0" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                  {tx("AI Zayıf Nokta Sorularını Otomatik Hazırla", "Auto-prepare AI weak-point questions")}
+                </div>
+                <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                  {tx(
+                    "Günde 1 kez zayıf ve henüz çalışılmamış telc B1 konularına özel yeni sorular üretir.",
+                    "Automatically creates fresh telc B1 practice once a day for your weakest or uncovered topics.",
+                  )}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoPrepareAi}
+                onChange={(e) => onToggleAutoPrepareAi(e.target.checked)}
+                style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+              />
+            </label>
+          )}
+
+          <label className="dd-setting-toggle" style={{ cursor: "pointer", padding: "0.5rem 0 0" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: "var(--text-sm)", color: "var(--ink)" }}>
+                {tx("Seçilen kelimelerde İngilizce bilgi kutusu", "Highlight words for English info popup")}
+              </div>
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                {tx(
+                  "Fareyle veya dokunarak seçtiğiniz kelimelerin İngilizce çevirisini, artikelini ve örneğini otomatik gösterir.",
+                  "Automatically pops up a compact English translation, article, grammar note, and example whenever you highlight a word.",
+                )}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={wordLookupEnabled}
+              onChange={(e) => {
+                setWordLookupEnabledState(e.target.checked);
+                setWordLookupEnabled(e.target.checked);
+              }}
+              style={{ width: 18, height: 18, accentColor: "var(--primary)", flexShrink: 0 }}
+            />
+          </label>
+        </section>
+
         {/* AI Engine */}
         <section className="card-recessed stack-sm" style={{ borderColor: "var(--accent-gold)" }}>
           <div className="row-between">
@@ -537,24 +739,30 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </span>
           </div>
 
+          <DeckVaultCard
+            appSlug="deutschdeck"
+            onUnlocked={async (b: any) => {
+              if (IS_STATIC_MODE && b?.geminiApiKey) {
+                if (isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken.trim()) {
+                  setAiProxyUrl("");
+                  await api.patchProfile({ aiProxyUrl: "" }).catch(() => {});
+                }
+                api.getAiStatus().then(setAiStatus).catch(() => {});
+                onRefreshDashboard();
+                handleTestAi();
+              } else {
+                api.getAiStatus().then(setAiStatus).catch(() => {});
+                onRefreshDashboard();
+              }
+            }}
+            onLocked={() => {
+              api.getAiStatus().then(setAiStatus).catch(() => {});
+              onRefreshDashboard();
+            }}
+          />
+
           {IS_STATIC_MODE ? (
             <div className="stack-sm">
-              <DeckVaultCard
-                appSlug="deutschdeck"
-                onUnlocked={async () => {
-                  if (isTailnetProxyUrl(aiProxyUrl) && !aiProxyToken.trim()) {
-                    setAiProxyUrl("");
-                    await api.patchProfile({ aiProxyUrl: "" }).catch(() => {});
-                  }
-                  api.getAiStatus().then(setAiStatus).catch(() => {});
-                  onRefreshDashboard();
-                  handleTestAi();
-                }}
-                onLocked={() => {
-                  api.getAiStatus().then(setAiStatus).catch(() => {});
-                  onRefreshDashboard();
-                }}
-              />
               <details style={{ border: "1px solid var(--border-subtle, rgba(148,163,184,0.3))", borderRadius: 8, padding: "8px 10px" }}>
                 <summary style={{ cursor: "pointer", fontSize: "0.78rem", fontWeight: 700 }}>
                   Manuel API Key / Gateway Değiştir (Opsiyonel)
@@ -664,6 +872,10 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           )}
         </section>
 
+        {/* Advanced Options (Collapsed by default for a calm, simple Settings dialog) */}
+        <details className="dd-settings-group">
+          <summary>{tx("Gelişmiş: API Kotası ve Krediler", "Advanced: API Quota & Credits")}</summary>
+          <div className="dd-settings-group-body">
         {/* Live 8-App Cloud-Synced Gemini API Quota & Credits */}
         {onOpenQuota && (
           <QuotaSettingsSummary
@@ -673,8 +885,13 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             onOpenModal={onOpenQuota}
           />
         )}
+          </div>
+        </details>
 
-        {/* Upgraded Voice Forge (6 Engines) */}
+        <details className="dd-settings-group">
+          <summary>{tx("Gelişmiş: Ses Motoru ve Dinleme (TTS)", "Advanced: Audio & Voice Engines")}</summary>
+          <div className="dd-settings-group-body">
+        {/* Upgraded Voice Forge (8 Engines) */}
         <section className="card-recessed stack-sm">
           <div className="row-between">
             <div>
@@ -682,7 +899,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 Voice Forge · German Natural Speech Engine
               </h2>
               <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
-                Choose from 6 engines for Hören listening clips &amp; live Sprechen playback.
+                Choose from 8 engines for Hören listening clips &amp; live Sprechen playback.
               </p>
             </div>
             <span className="badge badge-sky">
@@ -692,7 +909,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </span>
           </div>
 
-          {/* 6 Engine Selector Cards */}
+          {/* 8 Engine Selector Cards */}
           <div className="grid-2" style={{ gap: "0.55rem" }} role="radiogroup" aria-label="TTS Voice Engine">
             {PROVIDER_ORDER.map((id) => {
               const meta = TTS_PROVIDER_META[id];
@@ -794,6 +1011,124 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
           )}
 
+          {ttsProvider === "mistral" && (
+            <div className="stack-sm">
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-mistral-key">
+                    Mistral API Key (MISTRAL_API_KEY)
+                  </label>
+                  <input
+                    id="set-mistral-key"
+                    type="password"
+                    className="input"
+                    value={mistralKey}
+                    onChange={(e) => setMistralKey(e.target.value)}
+                    placeholder={dashboard.settings?.hasMistralKey ? "•••••••• (Key saved)" : "..."}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-mistral-region">Endpoint Region</label>
+                  <select
+                    id="set-mistral-region"
+                    className="select"
+                    value={mistralRegion}
+                    onChange={(e) => setMistralRegion(e.target.value as MistralTtsRegion)}
+                  >
+                    <option value="eu">EU Residency (api.eu.mistral.ai)</option>
+                    <option value="global">Global (api.mistral.ai)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-mistral-male">Male Voice ID (optional)</label>
+                  <input
+                    id="set-mistral-male"
+                    type="text"
+                    className="input"
+                    value={mistralMaleVoiceId}
+                    onChange={(e) => setMistralMaleVoiceId(e.target.value)}
+                    placeholder="Auto-resolve DE male preset"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-mistral-female">Female Voice ID (optional)</label>
+                  <input
+                    id="set-mistral-female"
+                    type="text"
+                    className="input"
+                    value={mistralFemaleVoiceId}
+                    onChange={(e) => setMistralFemaleVoiceId(e.target.value)}
+                    placeholder="voice_481 (Heidi · DE)"
+                  />
+                </div>
+              </div>
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                Uses <code>voxtral-mini-tts-3-1</code> ($13/1M chars, #3 Elo 1,344). German female defaults to verified preset Heidi (<code>voice_481</code>); male voice auto-resolves via <code>/v1/audio/voices</code> when left blank.
+              </p>
+            </div>
+          )}
+
+          {ttsProvider === "qwen" && (
+            <div className="stack-sm">
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-qwen-key">
+                    Alibaba DashScope API Key (DASHSCOPE_API_KEY)
+                  </label>
+                  <input
+                    id="set-qwen-key"
+                    type="password"
+                    className="input"
+                    value={qwenKey}
+                    onChange={(e) => setQwenKey(e.target.value)}
+                    placeholder={dashboard.settings?.hasQwenKey ? "•••••••• (Key saved)" : "sk-..."}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-qwen-region">DashScope Region</label>
+                  <select
+                    id="set-qwen-region"
+                    className="select"
+                    value={qwenRegion}
+                    onChange={(e) => setQwenRegion(e.target.value as QwenTtsRegion)}
+                  >
+                    <option value="intl">International / Singapore ($30/1M)</option>
+                    <option value="cn">China / Beijing ($20/1M)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-qwen-male">Male Voice ID</label>
+                  <input
+                    id="set-qwen-male"
+                    type="text"
+                    className="input"
+                    value={qwenMaleVoice}
+                    onChange={(e) => setQwenMaleVoice(e.target.value)}
+                    placeholder="xunanchuan_v4"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="set-qwen-female">Female Voice ID</label>
+                  <input
+                    id="set-qwen-female"
+                    type="text"
+                    className="input"
+                    value={qwenFemaleVoice}
+                    onChange={(e) => setQwenFemaleVoice(e.target.value)}
+                    placeholder="longanhuan_v4"
+                  />
+                </div>
+              </div>
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                Uses <code>qwen-audio-3.1-tts-plus</code> (#1 Elo 1,359, up to 20k chars/request) via DashScope OpenAI-compatible <code>/compatible-mode/v1/audio/speech</code>.
+              </p>
+            </div>
+          )}
+
           {ttsProvider === "fish" && (
             <div className="stack-sm">
               <div className="grid-2" style={{ gap: "var(--space-3)" }}>
@@ -874,8 +1209,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   value={elevenlabsTtsModel}
                   onChange={(e) => setElevenlabsTtsModel(e.target.value as ElevenLabsTtsModel)}
                 >
-                  <option value="eleven_v4">Eleven v4 (Best Quality)</option>
-                  <option value="eleven_v4_turbo">Eleven v4 Turbo (Fast)</option>
+                  <option value="eleven_v4_turbo">Eleven v4 Turbo (#2 Elo · Fast)</option>
+                  <option value="eleven_v4">Eleven v4 (#4 Elo · Full)</option>
                   <option value="eleven_multilingual_v2">Multilingual v2 (Legacy)</option>
                 </select>
               </div>
@@ -993,7 +1328,239 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             )}
           </div>
         </section>
+          </div>
+        </details>
 
+        <details className="dd-settings-group">
+          <summary>{tx("Gelişmiş: Konuşma Avatarı (Sprechen)", "Advanced: Speaking Avatar Engine")}</summary>
+          <div className="dd-settings-group-body">
+        {/* Hyper-Realistic AI Avatar & Live Voice */}
+        <section className="card-recessed stack-sm">
+          <div className="row-between">
+            <div>
+              <h2 style={{ fontSize: "var(--text-sm)", fontWeight: 800 }}>
+                {tx("AI Avatar ve Canlı Sınav Partneri", "AI Avatar & Live Examiner")}
+              </h2>
+              <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+                {tx(
+                  "Sprechen Stüdyosu ve telc B1 Deneme Sınavı sözlü bölümlerinde kullanılacak ücretsiz avatar motoru.",
+                  "Choose the free avatar engine for Speaking Studio & telc B1 Mock Exam oral parts.",
+                )}
+              </p>
+            </div>
+            <span className="badge badge-success">
+              {dashboard.settings?.hasSimliKey || dashboard.settings?.hasAnamKey || dashboard.settings?.hasLiveavatarKey
+                ? tx("Canlı Video Hazır", "Live Video Ready")
+                : tx("Ücretsiz Varsayılan", "Free Default")}
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(168px, 1fr))",
+              gap: "0.5rem",
+            }}
+            role="radiogroup"
+            aria-label={tx("Avatar motoru", "Avatar Engine")}
+          >
+            {AVATAR_ENGINE_ORDER.map((id) => {
+              const meta = AVATAR_ENGINE_META[id];
+              const selected = avatarEngine === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className="provider-card"
+                  data-selected={selected ? "true" : "false"}
+                  onClick={() => setAvatarEngine(id)}
+                  style={{ minWidth: 0, textAlign: "center", alignItems: "center" }}
+                >
+                  <strong style={{ fontSize: "var(--text-xs)", lineHeight: 1.25 }}>
+                    {tx(meta.labelTr, meta.labelEn)}
+                  </strong>
+                  <span
+                    className="badge badge-gold"
+                    style={{
+                      fontSize: "0.64rem",
+                      padding: "0.14rem 0.45rem",
+                      whiteSpace: "normal",
+                      lineHeight: 1.2,
+                      textAlign: "center",
+                    }}
+                  >
+                    {tx(meta.badgeTr, meta.badgeEn)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p style={{ fontSize: "var(--text-xs)", color: "var(--ink-muted)" }}>
+            {tx(AVATAR_ENGINE_META[avatarEngine].descTr, AVATAR_ENGINE_META[avatarEngine].descEn)}
+          </p>
+
+          <div className="grid-2" style={{ gap: "var(--space-3)" }}>
+            <div className="field">
+              <label className="field-label" htmlFor="set-avatar-persona">
+                {tx("Varsayılan Sınav Partneri", "Default Persona")}
+              </label>
+              <select
+                id="set-avatar-persona"
+                className="select"
+                value={avatarPersona}
+                onChange={(e) => setAvatarPersona(e.target.value as AvatarPersonaId)}
+              >
+                {AVATAR_PERSONA_LIST.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {tx(p.roleTr, p.roleEn)} ({p.geminiVoice})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {avatarEngine === "simli" && (
+              <div className="field">
+                <label className="field-label" htmlFor="set-simli-key">
+                  Simli API Key ({tx("Aylık 50 dk Ücretsiz", "50 free min/mo")})
+                </label>
+                <input
+                  id="set-simli-key"
+                  type="password"
+                  className="input"
+                  value={simliKey}
+                  onChange={(e) => setSimliKey(e.target.value)}
+                  placeholder={dashboard.settings?.hasSimliKey ? "•••••••• (Key saved)" : "simli_..."}
+                />
+              </div>
+            )}
+
+            {avatarEngine === "anam" && (
+              <div className="field">
+                <label className="field-label" htmlFor="set-anam-key">
+                  Anam API Key ({tx("Aylık 30 dk Ücretsiz", "30 free min/mo")})
+                </label>
+                <input
+                  id="set-anam-key"
+                  type="password"
+                  className="input"
+                  value={anamKey}
+                  onChange={(e) => setAnamKey(e.target.value)}
+                  placeholder={dashboard.settings?.hasAnamKey ? "•••••••• (Key saved)" : "anam_..."}
+                />
+              </div>
+            )}
+
+            {avatarEngine === "liveavatar" && (
+              <div className="field">
+                <label className="field-label" htmlFor="set-liveavatar-key">
+                  HeyGen LiveAvatar Key ({tx("Ücretsiz Sandbox", "Free Sandbox")})
+                </label>
+                <input
+                  id="set-liveavatar-key"
+                  type="password"
+                  className="input"
+                  value={liveavatarKey}
+                  onChange={(e) => setLiveavatarKey(e.target.value)}
+                  placeholder={dashboard.settings?.hasLiveavatarKey ? "•••••••• (Key saved)" : "API key..."}
+                />
+              </div>
+            )}
+          </div>
+
+          {avatarEngine === "simli" && (
+            <div className="field">
+              <label className="field-label" htmlFor="set-simli-face">
+                {tx("Simli Face ID (isteğe bağlı — boş bırakılırsa persona seçilir)", "Custom Simli Face ID (optional — defaults to persona)")}
+              </label>
+              <input
+                id="set-simli-face"
+                type="text"
+                className="input"
+                value={simliFaceId}
+                onChange={(e) => setSimliFaceId(e.target.value)}
+                placeholder="14c60d62-6ebf-424d-b626-1f4f91c33b04 (Anna Trinity-2)"
+              />
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                {tx("Ücretsiz hesap (kartsız, Masaüstü + Android): ", "Free account (no card, Desktop + Android): ")}
+                <a href="https://app.simli.com" target="_blank" rel="noreferrer" style={{ color: "var(--primary)", textDecoration: "underline" }}>
+                  app.simli.com
+                </a>
+                {" · "}
+                {tx("Kotanız biterse otomatik Real 3D / Fotoğraf yedekte.", "Falls back gracefully if unconfigured or quota reached.")}
+              </p>
+            </div>
+          )}
+
+          {avatarEngine === "anam" && (
+            <div className="field">
+              <label className="field-label" htmlFor="set-anam-avatar">
+                {tx("Anam Avatar ID (isteğe bağlı — boş bırakılırsa otomatik seçilir)", "Custom Anam Avatar ID (optional — auto-picked)")}
+              </label>
+              <input
+                id="set-anam-avatar"
+                type="text"
+                className="input"
+                value={anamAvatarId}
+                onChange={(e) => setAnamAvatarId(e.target.value)}
+                placeholder="071b0286-4cce-4808-bee2-e642f1062de3 (Liv)"
+              />
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)" }}>
+                {tx("Ücretsiz hesap (30 dk/ay, kartsız, Masaüstü + Android): ", "Free account (30 min/mo, no card, Desktop + Android): ")}
+                <a href="https://lab.anam.ai" target="_blank" rel="noreferrer" style={{ color: "var(--primary)", textDecoration: "underline" }}>
+                  lab.anam.ai
+                </a>
+                {" · "}
+                {tx("Audio Passthrough ile doğrudan senin Almanca sesinle dudak senkronlar.", "Drives lip-sync directly from your German voice via Audio Passthrough.")}
+              </p>
+            </div>
+          )}
+
+          {avatarEngine === "liveavatar" && (
+            <div className="stack-sm">
+              <div className="field">
+                <label className="field-label" htmlFor="set-liveavatar-avatar">
+                  {tx("HeyGen Avatar ID (isteğe bağlı — boş bırakılırsa otomatik seçilir)", "Custom HeyGen Avatar ID (optional — auto-picked)")}
+                </label>
+                <input
+                  id="set-liveavatar-avatar"
+                  type="text"
+                  className="input"
+                  value={liveavatarAvatarId}
+                  onChange={(e) => setLiveavatarAvatarId(e.target.value)}
+                  placeholder="dd73ea75-1218-4ef3-92ce-606d5f7fbc0a (Sandbox)"
+                />
+              </div>
+              <label className="row" style={{ gap: "0.45rem", fontSize: "0.78rem", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={liveavatarSandbox}
+                  onChange={(e) => setLiveavatarSandbox(e.target.checked)}
+                />
+                <span>
+                  {tx(
+                    "Ücretsiz Sandbox Modu (is_sandbox: true — kredi harcamadan 1080p test et)",
+                    "Free Sandbox Mode (is_sandbox: true — test 1080p without burning credits)",
+                  )}
+                </span>
+              </label>
+              <p style={{ fontSize: "0.72rem", color: "var(--ink-subtle)", margin: 0 }}>
+                {tx("Ücretsiz geliştirici hesabı (Masaüstü + Android): ", "Free developer account (Desktop + Android): ")}
+                <a href="https://app.liveavatar.com" target="_blank" rel="noreferrer" style={{ color: "var(--primary)", textDecoration: "underline" }}>
+                  app.liveavatar.com
+                </a>
+              </p>
+            </div>
+          )}
+        </section>
+          </div>
+        </details>
+
+        <details className="dd-settings-group">
+          <summary>{tx("Gelişmiş: Görünüm Stili ve Ekran Koruyucu", "Advanced: Visual Style & Screen-Deck")}</summary>
+          <div className="dd-settings-group-body">
         {/* Theme & Learner Profile */}
         <section className="stack-sm">
           <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
@@ -1250,7 +1817,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </label>
           </div>
         </section>
+          </div>
+        </details>
 
+        <details className="dd-settings-group">
+          <summary>{tx("Yedekleme ve İlerlemeyi Sıfırlama", "Data Backup & Reset")}</summary>
+          <div className="dd-settings-group-body">
         {/* Backup & Danger Zone */}
         <section className="stack-sm">
           <h2 style={{ fontSize: "var(--text-sm)", textTransform: "uppercase", color: "var(--ink-subtle)" }}>
@@ -1297,6 +1869,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             </div>
           )}
         </section>
+          </div>
+        </details>
       </div>
 
       <div className="dialog-footer">

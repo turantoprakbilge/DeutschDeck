@@ -8,6 +8,8 @@ import {
   type StatementSync,
 } from "node:sqlite";
 import type {
+  AvatarEngine,
+  AvatarPersonaId,
   DachRegion,
   DailyActivity,
   EdgeVoiceTier,
@@ -22,8 +24,12 @@ import type {
   MistakeEntry,
   MistakeSource,
   MistakeStatus,
+  MistralTtsModel,
+  MistralTtsRegion,
   ObjectiveSubtestId,
   ObjectiveSubtestScoreResult,
+  QwenTtsModel,
+  QwenTtsRegion,
   RealmId,
   SpeakingEvaluation,
   SpeakingSession,
@@ -42,6 +48,16 @@ export interface AppSettings {
   agyModel: string;
   geminiApiKey: string;
   geminiTtsModel: GeminiTtsModel;
+  mistralApiKey: string;
+  mistralTtsModel: MistralTtsModel;
+  mistralRegion: MistralTtsRegion;
+  mistralMaleVoiceId: string;
+  mistralFemaleVoiceId: string;
+  qwenApiKey: string;
+  qwenTtsModel: QwenTtsModel;
+  qwenRegion: QwenTtsRegion;
+  qwenMaleVoice: string;
+  qwenFemaleVoice: string;
   fishApiKey: string;
   fishTtsModel: FishTtsModel;
   fishMaleVoiceId: string;
@@ -55,6 +71,15 @@ export interface AppSettings {
   customTtsModel: string;
   customTtsVoice: string;
   customTtsVoiceFemale: string;
+  simliApiKey: string;
+  simliFaceId: string;
+  anamApiKey: string;
+  anamAvatarId: string;
+  liveavatarApiKey: string;
+  liveavatarAvatarId: string;
+  liveavatarSandbox: boolean;
+  avatarEngine: AvatarEngine;
+  avatarPersona: AvatarPersonaId;
 }
 
 export interface StoredDailyQuestItem {
@@ -107,12 +132,20 @@ export const DEFAULT_AGY_MODEL = "gemini-helium-low";
 export const DEFAULT_SPEECH_RATE = "+0%";
 export const DEFAULT_TTS_PROVIDER: TtsProvider = "gemini";
 export const DEFAULT_GEMINI_TTS_MODEL: GeminiTtsModel = "gemini-3.8-flash-tts";
+export const DEFAULT_MISTRAL_TTS_MODEL: MistralTtsModel = "voxtral-mini-tts-3-1";
+export const DEFAULT_MISTRAL_REGION: MistralTtsRegion = "eu";
+export const DEFAULT_QWEN_TTS_MODEL: QwenTtsModel = "qwen-audio-3.1-tts-plus";
+export const DEFAULT_QWEN_REGION: QwenTtsRegion = "intl";
+export const DEFAULT_QWEN_MALE_VOICE = "xunanchuan_v4";
+export const DEFAULT_QWEN_FEMALE_VOICE = "longanhuan_v4";
 export const DEFAULT_FISH_TTS_MODEL: FishTtsModel = "s3-pro-free";
 export const DEFAULT_ELEVENLABS_TTS_MODEL: ElevenLabsTtsModel = "eleven_v4";
 export const DEFAULT_EDGE_VOICE_TIER: EdgeVoiceTier = "natural_distinct";
 export const DEFAULT_CUSTOM_TTS_MODEL = "kokoro";
 export const DEFAULT_CUSTOM_TTS_VOICE = "dm_bernd";
 export const DEFAULT_CUSTOM_TTS_VOICE_FEMALE = "df_eva";
+export const DEFAULT_AVATAR_ENGINE: AvatarEngine = "gsplat";
+export const DEFAULT_AVATAR_PERSONA: AvatarPersonaId = "anna";
 export const DEFAULT_PROFILE_ID = "default";
 
 export function todayIsoDate(now: Date = new Date()): string {
@@ -599,6 +632,22 @@ function normalizeGeminiTtsModel(value: string | null): GeminiTtsModel {
     : DEFAULT_GEMINI_TTS_MODEL;
 }
 
+function normalizeMistralTtsModel(value: string | null): MistralTtsModel {
+  return value === "voxtral-mini-tts-3-1" ? value : DEFAULT_MISTRAL_TTS_MODEL;
+}
+
+function normalizeMistralRegion(value: string | null): MistralTtsRegion {
+  return value === "global" ? "global" : DEFAULT_MISTRAL_REGION;
+}
+
+function normalizeQwenTtsModel(value: string | null): QwenTtsModel {
+  return value === "qwen-audio-3.1-tts-plus" ? value : DEFAULT_QWEN_TTS_MODEL;
+}
+
+function normalizeQwenRegion(value: string | null): QwenTtsRegion {
+  return value === "cn" ? "cn" : DEFAULT_QWEN_REGION;
+}
+
 function normalizeFishTtsModel(value: string | null): FishTtsModel {
   if (value === "s3-pro" || value === "drama-3" || value === "s3-pro-free") {
     return value;
@@ -613,6 +662,27 @@ function normalizeElevenLabsTtsModel(value: string | null): ElevenLabsTtsModel {
   return DEFAULT_ELEVENLABS_TTS_MODEL;
 }
 
+function normalizeAvatarEngine(value: string | null): AvatarEngine {
+  if (
+    value === "gsplat" ||
+    value === "simli" ||
+    value === "anam" ||
+    value === "liveavatar" ||
+    value === "portrait" ||
+    value === "talkinghead3d"
+  ) {
+    return value;
+  }
+  return DEFAULT_AVATAR_ENGINE;
+}
+
+function normalizeAvatarPersona(value: string | null): AvatarPersonaId {
+  if (value === "anna" || value === "lukas" || value === "sara" || value === "mateo") {
+    return value;
+  }
+  return DEFAULT_AVATAR_PERSONA;
+}
+
 export function getAppSettings(db: DatabaseSync): AppSettings {
   const rows = prepareCached(db, "SELECT key, value FROM app_settings").all() as DbRow[];
   const values = new Map<string, string>();
@@ -623,6 +693,16 @@ export function getAppSettings(db: DatabaseSync): AppSettings {
     agyModel: values.get("agy_model") || DEFAULT_AGY_MODEL,
     geminiApiKey: values.get("gemini_api_key") || "",
     geminiTtsModel: normalizeGeminiTtsModel(values.get("gemini_tts_model") ?? null),
+    mistralApiKey: values.get("mistral_api_key") || "",
+    mistralTtsModel: normalizeMistralTtsModel(values.get("mistral_tts_model") ?? null),
+    mistralRegion: normalizeMistralRegion(values.get("mistral_region") ?? null),
+    mistralMaleVoiceId: values.get("mistral_male_voice_id") || "",
+    mistralFemaleVoiceId: values.get("mistral_female_voice_id") || "",
+    qwenApiKey: values.get("qwen_api_key") || "",
+    qwenTtsModel: normalizeQwenTtsModel(values.get("qwen_tts_model") ?? null),
+    qwenRegion: normalizeQwenRegion(values.get("qwen_region") ?? null),
+    qwenMaleVoice: values.get("qwen_male_voice") || DEFAULT_QWEN_MALE_VOICE,
+    qwenFemaleVoice: values.get("qwen_female_voice") || DEFAULT_QWEN_FEMALE_VOICE,
     fishApiKey: values.get("fish_api_key") || "",
     fishTtsModel: normalizeFishTtsModel(values.get("fish_tts_model") ?? null),
     fishMaleVoiceId: values.get("fish_male_voice_id") || "",
@@ -637,6 +717,15 @@ export function getAppSettings(db: DatabaseSync): AppSettings {
     customTtsVoice: values.get("custom_tts_voice") || DEFAULT_CUSTOM_TTS_VOICE,
     customTtsVoiceFemale:
       values.get("custom_tts_voice_female") || DEFAULT_CUSTOM_TTS_VOICE_FEMALE,
+    simliApiKey: values.get("simli_api_key") || "",
+    simliFaceId: values.get("simli_face_id") || "",
+    anamApiKey: values.get("anam_api_key") || "",
+    anamAvatarId: values.get("anam_avatar_id") || "",
+    liveavatarApiKey: values.get("liveavatar_api_key") || "",
+    liveavatarAvatarId: values.get("liveavatar_avatar_id") || "",
+    liveavatarSandbox: values.get("liveavatar_sandbox") === "true",
+    avatarEngine: normalizeAvatarEngine(values.get("avatar_engine") ?? null),
+    avatarPersona: normalizeAvatarPersona(values.get("avatar_persona") ?? null),
   };
 }
 
@@ -648,6 +737,40 @@ export function updateAppSettings(
   if (patch.geminiApiKey !== undefined) setAppSetting(db, "gemini_api_key", patch.geminiApiKey);
   if (patch.geminiTtsModel !== undefined) {
     setAppSetting(db, "gemini_tts_model", normalizeGeminiTtsModel(patch.geminiTtsModel));
+  }
+  if (patch.mistralApiKey !== undefined) {
+    setAppSetting(db, "mistral_api_key", patch.mistralApiKey.trim());
+  }
+  if (patch.mistralTtsModel !== undefined) {
+    setAppSetting(db, "mistral_tts_model", normalizeMistralTtsModel(patch.mistralTtsModel));
+  }
+  if (patch.mistralRegion !== undefined) {
+    setAppSetting(db, "mistral_region", normalizeMistralRegion(patch.mistralRegion));
+  }
+  if (patch.mistralMaleVoiceId !== undefined) {
+    setAppSetting(db, "mistral_male_voice_id", patch.mistralMaleVoiceId.trim());
+  }
+  if (patch.mistralFemaleVoiceId !== undefined) {
+    setAppSetting(db, "mistral_female_voice_id", patch.mistralFemaleVoiceId.trim());
+  }
+  if (patch.qwenApiKey !== undefined) {
+    setAppSetting(db, "qwen_api_key", patch.qwenApiKey.trim());
+  }
+  if (patch.qwenTtsModel !== undefined) {
+    setAppSetting(db, "qwen_tts_model", normalizeQwenTtsModel(patch.qwenTtsModel));
+  }
+  if (patch.qwenRegion !== undefined) {
+    setAppSetting(db, "qwen_region", normalizeQwenRegion(patch.qwenRegion));
+  }
+  if (patch.qwenMaleVoice !== undefined) {
+    setAppSetting(db, "qwen_male_voice", patch.qwenMaleVoice.trim() || DEFAULT_QWEN_MALE_VOICE);
+  }
+  if (patch.qwenFemaleVoice !== undefined) {
+    setAppSetting(
+      db,
+      "qwen_female_voice",
+      patch.qwenFemaleVoice.trim() || DEFAULT_QWEN_FEMALE_VOICE,
+    );
   }
   if (patch.fishApiKey !== undefined) setAppSetting(db, "fish_api_key", patch.fishApiKey);
   if (patch.fishTtsModel !== undefined) {
@@ -691,6 +814,33 @@ export function updateAppSettings(
       "custom_tts_voice_female",
       patch.customTtsVoiceFemale.trim() || DEFAULT_CUSTOM_TTS_VOICE_FEMALE,
     );
+  }
+  if (patch.simliApiKey !== undefined) {
+    setAppSetting(db, "simli_api_key", patch.simliApiKey.trim());
+  }
+  if (patch.simliFaceId !== undefined) {
+    setAppSetting(db, "simli_face_id", patch.simliFaceId.trim());
+  }
+  if (patch.anamApiKey !== undefined) {
+    setAppSetting(db, "anam_api_key", patch.anamApiKey.trim());
+  }
+  if (patch.anamAvatarId !== undefined) {
+    setAppSetting(db, "anam_avatar_id", patch.anamAvatarId.trim());
+  }
+  if (patch.liveavatarApiKey !== undefined) {
+    setAppSetting(db, "liveavatar_api_key", patch.liveavatarApiKey.trim());
+  }
+  if (patch.liveavatarAvatarId !== undefined) {
+    setAppSetting(db, "liveavatar_avatar_id", patch.liveavatarAvatarId.trim());
+  }
+  if (patch.liveavatarSandbox !== undefined) {
+    setAppSetting(db, "liveavatar_sandbox", patch.liveavatarSandbox ? "true" : "false");
+  }
+  if (patch.avatarEngine !== undefined) {
+    setAppSetting(db, "avatar_engine", normalizeAvatarEngine(patch.avatarEngine));
+  }
+  if (patch.avatarPersona !== undefined) {
+    setAppSetting(db, "avatar_persona", normalizeAvatarPersona(patch.avatarPersona));
   }
   return getAppSettings(db);
 }
@@ -1440,6 +1590,8 @@ export function saveDailyQuestState(
 
 const SECRET_SETTING_KEYS = new Set<string>([
   "gemini_api_key",
+  "mistral_api_key",
+  "qwen_api_key",
   "fish_api_key",
   "elevenlabs_api_key",
   "openai_api_key",

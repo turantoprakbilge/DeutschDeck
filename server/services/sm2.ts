@@ -28,6 +28,8 @@ export interface BuildDailyQuestParams {
   seenQuestionIds: Set<string>;
   weakGrammarTags: GrammarTag[];
   weakSubtests?: SubtestId[];
+  uncoveredGrammarTags?: GrammarTag[];
+  priorityTopicKeywords?: string[];
   today: string;
   seedOffset?: number;
 }
@@ -213,18 +215,35 @@ export function buildDailyQuestItems(params: BuildDailyQuestParams): DailyQuestS
     }
   }
 
-  // 4. Fill remainder with fresh unseen items (diversifying subtests), then fallback to any unpicked
+  // 4. Fill remainder with fresh unseen items (prioritizing uncovered B1 grammar & topics + subtest diversity)
   const remainingUnseen = sortDeterministic(unseen.filter((q) => !picked.has(q.id)));
   const subtestCounts = new Map<SubtestId, number>();
   for (const id of picked.keys()) {
     const q = questionById.get(id);
     if (q) subtestCounts.set(q.subtest, (subtestCounts.get(q.subtest) ?? 0) + 1);
   }
+  const uncoveredSet = new Set<GrammarTag>(params.uncoveredGrammarTags ?? []);
+  const topicKeywordSet = new Set<string>(
+    (params.priorityTopicKeywords ?? []).map((k) => k.toLowerCase()),
+  );
+  const coverageBonus = (q: BaseQuestion): number => {
+    let bonus = 0;
+    if (uncoveredSet.size > 0 && q.grammarTags.some((t) => uncoveredSet.has(t))) {
+      bonus += 2;
+    }
+    if (topicKeywordSet.size > 0 && q.topicTags.some((t) => topicKeywordSet.has(t.toLowerCase()))) {
+      bonus += 1;
+    }
+    return bonus;
+  };
 
   const prioritizedUnseen = [...remainingUnseen].sort((a, b) => {
     const ca = subtestCounts.get(a.subtest) ?? 0;
     const cb = subtestCounts.get(b.subtest) ?? 0;
     if (ca !== cb) return ca - cb;
+    const ba = coverageBonus(a);
+    const bb = coverageBonus(b);
+    if (ba !== bb) return bb - ba;
     return hashString(`${dayKey}:${a.id}`) - hashString(`${dayKey}:${b.id}`);
   });
 
